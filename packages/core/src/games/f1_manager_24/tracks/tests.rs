@@ -1889,13 +1889,10 @@ fn a_career_with_rounds_in_a_free_slot_is_found_once_an_own_id_addon_is_on_and_t
 }
 
 #[test]
-fn a_track_in_a_stock_slot_or_with_a_taken_id_is_left_out() {
+fn a_track_in_a_stock_slot_is_left_out() {
     let dir = Dir::new("additive");
     let paks = Paks::new(Path::new("/nonexistent"));
-    let one = addon(&dir.0);
-    let mut two = addon(&dir.0);
-    two.id = "swofty.f1m-other".to_owned();
-    let on = vec![one, two];
+    let on = vec![addon(&dir.0)];
     let resolved = Resolved::default();
     let cx = Ctx {
         stock: &paks,
@@ -1916,35 +1913,6 @@ fn a_track_in_a_stock_slot_or_with_a_taken_id_is_left_out() {
             out.dropped[0].text
         );
     }
-
-    let mut a = record(
-        &on[0],
-        json!({ "slot": "new", "id": 43, "base": "bahrain", "name": "A" }),
-    );
-    a.id = "swofty.f1m-bahrain-reverse:track:a".to_owned();
-    let mut b = record(
-        &on[1],
-        json!({ "slot": "new", "id": 43, "base": "bahrain", "name": "B" }),
-    );
-    b.id = "swofty.f1m-other:track:b".to_owned();
-    b.addon = "swofty.f1m-other".to_owned();
-    let mut out = Out::default();
-    Tracks.apply(&[a, b], &cx, &mut out);
-    assert!(
-        out.warnings.iter().any(|w| w.starts_with("swofty.f1m-other:")
-            && w.contains("is refused")
-            && w.contains("swofty.f1m-bahrain-reverse:track:a")
-            && w.contains("track id 43")),
-        "the first takes the id and the second is refused, naming both: {:?}",
-        out.warnings
-    );
-    assert!(
-        out.dropped
-            .iter()
-            .all(|d| !d.text.contains("swofty.f1m-other:track:b")),
-        "{:?}",
-        out.dropped
-    );
 }
 
 fn rows_of(c: &Connection, new: &[u32]) -> std::collections::BTreeMap<String, Vec<String>> {
@@ -2741,6 +2709,39 @@ fn stand_ins_copy_the_table_a_pak_addon_mounts_and_keep_its_entries() {
 }
 
 #[test]
+fn steams_launch_option_is_asked_for_a_capability_or_a_dll_not_for_scripts() {
+    crate::games::f1_manager_24::native::switch_api_on_for_test();
+    use crate::games::f1_manager_24::{addons::Store, play::native_asked_in};
+    let dir = Dir::new("native-asked");
+    let root = dir.0.join("data");
+    let asked = |extra: serde_json::Value| {
+        let mut manifest = json!({ "id": "a.f1m-addon", "name": "Addon", "version": "1.0.0", "kind": ["ui"],
+            "compat": { "game": "f1_manager_24", "std": "^1" } });
+        manifest
+            .as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        dir.file(
+            "data/games/f1_manager_24/addons/a.f1m-addon/swofty.json",
+            manifest.to_string().as_bytes(),
+        );
+        Store::new(&root).set_enabled("a.f1m-addon", true).unwrap();
+        assert_eq!(Store::new(&root).on().len(), 1, "{manifest}");
+        native_asked_in(&root, None)
+    };
+    dir.file("data/games/f1_manager_24/addons/a.f1m-addon/ui/main.js", b"");
+    dir.file(
+        "data/games/f1_manager_24/addons/a.f1m-addon/native/addon.dll",
+        b"",
+    );
+    assert!(!asked(json!({})));
+    assert!(asked(json!({ "native": ["race.read"] })));
+    assert!(asked(
+        json!({ "operations": { "native": [{ "dll": "native/addon.dll" }] } })
+    ));
+}
+
+#[test]
 fn a_stand_in_is_made_only_for_an_id_a_save_races_and_only_then_is_native_asked() {
     let dir = Dir::new("standins-raced");
     let saves = dir.0.join("SaveGames");
@@ -3143,43 +3144,49 @@ fn the_built_race_data_has_an_entry_for_count_paul_ricard_and_sochi_and_keeps_ev
 }
 
 #[test]
-fn two_tracks_with_one_id_keep_the_first_and_refuse_the_second_with_a_warning() {
-    let dir = Dir::new("same-id");
-    let on = vec![addon(&dir.0)];
-    let make = |key: &str, order: u32| {
-        Record::new(
-            &on[0],
-            (0, order as usize),
-            "track",
-            key,
-            json!({ "slot": "new", "id": 29, "base": "jeddah", "name": key }),
-            "registry/track.json",
+fn the_hash_is_the_same_in_every_install_and_follows_the_files() {
+    crate::games::f1_manager_24::native::switch_api_on_for_test();
+    let (one, two) = (Dir::new("hash-one"), Dir::new("hash-two"));
+    for dir in [&one, &two] {
+        dir.file("art/flag.svg", b"<svg/>");
+    }
+    let data = |id: u32| json!({ "slot": "new", "id": id, "base": "jeddah", "name": "X", "art": { "flag": "art/flag.svg" } });
+    let hash = |dir: &Dir, id: u32| {
+        let track: Track = serde_json::from_value(data(id)).unwrap();
+        track_hash(
+            &data(id),
+            &track,
+            &dir.0,
+            &mut Hashes::open(dir.0.join("hashes.json")),
+            &mut Reading::default(),
         )
     };
-    let (first, second) = (make("first", 0), make("second", 1));
-    let paks = Paks::new(Path::new("/nonexistent"));
-    let resolved = Resolved::default();
-    let cx = Ctx {
-        stock: &paks,
-        on: &on,
-        resolved: &resolved,
-        work: &dir.0,
-        culture: None,
-        own_ids_off: None,
+    assert_eq!(hash(&one, 29), hash(&two, 45));
+    two.file("art/flag.svg", b"<svg></svg>");
+    assert_ne!(hash(&one, 29), hash(&two, 29));
+}
+
+/// Its time in CI's `junit.xml` is what a quarter of a gigabyte of a track's containers takes on the first Play.
+#[test]
+fn reading_a_quarter_gigabyte_of_track_files_shows_how_far_it_is_and_is_done_once() {
+    crate::games::f1_manager_24::native::switch_api_on_for_test();
+    let dir = Dir::new("hash-large");
+    dir.file("paks/large.ucas", b"");
+    let path = dir.0.join("paks/large.ucas");
+    let large = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+    large.set_len(256 << 20).unwrap();
+    drop(large);
+    let mut hashes = Hashes::open(dir.0.join("hashes.json"));
+    let mut reading = Reading {
+        done: 0,
+        total: 512 << 20,
     };
-    let mut out = Out::default();
-    Tracks.apply(&[first.clone(), second.clone()], &cx, &mut out);
-    let refused: Vec<&String> = out.warnings.iter().filter(|w| w.contains("is refused")).collect();
-    assert_eq!(refused.len(), 1, "{:?}", out.warnings);
-    assert!(
-        refused[0].contains("track second") && refused[0].contains(&first.id),
-        "{refused:?}"
-    );
-    assert!(
-        out.dropped.iter().all(|d| !d.text.contains("refused")),
-        "refusing the second does not stop Play: {:?}",
-        out.dropped
-    );
+    assert_eq!(reading.sha256(&path, &mut hashes).len(), 64);
+    let seen = crate::counted().unwrap();
+    assert_eq!((seen.what.as_str(), seen.done, seen.total), (READING, 256, 512));
+    assert!(hashes.known(&path).is_some(), "the next build reads none of it");
+    reading.sha256(&path, &mut hashes);
+    assert_eq!(reading.done, 256 << 20);
 }
 
 #[test]
@@ -3275,4 +3282,103 @@ fn the_games_statements_asset_gets_the_round_count_statement_and_keeps_its_other
     ));
     assert!(has(data, "SELECT COUNT(RaceID) FROM Races WHERE TrackID = ?1"));
     assert_eq!(assets::races_ps(&built).unwrap(), built, "again changes nothing");
+}
+
+#[test]
+fn a_track_in_a_stock_slot_or_with_a_taken_id_is_left_out() {
+    let dir = Dir::new("additive");
+    let paks = Paks::new(Path::new("/nonexistent"));
+    let one = addon(&dir.0);
+    let mut two = addon(&dir.0);
+    two.id = "swofty.f1m-other".to_owned();
+    let on = vec![one, two];
+    let resolved = Resolved::default();
+    let cx = Ctx {
+        stock: &paks,
+        on: &on,
+        resolved: &resolved,
+        work: &dir.0,
+        culture: None,
+        own_ids_off: None,
+    };
+    for slot in ["sochi", "paul_ricard", "bahrain", "monaco"] {
+        let r = record(&on[0], json!({ "slot": slot, "base": "bahrain", "name": "X" }));
+        let mut out = Out::default();
+        Tracks.apply(std::slice::from_ref(&r), &cx, &mut out);
+        assert_eq!(out.dropped.len(), 1, "{slot}");
+        assert!(
+            out.dropped[0].text.contains("needs an update"),
+            "{}",
+            out.dropped[0].text
+        );
+    }
+
+    let mut a = record(
+        &on[0],
+        json!({ "slot": "new", "id": 43, "base": "bahrain", "name": "A" }),
+    );
+    a.id = "swofty.f1m-bahrain-reverse:track:a".to_owned();
+    let mut b = record(
+        &on[1],
+        json!({ "slot": "new", "id": 43, "base": "bahrain", "name": "B" }),
+    );
+    b.id = "swofty.f1m-other:track:b".to_owned();
+    b.addon = "swofty.f1m-other".to_owned();
+    let mut out = Out::default();
+    Tracks.apply(&[a, b], &cx, &mut out);
+    assert!(
+        out.warnings.iter().any(|w| w.starts_with("swofty.f1m-other:")
+            && w.contains("is refused")
+            && w.contains("swofty.f1m-bahrain-reverse:track:a")
+            && w.contains("track id 43")),
+        "the first takes the id and the second is refused, naming both: {:?}",
+        out.warnings
+    );
+    assert!(
+        out.dropped
+            .iter()
+            .all(|d| !d.text.contains("swofty.f1m-other:track:b")),
+        "{:?}",
+        out.dropped
+    );
+}
+
+#[test]
+fn two_tracks_with_one_id_keep_the_first_and_refuse_the_second_with_a_warning() {
+    let dir = Dir::new("same-id");
+    let on = vec![addon(&dir.0)];
+    let make = |key: &str, order: u32| {
+        Record::new(
+            &on[0],
+            (0, order as usize),
+            "track",
+            key,
+            json!({ "slot": "new", "id": 29, "base": "jeddah", "name": key }),
+            "registry/track.json",
+        )
+    };
+    let (first, second) = (make("first", 0), make("second", 1));
+    let paks = Paks::new(Path::new("/nonexistent"));
+    let resolved = Resolved::default();
+    let cx = Ctx {
+        stock: &paks,
+        on: &on,
+        resolved: &resolved,
+        work: &dir.0,
+        culture: None,
+        own_ids_off: None,
+    };
+    let mut out = Out::default();
+    Tracks.apply(&[first.clone(), second.clone()], &cx, &mut out);
+    let refused: Vec<&String> = out.warnings.iter().filter(|w| w.contains("is refused")).collect();
+    assert_eq!(refused.len(), 1, "{:?}", out.warnings);
+    assert!(
+        refused[0].contains("track second") && refused[0].contains(&first.id),
+        "{refused:?}"
+    );
+    assert!(
+        out.dropped.iter().all(|d| !d.text.contains("refused")),
+        "refusing the second does not stop Play: {:?}",
+        out.dropped
+    );
 }

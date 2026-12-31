@@ -310,10 +310,14 @@ pub(crate) fn note_listed(data: &Path, game: &str, id: &str, v: &Version, dest: 
 /// Whether `dest`, the folder of the addon `id`, certainly holds what the Addon Browser put there, and `feed` as the
 /// launcher last saw it still lists that very download.
 pub(crate) fn listed_again(data: &Path, game: &str, id: &str, dest: &Path, feed: &Feed) -> bool {
+    listed_sum(data, game, id, feed).is_some_and(|was| sum(dest) == Some(was))
+}
+
+/// The [`sum`] of what the Addon Browser put in the folder of the addon `id`, when `feed` as the launcher last saw it
+/// still lists that very download. It reads none of the addon's files.
+pub(crate) fn listed_sum(data: &Path, game: &str, id: &str, feed: &Feed) -> Option<String> {
     let index = noted(&dir(data, game));
-    let Some(was) = index.listed.get(id) else {
-        return false;
-    };
+    let was = index.listed.get(id)?;
     let lists = |v: &Version| {
         !v.yanked
             && v.version.to_string() == was.version
@@ -325,7 +329,7 @@ pub(crate) fn listed_again(data: &Path, game: &str, id: &str, dest: &Path, feed:
             .filter(|a| a.id == id)
             .any(|a| a.versions.iter().chain(&a.latest).any(lists))
     });
-    listed && sum(dest).is_some_and(|sum| sum == was.sum)
+    listed.then(|| was.sum.clone())
 }
 
 /// The copies kept that the player hasn't been told of: the data folder, the addon's name and where the copy is.
@@ -511,7 +515,7 @@ fn parts(dir: &Path) -> Option<Parts> {
 }
 
 /// One SHA-256 for what is in `dir`, or None when it can't be told for certain.
-fn sum(dir: &Path) -> Option<String> {
+pub(crate) fn sum(dir: &Path) -> Option<String> {
     Some(sha256_bytes(&serde_json::to_vec(&parts(dir)?).ok()?))
 }
 

@@ -164,6 +164,7 @@ fn replayable(call: &HostCall) -> bool {
             | HostCall::SetAddonEnabled { .. }
             | HostCall::RemoveAddon { .. }
             | HostCall::MoveAddon { .. }
+            | HostCall::Launcher
     )
 }
 

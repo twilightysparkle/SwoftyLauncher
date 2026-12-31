@@ -99,13 +99,38 @@ bool env_off(const char *name)
     return n && n < sizeof v && (!strcmp(v, "0") || !strcmp(v, "off"));
 }
 
-bool matches_once(const th::Pattern &p)
+bool matches_once(const th::Pattern &p, uintptr_t *found = nullptr)
 {
     uintptr_t at = 0;
     int hits = swofty::api->scan(".xtls", p.bytes, &at);
     if (hits != 1 || !at)
         swofty::log("[stall] team hq: %s matched %d time(s) on this build", p.what, hits);
+    if (found)
+        *found = hits == 1 ? at : 0;
     return hits == 1 && at;
+}
+
+// The extra reads of a decal wait: state 3's four conditions, and a bake job's live result.
+void decal_wait_setup(sc::Copy &copy)
+{
+    bool parts = true;
+    for (const th::Pattern &p : sc::kPartPatterns)
+        parts = matches_once(p) && parts;
+    uintptr_t body = 0, names = 0, start = 0;
+    parts = matches_once(sc::kBodyPattern, &body) && parts;
+    parts = matches_once(sc::kNamesPattern, &names) && parts;
+    char name[5] = {};
+    if (parts && read_game(sc::rip_target(read_game, body + sc::kBodyNameLea, 3), name, sizeof name) &&
+        !memcmp(name, "body", 5)) {
+        copy.parts = true;
+        copy.names = sc::rip_target(read_game, names, 3);
+    }
+    copy.live = copy.job && matches_once(sc::kTicketPatterns[0], &start) && sc::poll_proven(read_game, start + sc::kPollLea);
+    if (!copy.parts || !copy.live)
+        swofty::log("[stall] scene change: a report leaves out %s on this build",
+                    !copy.parts && !copy.live ? "the decal wait's conditions and the bake's live result"
+                    : !copy.parts             ? "the decal wait's conditions"
+                                              : "the bake's live result");
 }
 
 // Only calls that take no lock a stalled thread may hold: no DXGI or loader call, and video memory as last sampled.
@@ -224,6 +249,8 @@ void team_hq_setup()
                       job,
                       ticket,
                       wanted && !ticket};
+        if (!env_off("SWOFTY_STALL_HQ_CARS"))
+            decal_wait_setup(scene_copy);
         if (ticket)
             if (HMODULE nt = GetModuleHandleW(L"ntdll.dll"))
                 query_event.store(reinterpret_cast<QueryEventFn>(reinterpret_cast<void *>(GetProcAddress(nt, "NtQueryEvent"))));
@@ -269,7 +296,7 @@ void team_hq_flow(uint32_t hash, uint32_t to, const char *name, uint64_t state)
     bool say;
     {
         std::lock_guard<std::mutex> g(lock);
-        say = waits.flow(hash, to, name, runtime::load_stall::status_name(to), now, line, sizeof line);
+        say = waits.flow(hash, to, name, runtime::load_stall::status_name(to), now, runtime::game_closing(), line, sizeof line);
     }
     if (say)
         swofty::log("%s", line);
@@ -298,7 +325,7 @@ bool scene_change_due(bool in_session, char *why, size_t cap, int &index, int &m
     const sc::Result result = scene_wait.look(poll_look, scene_copy, scene_name(), now);
     if (result == sc::Result::passed) {
         char line[sc::kLineMax];
-        scene_wait.passed_line(line, sizeof line);
+        scene_wait.passed_line(line, sizeof line, runtime::game_closing());
         swofty::log("%s", line);
     }
     if (poll_look.read && !poll_look.change) {
@@ -351,7 +378,7 @@ size_t team_hq_report(char *out, size_t cap)
 {
     size_t n = 0;
     if (scene_on.load())
-        sc::read_look(read_game, find_manager(), scene_copy, report_look);
+        sc::read_look(read_game, find_manager(), scene_copy, report_look, true);
     if (GameLogBakes bakes = game_log_bakes.load(); bakes && scene_on.load())
         sc::add_counts(report_look, [bakes](uint32_t vehicle, uint32_t &skipped, uint32_t &errors) {
             return bakes(vehicle, &skipped, &errors) != 0;

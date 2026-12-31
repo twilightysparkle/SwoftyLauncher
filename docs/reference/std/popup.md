@@ -109,6 +109,44 @@ swofty::log("[rnd-tyres] My Team blocked: the core cancels starting or loading a
             swofty::popup::available() ? "" : " (the popup is unavailable on this build; the route is still cancelled)");
 ```
 
+## ask_text
+
+`swofty::ask_text(prompt, callback, ctx)` opens the game's own text entry box with your title and message. It is **experimental**.
+
+```cpp
+void on_name(const char *text, void *) // on the game's flow thread
+{
+    if (!text)
+        return; // cancelled, closed by the game or never shown
+    g_name = text; // copy it: the pointer is valid only during the call
+}
+
+bool asked = swofty::ask_text({"Team name", "Type the name of your team.", g_name, 24}, on_name);
+```
+
+**Never ask for a password with it.** The box shows what is typed.
+
+| Rule | What happens |
+|---|---|
+| `false` | Nothing opens and `callback` is never called: an on-track session (its pause menu too), another box waiting or open, an older core, a build where the core did not find the game's functions, or, for the rest of the game run, after a box was not shown because the game has no message for it |
+| `true` | `callback` runs exactly once |
+| Text | UTF-8 without control characters, at most `max_chars` characters. `max_chars` of 0 or more than 64 means 64. `initial` is cleaned and cut the same way |
+| `nullptr` | The player cancelled, a session started, the game closed the box, or the box could not be shown (the launcher's UI build has no `swofty_text_entry` message) |
+| Focus | The box opens only while the game has focus, stays open when focus is lost and has no timeout |
+| Hotkeys | The core holds its hotkeys back while the box is open |
+| Add-on | The core pins the DLL that holds `callback`, so it is still loaded when the answer comes. `ctx` is yours to keep alive |
+| Screen change | The callback may run on another screen than the one that asked: look up what you need again |
+
+Nothing is paused or sent to other players. The typed text is not written to the core's log.
+
+A controller player gets an on-screen keyboard only where the game's own text boxes get one: the game asks Steam for it, and Steam shows it in Big Picture and on the Steam Deck. Elsewhere typing needs a keyboard, and the box can only be cancelled with the controller.
+
+- **Header:** `swofty/popup.hpp`
+- **Rust:** there is no Rust wrapper for `ask_text`
+- **Table:** `SwoftyTextEntry`, from the core export `SwoftyCoreTextEntry`, table version 1
+- **Feature:** `popup`
+- **Thread:** `ask_text` from any thread; the callback on the flow thread
+
 ## How it works
 
 The game raises every popup the same way: it constructs a message by its id in the message data (`Ui_Message_Construct`), sets the message's user attributes through the returned handle (`Ui_Message_SetAttribute`) and drops the handle (`Ui_Message_ReleaseHandle`). The message system queues the message and the persistent screen draws it.

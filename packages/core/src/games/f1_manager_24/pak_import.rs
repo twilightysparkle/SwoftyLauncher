@@ -615,7 +615,12 @@ impl Ids {
             store: store.map(Path::to_path_buf),
             ledger: store.map(track_pack::Ledger::load).unwrap_or_default(),
             used: store.map_or_else(BTreeMap::new, |s| {
-                track_pack::used_ids(&s.join(crate::games::store::ADDONS_DIR))
+                let mut used = track_pack::used_ids(&s.join(crate::games::store::ADDONS_DIR));
+                for (key, id) in crate::games::f1_manager_24::tracks::ids::Known::at(s).store {
+                    let owner = key.split_once('/').map_or(key.as_str(), |k| k.0).to_owned();
+                    used.entry(id).or_insert(owner);
+                }
+                used
             }),
             taken: Default::default(),
         }
@@ -1486,6 +1491,7 @@ mod tests {
 
     #[test]
     fn a_circuit_imported_again_keeps_its_id_and_another_gets_its_own() {
+        crate::games::f1_manager_24::native::switch_api_on_for_test();
         let d = Dir::new("again");
         let store = Store::new(&d.sub("data"));
         let one = d.sub("one/~Sepang30");
@@ -1502,6 +1508,15 @@ mod tests {
             .unwrap()
             .unwrap();
         let sepang = id_of(&first);
+        let settle = || {
+            use crate::games::f1_manager_24::build::{
+                addons::{Folder, Source},
+                records::Schemas,
+            };
+            Folder::new(&d.0.join("data")).track_ids(&Schemas::built_in());
+            crate::games::f1_manager_24::tracks::ids::Known::at(&store.dir).store
+        };
+        assert_eq!(settle().into_values().collect::<Vec<_>>(), [sepang as u32]);
         store.uninstall(&first.manifest.id).unwrap();
         let second = store
             .install(&d.0.join("two"))
@@ -1519,6 +1534,8 @@ mod tests {
             .unwrap();
         assert_eq!(id_of(&back), sepang);
         assert_eq!(store.on().len(), 2);
+        let given: std::collections::BTreeSet<u32> = settle().into_values().collect();
+        assert_eq!(given, [sepang as u32, istanbul as u32].into());
     }
 
     #[test]

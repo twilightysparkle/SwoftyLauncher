@@ -49,6 +49,11 @@ const moved: Record<string, string> = {
   "/support/thanks": "/using/donate",
   "/overcooked-2/levels/haunted-larder": "/overcooked-2/levels/rat-run",
   "/overcooked-2/levels/carousel-cafe": "/overcooked-2/levels/rat-run",
+  "/f1-manager-2024/preview/index": "/f1-manager-2024/addons/api",
+  "/f1-manager-2024/preview/native-plugins": "/f1-manager-2024/std/plugins",
+  "/f1-manager-2024/preview/std-native": "/f1-manager-2024/std/native",
+  "/f1-manager-2024/preview/swofty-json": "/f1-manager-2024/addons/manifest",
+  "/f1-manager-2024/preview/tracks": "/f1-manager-2024/registries/track",
 };
 
 export default defineConfigWithTheme<DocsThemeConfig>({

@@ -121,6 +121,10 @@ impl Build for Pipeline {
         stdlib::routes::lower(dir, m)
     }
 
+    fn stock_car_summary(&self, root: &std::path::Path) -> String {
+        stdlib::reports::stock_car_summary(root)
+    }
+
     fn switched(&self) -> Option<&'static str> {
         row_count_switches()
     }

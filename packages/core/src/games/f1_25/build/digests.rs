@@ -4,7 +4,7 @@
 //! and copying tools never set that time back, even ones that restore the modified time, as `cp -p` does.
 //! A file system that keeps no change time keeps no digests.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::game_folder::baseline::hex;
+use crate::parallel::{LOOKING, over_files, readers, try_in_parallel};
 use crate::{Result, io_err};
 
 const VERSION: u32 = 1;
@@ -82,6 +83,7 @@ impl Digests {
 
     /// The SHA-256 of the file at `path`, whose metadata is `meta`: the kept one when its size, modified
     /// time and change time are unchanged, else read from the file. A path that is not UTF-8 is always read.
+    #[cfg(test)]
     pub fn sha256(&mut self, path: &Path, meta: &std::fs::Metadata) -> Result<String> {
         self.sha256_at(path, meta, times(path, meta))
     }
@@ -93,33 +95,72 @@ impl Digests {
         meta: &std::fs::Metadata,
         times: Option<Times>,
     ) -> Result<String> {
-        let key = path.to_str().map(|p| key(p, cfg!(windows)));
-        if let (Some(key), Some(t)) = (&key, times)
-            && let Some(e) = (self.used.get(key))
-                .or(self.kept.get(key))
-                .filter(|e| e.size == meta.len() && e.times == t)
-        {
-            let sha = e.sha256.clone();
-            self.used.insert(key.clone(), e.clone());
-            return Ok(sha);
-        }
-        let data = std::fs::read(path).map_err(io_err(path))?;
+        let found = match self.known(path, meta, times) {
+            Some(found) => found,
+            None => {
+                #[cfg(test)]
+                {
+                    self.read += 1;
+                }
+                read(path, times, self.settled)?
+            }
+        };
+        Ok(self.take(found))
+    }
+
+    /// [`Digests::sha256`] of each of `files`, which are in `folders`, in their order. They are looked up on several
+    /// threads, and so are the ones to read where the drive gains from it.
+    pub fn sha256_all(
+        &mut self,
+        files: &[(&Path, &std::fs::Metadata)],
+        folders: &BTreeSet<PathBuf>,
+    ) -> Result<Vec<String>> {
+        let looked = over_files(files, LOOKING, |(path, meta)| {
+            let times = times(path, meta);
+            (times, self.known(path, meta, times))
+        });
+        let unknown: Vec<(&Path, Option<Times>)> = (files.iter().zip(&looked))
+            .filter(|(_, (_, known))| known.is_none())
+            .map(|((path, _), (times, _))| (*path, *times))
+            .collect();
+        let threads = match unknown.len() {
+            0 | 1 => 1,
+            _ => readers(folders.iter().map(PathBuf::as_path)),
+        };
+        let settled = self.settled;
+        let mut fresh =
+            try_in_parallel(&unknown, threads, |(path, times)| read(path, *times, settled))?.into_iter();
         #[cfg(test)]
         {
-            self.read += 1;
+            self.read += unknown.len();
         }
-        let sha = hex(&Sha256::digest(&data));
-        if let (Some(key), Some(t)) = (key, times.filter(|t| settled(t, self.settled))) {
-            let entry = Entry {
-                size: data.len() as u64,
-                times: t,
-                sha256: sha.clone(),
-            };
-            if times_of(path).is_some_and(|after| after == t) {
-                self.used.insert(key, entry);
-            }
-        }
-        Ok(sha)
+        Ok(looked
+            .into_iter()
+            .map(|(_, known)| {
+                self.take(
+                    known
+                        .or_else(|| fresh.next())
+                        .expect("every unknown file is read"),
+                )
+            })
+            .collect())
+    }
+
+    /// The kept digest of the file at `path`, when its size and both times are unchanged.
+    fn known(&self, path: &Path, meta: &std::fs::Metadata, times: Option<Times>) -> Option<Found> {
+        let (key, times) = (key(path.to_str()?, cfg!(windows)), times?);
+        let entry = (self.used.get(&key).or(self.kept.get(&key)))
+            .filter(|e| e.size == meta.len() && e.times == times)?
+            .clone();
+        Some(Found {
+            sha256: entry.sha256.clone(),
+            keep: Some((key, entry)),
+        })
+    }
+
+    fn take(&mut self, found: Found) -> String {
+        self.used.extend(found.keep);
+        found.sha256
     }
 
     /// Saves the digests this build used, when they differ from the ones it loaded.
@@ -136,6 +177,28 @@ impl Digests {
             std::fs::remove_file(at).ok();
         }
     }
+}
+
+/// A file's digest, and what is kept of it for the next build.
+struct Found {
+    sha256: String,
+    keep: Option<(String, Entry)>,
+}
+
+/// The digest of the bytes of the file at `path`, kept only when it last changed `settled` ago and not while it was read.
+fn read(path: &Path, times: Option<Times>, settled_after: Duration) -> Result<Found> {
+    let data = std::fs::read(path).map_err(io_err(path))?;
+    let sha256 = hex(&Sha256::digest(&data));
+    let keep = path.to_str().zip(times).and_then(|(name, times)| {
+        let entry = Entry {
+            size: data.len() as u64,
+            times,
+            sha256: sha256.clone(),
+        };
+        let same = settled(&times, settled_after) && times_of(path) == Some(times);
+        same.then(|| (key(name, cfg!(windows)), entry))
+    });
+    Ok(Found { sha256, keep })
 }
 
 /// The key a file's digest is kept under, one for every spelling of its path: on Windows a path may use

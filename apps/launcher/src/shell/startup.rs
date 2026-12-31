@@ -121,7 +121,7 @@ impl Shell {
             page if page.starts_with("section:") => {
                 let section = page.trim_start_matches("section:");
                 if let Some(i) = self
-                    .library
+                    .lib()
                     .sections
                     .iter()
                     .position(|s| format!("{}/{}", s.addon, s.spec.id) == section)

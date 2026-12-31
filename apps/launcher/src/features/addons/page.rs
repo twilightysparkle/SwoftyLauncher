@@ -44,7 +44,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         if self.games.side().is_some() {
-            return self.install_side(paths, window, cx);
+            return self.drop_paths(paths, window, cx);
         }
         let registry = self.lib().registry.clone();
         let profile = self.lib().profile.clone();

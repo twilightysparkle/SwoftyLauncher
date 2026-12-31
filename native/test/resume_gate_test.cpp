@@ -214,6 +214,31 @@ static void race_dates_only()
            "the list's question says the same");
 }
 
+static void missing_sponsors()
+{
+    rg::Table t = rg::parse(R"({"resume_needs":[
+        {"key":"1","addons":[],"sponsors":[{"name":"Acme","addon":"Logos"}]},
+        {"key":"2","addons":[{"id":"a.car","name":"Car","on":false}],"sponsors":[{"name":"Acme","addon":"Logos","on":true}]}]})");
+    const rg::Entry *only = rg::find(t, "1"), *both = rg::find(t, "2");
+    rg::State state;
+    expect(only && rg::press(only, "1", state) == rg::Verdict::Block, "a missing sponsor alone holds the press");
+    expect(only && rg::press(only, "1", state) == rg::Verdict::Load, "and the second press loads");
+    expect(only && rg::dialog_text(*only, "eng") ==
+                       "This career has had the sponsor Acme, which this profile does not have. It can get stuck loading. "
+                       "Saving it without the sponsor removes the sponsor from the career. Turn on: Logos.",
+           "the question names the sponsor and the add-on to turn on");
+    expect(only && rg::status_line(only) == "Missing sponsor: Acme", "the status names it");
+    expect(both && rg::dialog_text(*both).find("Car") != std::string::npos &&
+               rg::dialog_text(*both).find("Add it again in: Logos.") != std::string::npos,
+           "a missing add-on and sponsor are both said");
+    auto rows = rl::parse(R"({"resume_list":[
+        {"index":0,"key":"1","status":"Missing sponsor: Acme","sponsors_only":true,"sponsors":[{"name":"Acme","addon":"Logos"}]}]})");
+    expect(rows.size() == 1 && rl::press(rows[0]) == rl::Action::Ask &&
+               rl::dialog_text(rows[0], "ger").find("Acme") != std::string::npos &&
+               rl::dialog_text(rows[0]).find("does not match") == std::string::npos,
+           "the list asks with the sponsor words alone");
+}
+
 int main()
 {
     table_and_status();
@@ -222,6 +247,7 @@ int main()
     dialog_and_title();
     list_rows();
     race_dates_only();
+    missing_sponsors();
     printf("%s\n", fails ? "FAILED" : "all passed");
     return fails ? 1 : 0;
 }

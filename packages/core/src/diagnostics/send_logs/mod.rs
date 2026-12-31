@@ -11,6 +11,7 @@ mod addons;
 pub mod automatic;
 mod collect;
 mod crashes;
+pub(crate) mod decals;
 mod f1_manager_24;
 mod files;
 mod hud;

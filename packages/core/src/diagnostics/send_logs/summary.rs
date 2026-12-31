@@ -349,6 +349,25 @@ impl Bundle {
                 s.push_str(&format!("  found: {}\n", d.text()));
             }
         }
+        if let Some(build) = crate::games::def(swofty_addon::game::GameId::F1_25).build {
+            s.push_str(&build.stock_car_summary(&store.root));
+        }
+        let stalls = self.entries.iter().filter(|e| {
+            let name = e.path.rsplit('/').next().unwrap_or_default();
+            crate::diagnostics::crash_report::is_stall_name(name)
+        });
+        let stalls: Vec<_> = stalls.map(|e| String::from_utf8_lossy(&e.data)).collect();
+        let build = self.entries.iter().find(|e| e.path == "state/build-steps.log");
+        let build = build
+            .map(|e| String::from_utf8_lossy(&e.data))
+            .unwrap_or_default();
+        let named = super::decals::lines(stalls.iter().map(AsRef::as_ref), &build);
+        if !named.is_empty() {
+            s.push_str("\n\nDecals in load-stall reports\n");
+            for l in named {
+                s.push_str(&format!("  {l}\n"));
+            }
+        }
         let overcooked_2_section = || {
             let mut out = String::from("Overcooked 2\n");
             for l in overcooked_2.section() {

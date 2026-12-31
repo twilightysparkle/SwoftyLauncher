@@ -23,13 +23,17 @@ pub(super) const MESSAGE_TEMPLATE: &str = "online_services_EA_not_logged_in";
 pub(super) const ATTRIBUTE_ROW: &str = "#ui_messages.default_queue.multichoice_message.user_attributes";
 
 pub(super) fn attribute_token(attribute: &str) -> Node {
+    row_token(ATTRIBUTE_ROW, attribute)
+}
+
+fn row_token(row: &str, attribute: &str) -> Node {
     obj(vec![(
         "VALUE",
         obj(vec![
             ("localise", boolv(false)),
             ("value", s("")),
             ("name", s("VALUE")),
-            ("dbEntry", s(&format!("{ATTRIBUTE_ROW}[{attribute}].Value"))),
+            ("dbEntry", s(&format!("{row}[{attribute}].Value"))),
         ]),
     )])
 }
@@ -57,6 +61,42 @@ pub const CONFIRM_NO: &str = "back";
 pub const CONFIRM_YES_LABEL: &str = "lng_swofty_load_anyway";
 
 pub const CONFIRM_NO_LABEL: &str = "lng_swofty_back";
+
+pub const TEXT_ENTRY_ID: &str = "swofty_text_entry";
+
+pub(super) const TEXT_ENTRY_ROW: &str = "#ui_messages.default_queue.text_entry_box.user_attributes";
+
+pub(super) const TEXT_ENTRY_OUTPUT: &str = "#ui_menu_data.swofty_text_entry";
+
+pub(super) const TEXT_ENTRY_MAX: &str = "#ui_menu_data.swofty_text_max";
+
+fn bound(name: &str, value: Node, db_entry: &str) -> Node {
+    obj(vec![
+        ("localise", boolv(false)),
+        ("value", value),
+        ("name", s(name)),
+        ("dbEntry", s(db_entry)),
+    ])
+}
+
+pub(super) fn text_entry_message(list: &[Node]) -> Result<Option<Node>> {
+    let Some(mut m) = text_message(list, TEXT_ENTRY_ID, Vec::new())? else {
+        return Ok(None);
+    };
+    let o = m.o_mut()?;
+    o.set("type", s("text_entry_box"));
+    o.set("queue", s("default_queue"));
+    o.set("titleTokens", row_token(TEXT_ENTRY_ROW, "title"));
+    o.set("bodyTokens", row_token(TEXT_ENTRY_ROW, "message"));
+    *o.at_mut("attributes")?.a_mut()? = vec![
+        attribute("title"),
+        attribute("message"),
+        bound("output", s("a"), TEXT_ENTRY_OUTPUT),
+        bound("default_val", s("_"), TEXT_ENTRY_OUTPUT),
+        bound("max_characters", u32v(64), TEXT_ENTRY_MAX),
+    ];
+    Ok(Some(m))
+}
 
 fn option(label: &str, response: &str, default: bool) -> Node {
     obj(vec![
@@ -107,6 +147,9 @@ pub fn messages(data: &[u8], text: bool) -> Result<Vec<u8>> {
             list.push(added);
         }
         if let Some(added) = confirm_message(list)? {
+            list.push(added);
+        }
+        if let Some(added) = text_entry_message(list)? {
             list.push(added);
         }
         let mut done = Vec::new();

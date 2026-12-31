@@ -458,6 +458,10 @@ inline constexpr address<"Game_CreditsSelectVM_OnScreenActivated"> Game_CreditsS
 inline constexpr address<"Game_CrewWorkingOnCar_Initialise"> Game_CrewWorkingOnCar_Initialise{}; // L2 experimental
 using Game_Currency_ShowReceivedPopup_t = bool(void *self, int32_t newBalance);
 inline constexpr fn<"Game_Currency_ShowReceivedPopup", Game_Currency_ShowReceivedPopup_t> Game_Currency_ShowReceivedPopup{}; // L2 experimental
+using Game_CustomDriverNetMsg_CreateDriverInfoFromDriverInfo_t = void *(void *self, void *out_driver_info, const void *driver_info);
+inline constexpr fn<"Game_CustomDriverNetMsg_CreateDriverInfoFromDriverInfo", Game_CustomDriverNetMsg_CreateDriverInfoFromDriverInfo_t> Game_CustomDriverNetMsg_CreateDriverInfoFromDriverInfo{}; // L2 experimental
+using Game_CustomDriverNetMsg_CreateDriverInfoFromNameInfo_t = void *(void *self, void *out_driver_info, const void *name_info, const void *driver_info);
+inline constexpr fn<"Game_CustomDriverNetMsg_CreateDriverInfoFromNameInfo", Game_CustomDriverNetMsg_CreateDriverInfoFromNameInfo_t> Game_CustomDriverNetMsg_CreateDriverInfoFromNameInfo{}; // L2 experimental
 inline constexpr address<"Game_CustomDriverNetworkMessageHandler_AddReplicatedDriver"> Game_CustomDriverNetworkMessageHandler_AddReplicatedDriver{}; // L2 experimental
 inline constexpr address<"Game_CustomDriverNetworkMessageHandler_FindOrCreateDriverStatId"> Game_CustomDriverNetworkMessageHandler_FindOrCreateDriverStatId{}; // L2 experimental
 inline constexpr address<"Game_CustomDriverNetworkMessageHandler_HandleResponse"> Game_CustomDriverNetworkMessageHandler_HandleResponse{}; // L2 experimental
@@ -1358,6 +1362,10 @@ inline constexpr address<"Game_SessionDirectorContainerViewModel_AddTabPitStopsS
 inline constexpr address<"Game_SessionHud_OnPlayerDroppedIn"> Game_SessionHud_OnPlayerDroppedIn{}; // L2 experimental
 inline constexpr address<"Game_SessionHud_OnSessionEnter"> Game_SessionHud_OnSessionEnter{}; // L2 experimental
 inline constexpr address<"Game_SessionHud_OnSessionExit"> Game_SessionHud_OnSessionExit{}; // L2 experimental
+using Game_SessionResultsContainerViewModel_HandleCommand_t = uint64_t(void *vm, uint32_t **cmd, void *data);
+inline constexpr fn<"Game_SessionResultsContainerViewModel_HandleCommand", Game_SessionResultsContainerViewModel_HandleCommand_t> Game_SessionResultsContainerViewModel_HandleCommand{}; // L2 experimental
+using Game_SessionResultsContainerViewModel_SetupTabs_t = void(void *vm);
+inline constexpr fn<"Game_SessionResultsContainerViewModel_SetupTabs", Game_SessionResultsContainerViewModel_SetupTabs_t> Game_SessionResultsContainerViewModel_SetupTabs{}; // L2 experimental
 inline constexpr address<"Game_SessionResults_PopulateTable"> Game_SessionResults_PopulateTable{}; // L2 experimental
 inline constexpr address<"Game_SessionResults_ReleaseThumbnails"> Game_SessionResults_ReleaseThumbnails{}; // L2 experimental
 inline constexpr address<"Game_SessionSettings_Reset"> Game_SessionSettings_Reset{}; // L2 experimental
@@ -1518,6 +1526,8 @@ inline constexpr address<"Game_UI_BroadcastGridRundownViewModel"> Game_UI_Broadc
 inline constexpr address<"Game_UI_BroadcastGridRundownViewModel_2"> Game_UI_BroadcastGridRundownViewModel_2{}; // L2 experimental
 inline constexpr address<"Game_UiMessageScreen_Destructor"> Game_UiMessageScreen_Destructor{}; // L2 experimental
 inline constexpr address<"Game_UiMessage_Close_Thunk"> Game_UiMessage_Close_Thunk{}; // L2 experimental
+using Game_UiMessage_DisplayMessage_t = void *(void *system, void *out_handle, void *message_id, void *callback, const char *arg5, uint64_t arg6);
+inline constexpr fn<"Game_UiMessage_DisplayMessage", Game_UiMessage_DisplayMessage_t> Game_UiMessage_DisplayMessage{}; // L2 experimental
 using Game_Update_WeatherTimelineScalar_t = void(void *weather_owner);
 inline constexpr fn<"Game_Update_WeatherTimelineScalar", Game_Update_WeatherTimelineScalar_t> Game_Update_WeatherTimelineScalar{}; // L2 experimental
 inline constexpr address<"Game_VehicleAntiStallSystem_GetStateByPlayerId"> Game_VehicleAntiStallSystem_GetStateByPlayerId{}; // L2 experimental

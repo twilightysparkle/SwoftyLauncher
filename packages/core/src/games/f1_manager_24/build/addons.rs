@@ -10,8 +10,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::super::addons::{Store, startup_intro};
+use super::super::manifest::{Operations, check_declared, check_plugin_files};
 use super::records::{CAREER_LOOKS, Dropped};
 use crate::Result;
+use crate::games::f1_manager_24::tracks::ids;
+use crate::manifest::Conflict;
+use crate::profile::resolver::glob_match;
 
 pub const GAME_DIR: &str = "games/f1_manager_24";
 pub const ADDONS_DIR: &str = "addons";
@@ -91,6 +95,17 @@ pub struct OnAddon {
     pub requires: Vec<String>,
 }
 
+/// What an addon's manifest says of its plugins and of the addons around it.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Declared {
+    #[serde(default)]
+    pub operations: Operations,
+    #[serde(default)]
+    pub conflicts: Vec<Conflict>,
+    #[serde(default)]
+    pub load_after: Vec<String>,
+}
+
 /// The `when` key of a set that is mounted for the look of one career type, not for an option.
 pub const CAREER: &str = "career";
 
@@ -98,6 +113,11 @@ pub const CAREER: &str = "career";
 pub const CUSTOM_TEAM: &str = "custom_team";
 
 impl OnAddon {
+    /// [`Declared`] as its `swofty.json` has it now.
+    pub fn declared(&self) -> Declared {
+        crate::read_json(&self.dir.join(crate::manifest::MANIFEST_FILE)).unwrap_or_default()
+    }
+
     /// Some set of this addon is mounted only for one career type's look.
     pub fn career_scoped(&self) -> bool {
         self.paks
@@ -175,6 +195,46 @@ impl OnAddon {
     }
 }
 
+/// Puts each addon of `on` after those its `load_after` matches, and leaves the rest where the player has them.
+/// With a cycle the player's order stays, and this is the warning.
+pub fn load_order(on: &mut Vec<OnAddon>) -> Option<String> {
+    if !crate::games::f1_manager_24::native::api_on() {
+        return None;
+    }
+    let after: Vec<Vec<usize>> = on
+        .iter()
+        .enumerate()
+        .map(|(i, a)| {
+            let patterns = a.declared().load_after;
+            on.iter()
+                .enumerate()
+                .filter(|(j, o)| *j != i && patterns.iter().any(|p| glob_match(p, &o.id)))
+                .map(|(j, _)| j)
+                .collect()
+        })
+        .collect();
+    let mut order = Vec::with_capacity(on.len());
+    let mut done = vec![false; on.len()];
+    while order.len() < on.len() {
+        let ready = (0..on.len()).find(|&i| !done[i] && after[i].iter().all(|&d| done[d]));
+        let Some(next) = ready else {
+            let stuck: Vec<&str> = (0..on.len())
+                .filter(|&i| !done[i])
+                .map(|i| on[i].name.as_str())
+                .collect();
+            return Some(format!(
+                "load_after goes in a circle among {}, so the addons load in your order",
+                stuck.join(", ")
+            ));
+        };
+        done[next] = true;
+        order.push(next);
+    }
+    let mut slots: Vec<Option<OnAddon>> = std::mem::take(on).into_iter().map(Some).collect();
+    on.extend(order.into_iter().filter_map(|i| slots[i].take()));
+    None
+}
+
 /// Where a build finds the addons on.
 pub trait Source {
     fn startup_intro(&self) -> bool {
@@ -222,6 +282,16 @@ pub trait Source {
     /// The own ids that have to be readable without a track built for them: see [`super::apply::StandIn`].
     fn standins(&self, _schemas: &super::records::Schemas) -> Vec<super::apply::StandIn> {
         Vec::new()
+    }
+
+    /// The kept track ids, for reading records outside a build.
+    fn known_tracks(&self) -> ids::Known {
+        ids::Known::default()
+    }
+
+    /// The track ids this build gives, keeping the new ones.
+    fn track_ids(&self, _schemas: &super::records::Schemas) -> ids::Given {
+        ids::Given::default()
     }
 }
 
@@ -305,6 +375,14 @@ impl Source for Bridged<'_> {
 
     fn home(&self) -> Option<super::super::home::Home> {
         self.home.clone()
+    }
+
+    fn known_tracks(&self) -> ids::Known {
+        self.source.known_tracks()
+    }
+
+    fn track_ids(&self, schemas: &super::records::Schemas) -> ids::Given {
+        self.source.track_ids(schemas)
     }
 
     /// None in a live room session: the room's addons decide its tracks, and every player's game has to offer the
@@ -425,6 +503,11 @@ impl Folder {
                 swofty_addon::game::F1_MANAGER_24.id
             )));
         }
+        if crate::games::f1_manager_24::native::api_on() {
+            let declared: Declared = crate::read_json(&dir.join(crate::manifest::MANIFEST_FILE))?;
+            check_declared(id, &declared.operations, &declared.conflicts)?;
+            check_plugin_files(id, &declared.operations, &dir)?;
+        }
         let (kinds, _) = kinds(m.kind.as_ref());
         let set = self.dir.join(ADDON_DATA_DIR).join(id).join(OPTIONS_FILE);
         let saved = match crate::read_json::<Value>(&set) {
@@ -527,5 +610,24 @@ impl Source for Folder {
 
     fn standins(&self, schemas: &super::records::Schemas) -> Vec<super::apply::StandIn> {
         crate::games::f1_manager_24::tracks::careers::standins(self, schemas)
+    }
+
+    fn known_tracks(&self) -> ids::Known {
+        ids::Known::at(&self.dir)
+    }
+
+    fn track_ids(&self, schemas: &super::records::Schemas) -> ids::Given {
+        let root = self.dir.ancestors().nth(2);
+        let Some(root) = root.filter(|_| crate::games::f1_manager_24::native::api_on()) else {
+            return ids::Given::default();
+        };
+        ids::give(
+            root,
+            &self.on().0,
+            &self.installed(),
+            &self.picks(),
+            schemas,
+            crate::games::f1_manager_24::saves::folder().as_deref(),
+        )
     }
 }

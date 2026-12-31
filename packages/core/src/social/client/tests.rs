@@ -207,6 +207,7 @@ fn search_presence_notifications_invites_and_reports_send_what_the_contract_says
         text: "In F1 25".into(),
         room_code: None,
         game: None,
+        addon: None,
     };
     client.presence(Some(&activity)).unwrap();
     client.presence(None).unwrap();

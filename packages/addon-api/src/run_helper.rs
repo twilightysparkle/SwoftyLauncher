@@ -14,13 +14,14 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::helper::{
-    ADDON_CALLS, API_VERSION, Built, Call, HostCall, Invalidate, MOVE_ADDON, Reply, Request, SAVE_DIR, TASKS,
-    USER, Welcome,
+    ADDON_CALLS, API_VERSION, Built, Call, HostCall, Invalidate, LAUNCHER_API, MOVE_ADDON, Reply, Request,
+    SAVE_DIR, TASKS, USER, Welcome,
 };
 use crate::launcher::{
-    Addon, AddonInfo, AddonStore, BuildCx, Claim, Cx, GameFiles, GameStatus, LauncherAccount, LauncherUser,
-    ProfileHeads, ProfileInfo, ProfileTracks, Progress, StateStore, TaskList, Tasks,
+    Addon, AddonInfo, AddonStore, BuildCx, Claim, Cx, GameFiles, GameStatus, LauncherAccount, LauncherCalls,
+    LauncherUser, ProfileHeads, ProfileInfo, ProfileTracks, Progress, StateStore, TaskList, Tasks,
 };
+use crate::social::{ApiError, ErrorCode};
 use crate::{Error, Result};
 
 pub fn run_helper(addon: Arc<dyn Addon>) {
@@ -55,9 +56,11 @@ struct Session {
     data_dir: PathBuf,
     cache_dir: PathBuf,
     profile: ProfileInfo,
+    game: Option<String>,
     manages_addons: bool,
     shows_tasks: bool,
     reads_user: bool,
+    calls_api: bool,
 }
 
 fn dispatch(
@@ -78,11 +81,13 @@ fn dispatch(
             data_dir: hello.data_dir,
             cache_dir: hello.cache_dir,
             profile: hello.profile,
+            game: hello.game,
             manages_addons: ADDON_CALLS
                 .iter()
                 .all(|c| hello.host_calls.iter().any(|h| h == c)),
             shows_tasks: hello.host_calls.iter().any(|h| h == TASKS),
             reads_user: hello.host_calls.iter().any(|h| h == USER),
+            calls_api: hello.host_calls.iter().any(|h| h == LAUNCHER_API),
         });
         return json(Welcome { api: API_VERSION });
     }
@@ -100,6 +105,10 @@ fn dispatch(
         game,
         host as &dyn StateStore,
     );
+    let cx = match &session.game {
+        Some(id) => cx.with_game_id(id),
+        None => cx,
+    };
     // An older launcher stops a plugin that sends a host call it doesn't know.
     let cx = match session.manages_addons {
         true => cx.with_addons(host as &dyn AddonStore),
@@ -111,6 +120,10 @@ fn dispatch(
     };
     let cx = match session.reads_user {
         true => cx.with_account(host as &dyn LauncherAccount),
+        false => cx,
+    };
+    let cx = match session.calls_api {
+        true => cx.with_launcher_api(host as &dyn LauncherCalls),
         false => cx,
     };
     match call {
@@ -417,6 +430,19 @@ impl LauncherAccount for Host {
                 .map(Some)
                 .map_err(|e| Error::Other(format!("the host sent a bad user: {e}"))),
         }
+    }
+}
+
+impl LauncherCalls for Host {
+    fn call(&self, method: &str, params: Value) -> std::result::Result<Value, ApiError> {
+        let mut message = serde_json::json!({ "method": method });
+        if !params.is_null() {
+            message["params"] = params;
+        }
+        let call: HostCall =
+            serde_json::from_value(message).map_err(|e| ApiError::new(ErrorCode::Refused, e.to_string()))?;
+        Host::call(self, call)
+            .map_err(|e| serde_json::from_str(&e).unwrap_or_else(|_| ApiError::new(ErrorCode::Failed, e)))
     }
 }
 

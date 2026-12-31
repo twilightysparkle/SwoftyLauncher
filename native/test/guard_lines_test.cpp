@@ -402,9 +402,6 @@ int main(int argc, char **argv)
     for (auto &[stem, s] : specs)
         expect(expected.count(stem), stem + " (" + s.file + ") has its lines in expected.txt or added.txt");
 
-    for (const char *stem : {"save_pool"})
-        expect(specs.count(stem) && specs[stem].off_by_default, std::string(stem) + " is off unless its variable is 1");
-
     expect(!expected_hooks.empty(), "expected.txt lists hook guards");
     for (auto &[stem, e] : expected_hooks) {
         auto it = hook_specs.find(stem);

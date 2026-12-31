@@ -103,6 +103,7 @@ using FixStr_t = void(void *dst, const char *src);
 using Path_t = void **(void *registry, void *root, const char *path);
 using SetInt_t = void *(void *registry, void *parent, const char *name, int64_t *value, int overwrite);
 using Getter_t = void *(void *self);
+using ReadNode_t = bool(void *registry, void **node, swofty::game::NeStr **out);
 
 struct Factory {
     std::string prefix;
@@ -126,6 +127,7 @@ public:
     bool set(const ViewModel &model, const char *prop, int type, const void *value) const;
     bool set_path(const std::string &path, int type, const void *value) const;
     int set_ref(const std::string &path, const std::string &target) const;
+    bool read_string(const std::string &path, uintptr_t reader, std::string &out) const;
     uintptr_t node_token(const std::string &path) const;
     void *message_system() const;
     void **ui_system_global() const { return ui_system; }
@@ -348,6 +350,27 @@ bool VmHost::set_path(const std::string &path, int type, const void *value) cons
     if (!node || !*node)
         return false;
     return write(reg, static_cast<uint8_t *>(*node) + 8, at.leaf.c_str(), type, value);
+}
+
+bool VmHost::read_string(const std::string &path, uintptr_t reader, std::string &out) const
+{
+    if (!g_Vm_Registry.address() || !a_path || !reader)
+        return false;
+    void *reg = *g_Vm_Registry;
+    if (!reg)
+        return false;
+    auto *root = *reinterpret_cast<uint8_t **>(static_cast<uint8_t *>(reg) + 8);
+    if (!root)
+        return false;
+    void **node = resolve(reg, root, path.c_str());
+    if (!node || !*node)
+        return false;
+    swofty::game::NeStr *s = nullptr;
+    bool ok = reinterpret_cast<ReadNode_t *>(reader)(reg, node, &s);
+    if (ok && s)
+        out = reinterpret_cast<const char *>(s) + 9;
+    swofty::game::Ne_Make_StrFromCStr(&s, nullptr, 0, 0);
+    return ok;
 }
 
 int VmHost::set_ref(const std::string &path, const std::string &target) const
@@ -577,6 +600,10 @@ void *ui_vm_native(const swofty::ui::ViewModel &model) { return swofty::ui::Host
 bool ui_vm_set_path(const std::string &path, int type, const void *value) { return host.set_path(path, type, value); }
 
 int ui_vm_set_ref(const std::string &path, const std::string &target) { return host.set_ref(path, target); }
+bool ui_vm_read_string(const std::string &path, uintptr_t reader, std::string &out)
+{
+    return host.read_string(path, reader, out);
+}
 
 uintptr_t ui_vm_node_token(const std::string &path) { return host.node_token(path); }
 

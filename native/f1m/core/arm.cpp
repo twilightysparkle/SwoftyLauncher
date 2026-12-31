@@ -104,6 +104,7 @@ std::optional<Arm> parse_arm(std::string_view text, std::string *why)
     } else if (!doc["addons"].is_null()) {
         return fail("addons is not an object");
     }
+    arm.backups = std::string(doc["backups"].as_string());
     if (const auto *slots = doc["track_slots"].if_array()) {
         for (const auto &s : *slots) {
             int64_t id = s["id"].as_int(-1), base = s["base"].as_int(0);

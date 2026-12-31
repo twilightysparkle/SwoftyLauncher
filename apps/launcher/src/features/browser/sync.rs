@@ -15,6 +15,7 @@ use swofty_core::updates::release::current_version;
 use swofty_i18n::{tr, trf, trn};
 
 use super::authors::View;
+use super::pictures::{Pictures, SHOW_EVERY, Try};
 use super::*;
 use crate::services::library::{Library, Source};
 use crate::shell::Shell;
@@ -52,10 +53,6 @@ pub(super) fn browsable(mut listed: RoomListing) -> RoomListing {
     listed
 }
 
-/// How many pictures are downloaded at the same time, and how many before the ones that arrived are shown.
-const PICTURE_JOBS: usize = 4;
-const PICTURE_BATCH: usize = 12;
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Picture {
     Icon(String),
@@ -71,17 +68,25 @@ impl Picture {
         }
     }
 
-    fn load(&self, cache: &Path, token: Option<&str>) -> Option<Arc<Image>> {
-        match self {
-            Self::Icon(url) => crate::features::news::image(&cache.join(ICONS_DIR), url),
-            Self::RoomIcon(url) => crate::features::news::image_as(&cache.join(ICONS_DIR), url, token),
-            Self::Avatar(url) => crate::features::news::image(&cache.join(AVATARS_DIR), url),
-        }
+    /// The picture from the cache under `cache`, else downloaded in a single try.
+    pub(super) fn load(&self, cache: &Path, attempt: Try) -> Option<Arc<Image>> {
+        let (dir, token) = match self {
+            Self::Icon(_) => (ICONS_DIR, None),
+            Self::RoomIcon(_) => (ICONS_DIR, attempt.token),
+            Self::Avatar(_) => (AVATARS_DIR, None),
+        };
+        crate::features::news::image_once(
+            &cache.join(dir),
+            self.url(),
+            token,
+            attempt.timeout,
+            attempt.answered,
+        )
     }
 }
 
-/// The next pictures of the catalog to load, the addons' icons first. `skip` holds what was already asked for.
-pub(super) fn next_pictures(
+/// The pictures of the catalog to load, the addons' icons first. `skip` holds the ones already there.
+pub(super) fn wanted_pictures(
     addons: &[Addon],
     creators: &[Creator],
     signed_in: bool,
@@ -105,26 +110,7 @@ pub(super) fn next_pictures(
     icons
         .chain(avatars)
         .filter(|p| web_url(p.url()) && !skip.contains(p.url()) && taken.insert(p.url().to_owned()))
-        .take(PICTURE_BATCH)
         .collect()
-}
-
-fn load_pictures(cache: &Path, wanted: &[Picture], token: Option<&str>) -> Vec<(Picture, Arc<Image>)> {
-    std::thread::scope(|scope| {
-        let jobs: Vec<_> = wanted
-            .chunks(wanted.len().div_ceil(PICTURE_JOBS).max(1))
-            .map(|part| {
-                scope.spawn(move || {
-                    part.iter()
-                        .filter_map(|p| p.load(cache, token).map(|i| (p.clone(), i)))
-                        .collect::<Vec<_>>()
-                })
-            })
-            .collect();
-        jobs.into_iter()
-            .flat_map(|j| j.join().unwrap_or_default())
-            .collect()
-    })
 }
 
 pub(crate) fn avatar_dir(root: &Path) -> std::path::PathBuf {
@@ -269,65 +255,71 @@ impl Browser {
         cx.notify();
     }
 
-    /// Loads the pictures the catalog names after it is on screen, a few at a time, and shows each batch as it comes.
+    /// Loads the pictures the catalog names after it is on screen, and shows each one soon after it arrives.
     fn load_catalog_pictures<H: Host<Self>>(host: &mut H, cx: &mut Context<H>) {
         let (b, needs) = host.split();
-        if !b.feed.begin_pictures() {
+        if needs.locked {
             return;
         }
+        let there = b.icons.keys().chain(b.avatars.keys()).cloned().collect();
+        let token = b.rooms.token.clone();
+        let wanted = wanted_pictures(&b.addons, &b.creators, token.is_some(), &there);
+        if let Some(pictures) = &b.feed.pictures {
+            pictures.add(wanted, token);
+            return;
+        }
+        if wanted.is_empty() {
+            return;
+        }
+        let pictures = Arc::<Pictures<Arc<Image>>>::default();
+        pictures.add(wanted, token);
+        b.feed.pictures = Some(pictures.clone());
         let cache = needs.store.root.join(catalog::CACHE_DIR);
-        let visit = b.feed.visit();
         cx.spawn(async move |this, cx| {
-            let mut asked = BTreeSet::new();
             loop {
-                let next = this.update(cx, |host, _| {
+                for hand in pictures.hire(Instant::now()) {
+                    let (work, cache) = (pictures.clone(), cache.clone());
+                    let started = std::thread::Builder::new()
+                        .name("catalog-picture".into())
+                        .spawn(move || work.work(hand, |picture, attempt| picture.load(&cache, attempt)));
+                    if started.is_err() {
+                        pictures.dismiss(hand);
+                    }
+                }
+                cx.background_executor().timer(SHOW_EVERY).await;
+                let done = this.update(cx, |host, cx| {
                     let (b, needs) = host.split();
-                    if !b.feed.current(&visit) {
-                        return None;
+                    if !b
+                        .feed
+                        .pictures
+                        .as_ref()
+                        .is_some_and(|p| Arc::ptr_eq(p, &pictures))
+                    {
+                        return true;
                     }
-                    let skip = b
-                        .icons
-                        .keys()
-                        .chain(b.avatars.keys())
-                        .chain(&asked)
-                        .cloned()
-                        .collect();
-                    let token = b.rooms.token.clone();
-                    let wanted = if needs.locked {
-                        Vec::new()
-                    } else {
-                        next_pictures(&b.addons, &b.creators, token.is_some(), &skip)
-                    };
-                    if wanted.is_empty() {
-                        b.feed.pictures = false;
-                        return None;
+                    if needs.locked {
+                        b.feed.close_pictures();
+                        return true;
                     }
-                    Some((wanted, token))
-                });
-                let Ok(Some((wanted, token))) = next else {
-                    return;
-                };
-                asked.extend(wanted.iter().map(|p| p.url().to_owned()));
-                let dir = cache.clone();
-                let loaded = cx
-                    .background_executor()
-                    .spawn(async move { load_pictures(&dir, &wanted, token.as_deref()) })
-                    .await;
-                let shown = this.update(cx, |host, cx| {
-                    let (b, _) = host.split();
-                    if !b.feed.current(&visit) {
-                        return;
+                    let (arrived, done) = pictures.arrived();
+                    if !arrived.is_empty() {
+                        cx.notify();
                     }
-                    for (picture, image) in loaded {
+                    for (picture, image) in arrived {
                         match picture {
                             Picture::Icon(url) | Picture::RoomIcon(url) => b.icons.insert(url, image),
                             Picture::Avatar(url) => b.avatars.insert(url, image),
                         };
                     }
-                    cx.notify();
+                    if done {
+                        b.feed.pictures = None;
+                    }
+                    done
                 });
-                if shown.is_err() {
-                    return;
+                match done {
+                    Ok(false) => {}
+                    Ok(true) => return,
+                    Err(_) => return pictures.close(),
                 }
             }
         })

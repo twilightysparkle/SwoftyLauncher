@@ -23,6 +23,8 @@ use crate::{Error, Result, io_err};
 pub const CAREER_CLASS: &str = "/Script/RaceGame.CareerSaveGame";
 /// Where [`write`] keeps the file it replaces, in the data folder.
 pub const BACKUPS: &str = "games/f1_manager_24/career-backups";
+/// [`BACKUPS`]' own name, beside the build folder.
+pub const BACKUPS_DIR: &str = "career-backups";
 const TMP: &str = ".swofty-tmp";
 const SAVE_GAMES: [&str; 3] = ["F1Manager24", "Saved", "SaveGames"];
 pub(crate) const META: &str = "MetaData";

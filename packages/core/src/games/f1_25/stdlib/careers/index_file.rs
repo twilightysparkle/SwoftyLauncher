@@ -1,11 +1,12 @@
 //! The career index file in the data folder: reading it, syncing it with the core's copy, moving careers
 //! between profiles, and keeping it when the game folder is restored.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use super::{Career, DATA_PATH, GAME_PATH, launcher_wrote};
+use super::{Career, DATA_PATH, GAME_PATH, is_guess, launcher_wrote};
 
 /// The careers a career index holds: `{ "careers": [...] }`, a list, or an object of records by
 /// save key.
@@ -39,6 +40,39 @@ pub fn read(path: &Path) -> Vec<Career> {
     std::fs::read_to_string(path)
         .map(|t| parse(&t))
         .unwrap_or_default()
+}
+
+/// The add-ons the careers of `profile` in the index need. No index is no careers. None when it does not read
+/// whole, so none of an add-on's things can be called unused.
+pub fn addons_in_use(data: &Path, profile: &str) -> Option<BTreeSet<String>> {
+    let text = match std::fs::read_to_string(data_path(data)) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(BTreeSet::new()),
+        Err(_) => return None,
+    };
+    let doc: Value = serde_json::from_str(&text).ok()?;
+    let listed = match &doc {
+        Value::Array(list) => list.len(),
+        Value::Object(map) => match map.get("careers")? {
+            Value::Array(list) => list.len(),
+            Value::Object(map) => map.len(),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    let careers = parse(&text);
+    if careers.len() != listed {
+        return None;
+    }
+    Some(
+        careers
+            .into_iter()
+            .filter(|c| !c.is_gone() && c.profile.as_deref().is_none_or(|p| p == profile))
+            .flat_map(|c| c.addons)
+            .filter(|a| !is_guess(a))
+            .map(|a| a.id)
+            .collect(),
+    )
 }
 
 pub fn data_path(data: &Path) -> PathBuf {

@@ -26,7 +26,7 @@ armed [replay] page write guard armed: a replay page written again waits for the
 [hook leverage_event]
 off [career] leverage event guard off (SWOFTY_LEVERAGE_EVENT_GUARD=%s)
 failed [career] leverage event guard: the hook failed: %s
-armed [career] leverage event guard armed: a leverage entry whose event is not on the season's calendar list is skipped instead of walking off the list
+armed [career] leverage event guard armed: a leverage entry whose driver is not among the career's entrants is skipped instead of walking off the list
 
 [hook phys_freed_body]
 off [physics] freed body guard off (SWOFTY_PHYS_FREED_BODY_GUARD=%s)
@@ -319,7 +319,7 @@ armed [replay] saved race log armed: a mid-race save and the race restored from 
 not_installed [replay] saved race log did not install (see the [core] lines)
 
 [save_pool]
-off [saves] temp pool guard off (SWOFTY_SAVE_POOL_FIT=1 turns it on)
+off [saves] temp pool guard off (SWOFTY_SAVE_POOL_FIT=%s)
 unresolved [saves] temp pool guard off: needs Ne_MemoryHeap_GetLargestFreeBlock, site_Game_SavePool_Ready, site_Game_LoadPool_ReadyA and site_Game_LoadPool_ReadyB, which this build does not resolve
 armed [saves] temp pool guard armed: when Windows is short of memory a save takes a smaller temp pool that fits
 not_installed [saves] temp pool guard did not install (see the [core] lines)

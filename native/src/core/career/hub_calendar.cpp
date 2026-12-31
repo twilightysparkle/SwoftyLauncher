@@ -4,6 +4,7 @@
 #include <swofty/mem.hpp>
 
 #include <cstring>
+#include <ctime>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -48,8 +49,10 @@
 // Last at each Team HQ entry comes one "[career] race dates" line: the rounds left, the dates left to race them on and
 // the season the calendar and the championship are each in (hc::race_dates). When rounds are left without a date, the
 // core looks again a few seconds later in the same visit (hub_calendar_tick) and, when that says the same, writes one
-// "[career] race dates warning" line per state (race_dates_warning_logic.hpp). With SWOFTY_RACE_DATES_POPUP=1 the game's
-// own popup tells the player too; in a room only the host. With two human drivers both their calendars are looked up by
+// "[career] race dates warning" line per state (race_dates_warning_logic.hpp). The game's own popup tells the player too,
+// in the clear case only: one player, not My Team, not in a room, one season, no two weekends on a day, and the same
+// shortage on an earlier visit of another day or game start, which race-dates-seen.txt keeps. SWOFTY_RACE_DATES_POPUP=0
+// turns it off, =1 shows it for every warning (in a room to the host only). With two human drivers both their calendars are looked up by
 // driver key. When every figure on them is the same, that is what is counted; otherwise the driver calendar with the most
 // race weekends is, the line says why, and no warning is given. My Team has no driver calendars: there the line is counted
 // from the team calendars and says so. SWOFTY_MY_TEAM_CALENDAR=1 lets the warning and the fixes above use the team
@@ -88,6 +91,36 @@ race_dates_warning::Told &told()
 {
     static race_dates_warning::Told warnings;
     return warnings;
+}
+
+race_dates_warning::Told &popped()
+{
+    static race_dates_warning::Told popups;
+    return popups;
+}
+
+std::wstring sightings_path() { return runtime::under_swofty("race-dates-seen.txt"); }
+
+race_dates_warning::Sightings &sightings()
+{
+    static race_dates_warning::Sightings all = [] {
+        race_dates_warning::Sightings read;
+        read.read(runtime::read_file(sightings_path(), size_t(1) << 20));
+        return read;
+    }();
+    return all;
+}
+
+void keep_sightings()
+{
+    if (sightings().changed() && !runtime::write_file(sightings_path(), sightings().text()))
+        swofty::log("[career] race dates: the visits seen could not be written");
+}
+
+const std::string &game_start()
+{
+    static const std::string id = std::to_string(GetCurrentProcessId()) + "-" + std::to_string(std::time(nullptr));
+    return id;
 }
 
 race_dates_warning::SecondLook &second_look()
@@ -341,14 +374,14 @@ bool race_dates_off()
     return off;
 }
 
-bool race_dates_popup()
+const std::string &race_dates_popup_env()
 {
-    static const bool on = [] {
+    static const std::string value = [] {
         char v[8] = {};
         DWORD n = GetEnvironmentVariableA("SWOFTY_RACE_DATES_POPUP", v, sizeof v);
-        return n > 0 && n < sizeof v && !std::strcmp(v, "1");
+        return std::string(n > 0 && n < sizeof v ? v : "");
     }();
-    return on;
+    return value;
 }
 
 bool writable(uintptr_t p, size_t n)
@@ -514,6 +547,9 @@ race_dates_warning::Seen look_at(const Count &c, const hc::Weekend &w)
         return seen;
     seen.career = career.key;
     seen.season = c.championship;
+    seen.clear = race_dates_warning::clear_case(c.dates, c.season, c.championship, !c.two_players && !c.team);
+    seen.weekends = c.dates.weekends;
+    seen.day = c.day;
     seen.warning = race_dates_warning::judge(c.dates, w, c.season, c.championship, !c.two_players && !c.team);
     return seen;
 }
@@ -529,25 +565,48 @@ void race_dates(const Snapshot &s, const hc::Weekend &w)
         swofty::log("%s%s", hc::race_dates_line(c.dates, w, c.day, c.season, c.championship).c_str(), c.source.c_str());
     std::lock_guard<std::mutex> g(warning_lock);
     race_dates_warning::Seen seen = look_at(c, w);
-    if (seen.warning.kind == race_dates_warning::Kind::none && !seen.warning.unsure)
+    if (seen.warning.kind == race_dates_warning::Kind::none && !seen.warning.unsure && !seen.career.empty()) {
         told().forget(seen.career);
+        popped().forget(seen.career);
+        sightings().forget(seen.career);
+        keep_sightings();
+    }
     second_look().look(GetTickCount64(), std::move(seen));
 }
 
 void warn_race_dates(const race_dates_warning::Seen &seen)
 {
     namespace rw = race_dates_warning;
-    if (runtime::online_career_guest() || !told().due(seen.career, seen.season, seen.warning))
+    if (runtime::online_career_guest())
         return;
-    const char *result = "the popup is off (SWOFTY_RACE_DATES_POPUP=1 turns it on)";
-    if (race_dates_popup()) {
+    bool clear = seen.clear && !runtime::online_career_in_room();
+    bool confirmed = false;
+    if (clear)
+        confirmed = sightings().confirms(
+            seen.career, {seen.season, seen.warning.rounds, seen.weekends, seen.warning.without, seen.day, game_start()});
+    else
+        sightings().forget(seen.career);
+    keep_sightings();
+    const std::string &env = race_dates_popup_env();
+    bool fresh = told().due(seen.career, seen.season, seen.warning);
+    bool show = rw::popup_on(env, confirmed) && popped().due(seen.career, seen.season, seen.warning);
+    if (!fresh && !show)
+        return;
+    const char *result = "the player was told";
+    if (show) {
         rw::Text text = rw::text(seen.warning, runtime::game_language());
         if (runtime::popup_show(text.title, text.body, "swofty_core (race dates)") != SWOFTY_ASSET_OK) {
             told().forget(seen.career);
+            popped().forget(seen.career);
             result = "the popup is not available";
         } else
             result = "the player is told";
-    }
+    } else if (env == "0")
+        result = "the popup is off (SWOFTY_RACE_DATES_POPUP=0)";
+    else if (!rw::popup_on(env, clear))
+        result = "no popup: two players, a room, My Team, two seasons or two race weekends on one day";
+    else if (!rw::popup_on(env, confirmed))
+        result = "no popup until a visit on another day or after a restart finds the same";
     swofty::log("[career] race dates warning: %s; %s", rw::describe(seen.warning).c_str(), result);
 }
 

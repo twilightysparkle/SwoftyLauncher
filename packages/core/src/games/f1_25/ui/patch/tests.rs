@@ -237,8 +237,8 @@ fn by_id(data: &[u8]) -> Vec<(String, Node)> {
 fn online_messages_show_language_strings_and_others_stay_stock() {
     let stock = by_id(&messages_file());
     let ours = by_id(&messages(&messages_file(), true).unwrap());
-    assert_eq!(ours.len(), stock.len() + 2);
-    assert_eq!(ours.last().unwrap().0, CONFIRM_ID);
+    assert_eq!(ours.len(), stock.len() + 3);
+    assert_eq!(ours.last().unwrap().0, TEXT_ENTRY_ID);
     for ((id, m), (_, before)) in ours.iter().zip(&stock) {
         let o = m.o().unwrap();
         if !ONLINE_MESSAGES.contains(&id.as_str()) {
@@ -251,7 +251,7 @@ fn online_messages_show_language_strings_and_others_stay_stock() {
         assert_eq!(o.at("options").unwrap().a().unwrap().len(), 1);
     }
     let plain = by_id(&messages(&messages_file(), false).unwrap());
-    assert_eq!(plain.len(), stock.len() + 2);
+    assert_eq!(plain.len(), stock.len() + 3);
     for ((id, m), (_, before)) in plain.iter().zip(&stock) {
         let (o, b) = (m.o().unwrap(), before.o().unwrap());
         assert_eq!(o.str_at("title").unwrap(), b.str_at("title").unwrap(), "{id}");
@@ -322,6 +322,39 @@ fn the_confirm_message_offers_load_anyway_and_back() {
     assert_eq!(responses, ["load_anyway", "back"]);
     let twice = by_id(&messages(&messages(&messages_file(), false).unwrap(), false).unwrap());
     assert_eq!(twice.iter().filter(|(id, _)| id == CONFIRM_ID).count(), 1);
+}
+
+#[test]
+fn the_text_entry_message_is_the_games_text_box_bound_to_our_nodes() {
+    let ours = by_id(&messages(&messages_file(), false).unwrap());
+    let (_, m) = ours.iter().find(|(id, _)| id == TEXT_ENTRY_ID).unwrap();
+    let o = m.o().unwrap();
+    assert_eq!(o.str_at("type").unwrap(), "text_entry_box");
+    assert_eq!(o.str_at("queue").unwrap(), "default_queue");
+    assert!(o.at("options").unwrap().a().unwrap().is_empty());
+    let bound: Vec<(&str, &str)> = o
+        .at("attributes")
+        .unwrap()
+        .a()
+        .unwrap()
+        .iter()
+        .map(|a| {
+            let a = a.o().unwrap();
+            (a.str_at("name").unwrap(), a.str_at("dbEntry").unwrap())
+        })
+        .collect();
+    assert_eq!(
+        bound,
+        [
+            ("title", ""),
+            ("message", ""),
+            ("output", TEXT_ENTRY_OUTPUT),
+            ("default_val", TEXT_ENTRY_OUTPUT),
+            ("max_characters", TEXT_ENTRY_MAX),
+        ]
+    );
+    let twice = by_id(&messages(&messages(&messages_file(), false).unwrap(), false).unwrap());
+    assert_eq!(twice.iter().filter(|(id, _)| id == TEXT_ENTRY_ID).count(), 1);
 }
 
 fn hud_message(id: &str) -> Node {

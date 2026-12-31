@@ -246,7 +246,7 @@ impl Shell {
             let m = self.lib().addons.iter().find(|a| a.manifest.id == id)?;
             Some((m.manifest.name.clone(), m.icon.clone()))
         };
-        for (i, s) in self.library.sections.iter().enumerate() {
+        for (i, s) in self.lib().sections.iter().enumerate() {
             if s.is_importer_tracks() {
                 continue;
             }
@@ -277,38 +277,41 @@ impl Shell {
                 opens: Opens::Page(Page::Section(i)),
             });
         }
-        out.push(ToolEntry {
-            key: "importer".into(),
-            name: tr("Importer").to_owned(),
-            line: tr("Bring addons in from a file or folder.").to_owned(),
-            by: None,
-            icon: IconName::Download,
-            hue: hues[5],
-            group: Group::Files,
-            opens: Opens::Page(Page::Importer),
-        });
-        out.push(ToolEntry {
-            key: "database".into(),
-            name: tr("DB Editor").to_owned(),
-            line: tr("Edit the career database directly.").to_owned(),
-            by: None,
-            icon: IconName::Database,
-            hue: hues[1],
-            group: Group::Career,
-            opens: Opens::Page(Page::Database),
-        });
-        {
-            for t in self.installed_tools() {
-                out.push(ToolEntry {
-                    key: format!("tool:{}", t.manifest.id),
-                    name: t.manifest.name.clone(),
-                    line: t.manifest.description.clone(),
-                    by: Some((t.manifest.publisher.clone(), None)),
-                    icon: IconName::Wrench,
-                    hue: hues[2],
-                    group: Group::Files,
-                    opens: Opens::Standalone(t.manifest.id.clone()),
-                });
+        // The Importer, the DB Editor and the standalone tools are F1 25's.
+        if self.games.side().is_none() {
+            out.push(ToolEntry {
+                key: "importer".into(),
+                name: tr("Importer").to_owned(),
+                line: tr("Bring addons in from a file or folder.").to_owned(),
+                by: None,
+                icon: IconName::Download,
+                hue: hues[5],
+                group: Group::Files,
+                opens: Opens::Page(Page::Importer),
+            });
+            out.push(ToolEntry {
+                key: "database".into(),
+                name: tr("DB Editor").to_owned(),
+                line: tr("Edit the career database directly.").to_owned(),
+                by: None,
+                icon: IconName::Database,
+                hue: hues[1],
+                group: Group::Career,
+                opens: Opens::Page(Page::Database),
+            });
+            {
+                for t in self.installed_tools() {
+                    out.push(ToolEntry {
+                        key: format!("tool:{}", t.manifest.id),
+                        name: t.manifest.name.clone(),
+                        line: t.manifest.description.clone(),
+                        by: Some((t.manifest.publisher.clone(), None)),
+                        icon: IconName::Wrench,
+                        hue: hues[2],
+                        group: Group::Files,
+                        opens: Opens::Standalone(t.manifest.id.clone()),
+                    });
+                }
             }
         }
         for e in out.iter_mut() {
@@ -413,7 +416,7 @@ impl Shell {
                 .filter(|e| e.group == group)
                 .map(|e| self.tool_card(e, pins.contains(&e.key), full, p, cx))
                 .collect();
-            if group == Group::Files {
+            if group == Group::Files && self.games.side().is_none() {
                 cards.push(self.find_more(p, cx));
             }
             if cards.is_empty() {

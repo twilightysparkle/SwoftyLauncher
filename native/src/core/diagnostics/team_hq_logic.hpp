@@ -379,7 +379,8 @@ struct Waits {
     };
     Wait wait[kMaxWaits];
 
-    bool flow(uint32_t hash, uint32_t to, const char *name, const char *to_name, uint64_t now, char *line, size_t cap)
+    bool flow(uint32_t hash, uint32_t to, const char *name, const char *to_name, uint64_t now, bool closed, char *line,
+              size_t cap)
     {
         Wait *w = nullptr, *empty = nullptr;
         for (Wait &x : wait) {
@@ -403,7 +404,14 @@ struct Waits {
         w->used = false;
         if (!w->told)
             return false;
-        std::snprintf(line, cap, "[stall] %s left Entering for %s after %.1f s", w->name, to_name, double(now - w->since) / 1000);
+        const double waited = double(now - w->since) / 1000;
+        if (closed)
+            std::snprintf(line, cap, "[stall] %s still waiting after %.1f s when the game was closed (Entering, then %s)",
+                          w->name, waited, to_name);
+        else if (!std::strcmp(to_name, "Updating"))
+            std::snprintf(line, cap, "[stall] %s got through after %.1f s (Entering, then Updating)", w->name, waited);
+        else
+            std::snprintf(line, cap, "[stall] %s left Entering for %s after %.1f s", w->name, to_name, waited);
         return true;
     }
 

@@ -88,6 +88,13 @@
 [career] setup steps guard off: needs %s, which this build does not resolve
 [career] setup steps guard off: the code for a step with no label is not where %s was proven to have it
 
+[log career/contract_talks_guard.cpp]
+[career] %s%s
+[career] contract talks guard: the hook failed: %s
+[career] contract talks guard off (SWOFTY_CONTRACT_TALKS_GUARD=%s)
+[career] contract talks guard off: needs %s, which this build does not resolve
+[career] contract talks guard armed: a contract card whose driver the career's entrant list does not hold is left empty instead of faulting
+
 [log career/cutscene_car_guard.cpp]
 [cutscene] %s is not loaded; its driver keeps the parts it was spawned with%s
 

@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "core/career/dates_need_text.hpp"
+#include "core/career/sponsor_need_text.hpp"
 #include "core/runtime/json.hpp"
 
 namespace career::resume_gate {
@@ -26,6 +27,7 @@ struct Need {
 struct Entry {
     std::string key, mode_label;
     std::vector<Need> needs;
+    std::vector<sponsor_need::Sponsor> sponsors;
 };
 
 struct Table {
@@ -63,6 +65,7 @@ inline Table parse(std::string_view text)
             need.dates = n["dates"].type == json::Value::Bool && n["dates"].b;
             entry.needs.push_back(std::move(need));
         }
+        entry.sponsors = sponsor_need::parse(e["sponsors"]);
         t.entries.push_back(std::move(entry));
     }
     return t;
@@ -129,11 +132,17 @@ inline std::string status_line(const Entry *e)
     if (!e)
         return {};
     std::vector<std::string> off = missing(*e), other = other_versions(*e);
-    if (off.empty() && other.empty())
+    if (off.empty() && other.empty() && e->sponsors.empty())
         return "All addons ready";
     std::string out = off.empty() ? std::string() : "Missing: " + join(off);
     if (!other.empty())
         out += (out.empty() ? "" : "; ") + std::string("Other version: ") + join(other);
+    if (!e->sponsors.empty()) {
+        std::vector<std::string> names;
+        for (const sponsor_need::Sponsor &s : e->sponsors)
+            names.push_back(s.name);
+        out += (out.empty() ? "" : "; ") + std::string("Missing sponsor: ") + join(names);
+    }
     return out;
 }
 
@@ -162,11 +171,26 @@ inline std::string needs_text(const Entry &e)
     return out;
 }
 
+// What the career lacks, then the sponsor words: in the game's language unless they follow English ones.
+inline std::string lacks_text(const Entry &e, std::string_view language)
+{
+    const bool dates = only_dates(e);
+    std::string out = dates              ? dates_need::lose_text(join(missing(e)), missing(e).size(), language)
+                      : unmet(e).empty() ? std::string()
+                                         : needs_text(e);
+    if (e.sponsors.empty())
+        return out;
+    const bool english = !dates && !out.empty();
+    return out + (out.empty() ? "" : " ") + sponsor_need::text(e.sponsors, english ? std::string_view() : language);
+}
+
+inline bool only_translated(const Entry &e) { return only_dates(e) || unmet(e).empty(); }
+
 inline std::string prompt_text(const Entry &e, std::string_view language = {})
 {
-    if (only_dates(e))
-        return dates_need::lose_text(join(missing(e)), missing(e).size(), language) + " " + dates_need::words(language).again;
-    return needs_text(e) + " Loading it can break it. Press the career again to load it anyway, or press Back.";
+    if (only_translated(e))
+        return lacks_text(e, language) + " " + dates_need::words(language).again;
+    return lacks_text(e, language) + " Loading it can break it. Press the career again to load it anyway, or press Back.";
 }
 
 constexpr const char *ANSWER_LOAD = "load_anyway";
@@ -174,9 +198,9 @@ constexpr const char *STOCK_TITLE_KEY = "lng_homescreen_driver_career";
 
 inline std::string dialog_text(const Entry &e, std::string_view language = {})
 {
-    if (only_dates(e))
-        return dates_need::lose_text(join(missing(e)), missing(e).size(), language);
-    return needs_text(e) + " Loading it anyway can break it.";
+    if (only_translated(e))
+        return lacks_text(e, language);
+    return lacks_text(e, language) + " Loading it anyway can break it.";
 }
 
 inline bool loads(std::string_view answer) { return answer == ANSWER_LOAD; }
@@ -189,7 +213,7 @@ enum class Verdict { Load, Block };
 
 inline Verdict press(const Entry *e, const std::string &key, State &s)
 {
-    if (!e || unmet(*e).empty())
+    if (!e || (unmet(*e).empty() && e->sponsors.empty()))
         return Verdict::Load;
     if (s.armed == key) {
         s.armed.clear();

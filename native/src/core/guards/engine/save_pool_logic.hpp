@@ -17,7 +17,7 @@ constexpr uint32_t kFlagFatal = 1;
 
 // The header the heap keeps in front of a block: its answer is that much short of the whole.
 constexpr uint64_t kHeader = 16;
-// What has to be left besides the pool: the save's write buffer (14 to 25 MiB) and what other threads take meanwhile.
+// What has to be left besides a smaller pool: the save's write buffer (14 to 25 MiB) and what other threads take meanwhile.
 constexpr uint64_t kRoom = 64 * kMiB;
 // With this much left besides the whole pool nothing is tried.
 constexpr uint64_t kPlenty = 128 * kMiB;
@@ -54,7 +54,8 @@ inline Fit fit(uint64_t full, const System &windows)
         return f;
     uint64_t began = windows.now_ms();
     f.tries = 1;
-    if (windows.commits(full + kRoom))
+    // Where the whole block commits, the save has the pool it has in the game without this guard.
+    if (windows.commits(full))
         return f;
     f.reduced = true;
     f.fits = false;

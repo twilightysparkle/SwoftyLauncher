@@ -316,9 +316,8 @@ fn listed(addons: &[AddonItem], tracks_page: Option<usize>) -> impl Iterator<Ite
     addons.iter().filter(move |m| !(m.track && tracks_page.is_some()))
 }
 
-fn section_icon(store: &Store, addon: &str, section: &str) -> Option<AddonIcon> {
-    let path = store
-        .addons_dir()
+fn section_icon(addons_dir: &std::path::Path, addon: &str, section: &str) -> Option<AddonIcon> {
+    let path = addons_dir
         .join(addon)
         .join("sections")
         .join(format!("{section}.svg"));
@@ -452,7 +451,7 @@ impl Library {
             .flat_map(|e| {
                 e.addon.sections().into_iter().map(|spec| SectionItem {
                     addon: e.id().to_owned(),
-                    icon: section_icon(store, e.id(), &spec.id),
+                    icon: section_icon(&store.addons_dir(), e.id(), &spec.id),
                     spec,
                 })
             })
@@ -480,7 +479,8 @@ impl Library {
     }
 
     /// The addons of a game that keeps them in its own store, with its Swofty Core (`core`) first as a built-in
-    /// addon, its active profile, its profiles and its folders; no panels, tracks page or registry.
+    /// addon, its active profile, its profiles and its folders, and for a game with launcher addons its registry and
+    /// their sections.
     pub fn of_side(
         shelf: &dyn swofty_core::games::Addons,
         root: &std::path::Path,
@@ -515,6 +515,26 @@ impl Library {
             .into_iter()
             .map(|name| ProfileItem { name })
             .collect();
+        let registry = match shelf.home(root).map(|home| home.registry()) {
+            Some(Ok(registry)) => registry,
+            Some(Err(e)) => {
+                error = Some(e.to_string());
+                Registry::default()
+            }
+            None => Registry::default(),
+        };
+        let addons_dir = shelf.addons_dir(root);
+        let sections: Vec<SectionItem> = registry
+            .iter()
+            .filter(|e| !e.declared && enabled.contains(e.id()))
+            .flat_map(|e| {
+                e.addon.sections().into_iter().map(|spec| SectionItem {
+                    addon: e.id().to_owned(),
+                    icon: section_icon(&addons_dir, e.id(), &spec.id),
+                    spec,
+                })
+            })
+            .collect();
         let folders = shelf.folders(root);
         let (entries, _) = arrange(&mut profile, &addons, &folders);
         let broken = listing
@@ -530,14 +550,14 @@ impl Library {
             })
             .collect();
         Self {
-            tracks_page: None,
+            tracks_page: tracks_page(&sections),
             rebuild: Vec::new(),
             addons_changed: false,
             profile,
             addons,
             profiles,
-            sections: Vec::new(),
-            registry: Registry::default(),
+            sections,
+            registry,
             error,
             broken,
             folders,
@@ -673,6 +693,35 @@ mod tests {
     }
 
     #[test]
+    fn an_f1_manager_library_lists_the_sections_of_the_addons_on() {
+        swofty_core::games::f1_manager_24::native::switch_api_on_for_test();
+        let root = std::env::temp_dir().join(format!("swofty-launcher-f1m-sections-{}", std::process::id()));
+        std::fs::remove_dir_all(&root).ok();
+        let shelf = swofty_core::games::def(swofty_core::game::GameId::F1Manager24)
+            .addons
+            .unwrap();
+        let dir = shelf.addons_dir(&root).join("t.tool");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join(swofty_core::manifest::MANIFEST_FILE),
+            r#"{"id":"t.tool","name":"Tool","version":"1.0.0","compat":{"game":"f1_manager_24"},
+              "launcher":{"program":{"linux":"tool","windows":"tool.exe"},
+                "sections":[{"id":"items","title":"Items","icon":"map"}]}}"#,
+        )
+        .unwrap();
+        let read = || super::Library::of_side(shelf, &root, &shelf.list(&root), None);
+        assert!(read().sections.is_empty());
+        shelf.set_enabled(&root, "t.tool", true).unwrap();
+        let ids: Vec<String> = read()
+            .sections
+            .iter()
+            .map(|s| format!("{}/{}", s.addon, s.spec.id))
+            .collect();
+        assert_eq!(ids, ["t.tool/items"]);
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
     fn lists_track_addons_unless_the_sidebar_shows_a_tracks_page() {
         let addons = [addon("t.mod", false), addon("t.okayama", true)];
         let ids = |page| -> Vec<&str> { listed(&addons, page).map(|m| m.manifest.id.as_str()).collect() };
@@ -710,10 +759,10 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("mods.svg"), "<svg/>").unwrap();
         assert!(matches!(
-            section_icon(&store, "t.mods", "mods"),
+            section_icon(&store.addons_dir(), "t.mods", "mods"),
             Some(AddonIcon::Glyph(d)) if &*d == b"<svg/>"
         ));
-        assert!(section_icon(&store, "t.mods", "tracks").is_none());
+        assert!(section_icon(&store.addons_dir(), "t.mods", "tracks").is_none());
         std::fs::remove_dir_all(&root).ok();
     }
 

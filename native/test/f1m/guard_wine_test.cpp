@@ -335,8 +335,53 @@ static DWORD faults(uint32_t (*fn)(void), uint32_t *out)
     return code;
 }
 
+// A copy that faults on either side answers false every time and the process goes on. With the toolchain's memcpy under
+// the __try, which has no unwind data, the fault was raised again without end; a copy inlined into it was not caught.
+static void failed_copies()
+{
+    auto *pages = static_cast<uint8_t *>(VirtualAlloc(nullptr, 0x2000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+    DWORD old = 0;
+    VirtualProtect(pages + 0x1000, 0x1000, PAGE_NOACCESS, &old);
+    uint8_t out[64] = {};
+    volatile size_t n = sizeof out;
+    int failed = 0;
+    for (int i = 0; i < 100; i++) {
+        failed += !f1m::guard::copy(out, pages + 0x1000, n);
+        failed += !f1m::guard::copy(out, pages + 0x1000 - 8, n);
+        failed += !f1m::guard::copy(pages + 0x1000 - 8, out, n);
+        failed += !f1m::guard::copy(out, pages + 0x1000, 4);
+        failed += !f1m::guard::copy(out, reinterpret_cast<const void *>(0x8000000000000000ull), n);
+    }
+    check(failed == 500, "a copy that faults answers false, whichever side and size, however often");
+    pages[0] = 7;
+    check(f1m::guard::copy(out, pages, n) && out[0] == 7, "and a good one copies");
+    // The widths that are one move each: a fault on either side, whole or across the page's end, and a good copy of
+    // exactly that many bytes, aligned and not.
+    for (size_t width : {size_t(1), size_t(2), size_t(4), size_t(8)}) {
+        volatile size_t w = width;
+        bool faulted = !f1m::guard::copy(out, pages + 0x1000, w) && !f1m::guard::copy(pages + 0x1000, out, w);
+        if (width > 1)
+            faulted = faulted && !f1m::guard::copy(out, pages + 0x1000 - 1, w) && !f1m::guard::copy(pages + 0x1000 - 1, out, w);
+        bool good = true;
+        for (size_t at : {size_t(64), size_t(129)}) {
+            for (size_t i = 0; i < 10; i++)
+                pages[at + i] = static_cast<uint8_t>(0x40 + i);
+            std::memset(out, 0, sizeof out);
+            good = good && f1m::guard::copy(out, pages + at, w) && !std::memcmp(out, pages + at, width) && !out[width];
+            std::memset(pages + at + 256, 0, 10);
+            good = good && f1m::guard::copy(pages + at + 256, out, w) && !std::memcmp(pages + at + 256, pages + at, width) &&
+                   !pages[at + 256 + width];
+        }
+        char what[64];
+        std::snprintf(what, sizeof what, "a copy of %zu byte(s) faults to false and copies exactly that", width);
+        check(faulted && good, what);
+    }
+    VirtualFree(pages, 0, MEM_RELEASE);
+}
+
 int main()
 {
+    failed_copies();
     auto &st = f1m::guard::state();
     st.standin[0x110] = 0x5a;
     uint32_t got = 0;

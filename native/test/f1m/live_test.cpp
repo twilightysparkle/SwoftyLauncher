@@ -2177,6 +2177,66 @@ static void autosave_copy()
 }
 
 // What the game's flag is over the ticks, with a new career's save object and the flag set by the game, as its load does.
+static void career_backups()
+{
+    using namespace f1m;
+    namespace fs = std::filesystem;
+    check::TempDir dir("f1m-career-backups");
+    uint64_t space = uint64_t{1} << 40;
+    CareerBackups b;
+    auto begin = [&] { b.set(dir.path / "career-backups", [&](const fs::path &) { return space; }); };
+    auto count = [&](const char *part) {
+        size_t n = 0;
+        for (const auto &e : fs::directory_iterator(dir.path / "career-backups"))
+            n += has(e.path().filename().string(), part);
+        return n;
+    };
+    int64_t now = 1798368330; // 27 December 2026, 10:45:30 UTC
+    std::string name;
+    auto keep = [&](const std::string &career, const std::string &addon = "a.b") {
+        return b.keep("save of " + career, career, addon, now++, &name);
+    };
+    expect(b.keep("x", "A", "a.b", now, &name).code == Code::unavailable, "no folder, no backup");
+    begin();
+    expect(keep("A").ok() && name == "20261227-104530-before-addon-first-a.b.sav" &&
+               check::read(dir.path / "career-backups" / name) == "save of A",
+           "a copy is named by the time in UTC, its kind and the addon");
+    expect(keep("A", "../Bad Id").ok() && name == "20261227-104531-before-addon-again-..__ad__d.sav",
+           "nothing of an addon's id leads out of the folder");
+    now--;
+    expect(keep("A", "../Bad Id").ok() && name.starts_with("20261227-104532-"), "two copies of one second get two names");
+    now++;
+    expect(keep("B").ok() && has(name, "-before-addon-career-a.b.sav"), "another career of the same start is kept as one");
+    space = 100;
+    expect(keep("C").code == Code::failed && count("") == 4, "a full disk is said and leaves no part file");
+    space = uint64_t{1} << 40;
+
+    const fs::path mine = dir.path / "career-backups" / "20200101-000000-manual.sav",
+                   odd = dir.path / "career-backups" / "my-before-addon-again-x.sav";
+    put_file(mine, "the player's");
+    put_file(odd, "the player's too");
+    for (int i = 0; i < 20; i++) {
+        keep("A");
+        keep("career " + std::to_string(i));
+    }
+    expect(count("-before-addon-first-") == 1 && count("-before-addon-career-") == CareerBackups::CAREERS &&
+               count("-before-addon-again-") == CareerBackups::AGAINS + 1,
+           "a start keeps its first copy, the newest of each further career and the newest of the rest");
+    expect(fs::exists(mine) && fs::exists(odd), "files of other names are never removed");
+    for (int i = 0; i < 15; i++) {
+        begin();
+        keep("A");
+    }
+    expect(count("-before-addon-first-") == CareerBackups::STARTS && fs::exists(dir.path / "career-backups" / name),
+           "the first copies of the last ten starts stay");
+
+    expect(slot_for("base", "hub.addon") != slot_for("base", "hub_addon") && slot_for("base", "a") != slot_for("base", "b") &&
+               slot_for("base", "hub.addon").starts_with("swofty_hub_addon-") && slot_for("base", "hub.addon").ends_with("-base"),
+           "every addon has slots of its own");
+    expect(slot_for("mp-reload", "a").empty() && slot_for("../x", "a").empty() && slot_for("", "a").empty(),
+           "a room's name and one that is no name give no slot");
+}
+
 static void autosave_hold()
 {
     using namespace f1m;
@@ -5898,6 +5958,13 @@ static void game_state()
     expect(a.called && a.status.code == Code::busy && in_db == day_image(12) && noticed.empty(),
            "what the player did since the export is never lost under it");
     sees();
+    in_db = day_image(12);
+    l.career_export([](const Status &, std::string) {}, nullptr, "another.addon");
+    game_queue().drain();
+    goes_in();
+    expect(a.called && a.status.code == Code::busy && in_db == day_image(12) && has(a.status.reason, "since its export"),
+           "nor when another addon exported the career after it");
+    sees();
     w.put(events + state::EVENT_MANAGER_DAYS_LEFT, int32_t{1});
     w.put(handler + career::HANDLER_SAVE_STATE, uint8_t{1});
     goes_in();
@@ -5970,6 +6037,158 @@ static void game_state()
     expect(l.import_file(db_image, a.done(), {"..", false}).code == Code::refused &&
                l.career_import(db_image, SWOFTY_F1M_IMPORT_LIVE, a.done(), {"..", false}).code == Code::refused,
            "a career that is not an id is refused");
+    // An addon's import: the player's career is backed up first, and the game autosaves the new one.
+    {
+        check::TempDir store("f1m-addon-backups");
+        uint64_t room_left = uint64_t{1} << 40;
+        auto kept = [&] {
+            std::vector<std::string> names;
+            for (const auto &e : std::filesystem::directory_iterator(store.path))
+                names.push_back(e.path().filename().string());
+            std::sort(names.begin(), names.end());
+            return names;
+        };
+        auto holds = [&](std::string_view kind, const std::string &career, const std::string &stream) {
+            for (const auto &name : kept())
+                if (has(name, kind) && check::read(store.path / name) == career_save(career, career == "OWN" ? 30 : 90, stream))
+                    return true;
+            return false;
+        };
+        const std::string running_id(32, 'B');
+        const uintptr_t name_at = name_holder + career::NAME_STRING;
+        const std::u16string running_name(running_id.begin(), running_id.end());
+        const size_t name_bytes = (running_name.size() + 1) * 2;
+        uintptr_t name_data = 0;
+        p.get(name_at, &name_data);
+        if (name_data)
+            p.fns[at(all, "ue.fmemory_free")](name_data, 0, 0);
+        name_data = p.fns[at(all, "ue.fmemory_malloc")](name_bytes, 0, 0);
+        std::memcpy(reinterpret_cast<void *>(name_data), running_name.c_str(), name_bytes);
+        w.put(name_at, name_data);
+        w.put(name_at + 8, static_cast<int32_t>(running_name.size() + 1));
+        w.put(handler + career::HANDLER_SAVE_STEP + 8, int32_t{0});
+        const char *NO_BACKUP = "career.no_backup";
+        const ImportAs by_addon{{}, false, "hub.addon"};
+        l.set_settle(0, 0);
+        l.set_backups(store.path, [&](const std::filesystem::path &) { return room_left; });
+        p.fns[at(all, "career.slots.start_game")] = [&](uintptr_t, uintptr_t, uintptr_t) {
+            order.push_back("start " + loaded);
+            return uintptr_t(0);
+        };
+        auto live = [&](ImportAs as) {
+            a = {};
+            l.career_import(db_image, SWOFTY_F1M_IMPORT_LIVE, a.done(), std::move(as));
+            game_queue().drain();
+        };
+        opens(menu);
+        l.on_engine_tick();
+        plays(fifth);
+        live({});
+        expect(a.called && a.status.ok() && kept().empty() && autosave() == 0,
+               "a room's import makes no backup and holds autosaves as before");
+        opens(menu);
+        l.on_engine_tick();
+        plays(fifth);
+
+        room_left = 1000;
+        ev.got.clear();
+        live(by_addon);
+        expect(a.called && a.status.code == Code::failed && has(a.status.reason, "was not replaced") &&
+                   has(a.status.reason, "free space") && in_db == mine && kept().empty(),
+               "without room on the disk nothing is replaced, and the addon gets the reason");
+        expect(ev.has(NO_BACKUP, "hub.addon"), "the player is told which addon it was");
+        ev.got.clear();
+        live(by_addon);
+        expect(!a.status.ok() && !ev.has(NO_BACKUP), "but once, not on every try");
+        order.clear();
+        receive(db_image, by_addon);
+        expect(a.called && !a.status.ok() && order.empty() && in_db == mine, "a load through the game is refused as well");
+        room_left = uint64_t{1} << 40;
+
+        live(by_addon);
+        expect(a.called && a.status.ok() && in_db == db_image && kept().size() == 2 &&
+                   holds("-before-addon-first-hub.addon.sav", running_id, mine) &&
+                   holds("-before-addon-career-hub.addon.sav", "OWN", "the player's own"),
+               "the career that runs and the autosave of another one are backed up, whole");
+        l.on_engine_tick();
+        expect(autosave() == 1, "the game's autosave stays on after an addon's import");
+        in_db = mine;
+        live({running_id, true, "hub.addon"});
+        expect(a.called && a.status.ok() && kept().size() == 3 && holds("-before-addon-again-", running_id, mine) &&
+                   autosave() == 1,
+               "an import that says the career is the player's own is backed up too, and the same autosave not twice");
+
+        in_db = mine;
+        receive(db_image, by_addon);
+        expect(!a.called && order == std::vector<std::string>{"start swofty_mp-reload"} && kept().size() == 4 && autosave() == 1,
+               "a load through the game is backed up and holds no autosaves");
+        const std::string imported = career_save("NEW", 90, "saved by the game's load");
+        put_file(auto_file, imported);
+        finish(fifth);
+        l.on_engine_tick();
+        expect(check::read(auto_file) == imported && !std::filesystem::exists(keep_file) && autosave() == 1,
+               "the game's autosave of the new career stays for Continue");
+
+        in_db = game_db;
+        receive(game_db, by_addon);
+        expect(a.called && a.status.ok() && has(a.result, "\"loaded\":false") && kept().size() == 4 && autosave() == 1,
+               "the career that is in already replaces nothing: no backup, no hold");
+        in_db = mine;
+
+        auto loads_own = [&](const std::string &addon) {
+            order.clear();
+            a = {};
+            const Status st = l.load_slot("base", a.done(), 0, addon);
+            game_queue().drain();
+            return st;
+        };
+        loads_own("hub.addon");
+        expect(a.called && a.status.code == Code::refused && order.empty() && kept().size() == 4,
+               "a slot the addon never saved is refused before anything is backed up");
+        const std::string addon_slot = slot_for("base", "hub.addon");
+        put_file(dir.path / "SaveGames" / (addon_slot + ".sav"), "the addon's own");
+        loads_own("other.addon");
+        expect(a.called && a.status.code == Code::refused && order.empty(), "another addon does not reach that slot");
+        w.put(cust + state::CUSTOMISATION_SAVE_HANDLER, uintptr_t(0));
+        loads_own("hub.addon");
+        expect(a.called && a.status.code == Code::busy && order.empty() && kept().size() == 4,
+               "while the career that runs can't be read, nothing is loaded over it");
+        w.put(cust + state::CUSTOMISATION_SAVE_HANDLER, handler);
+        loads_own("hub.addon");
+        expect(!a.called && order == std::vector<std::string>{"start " + addon_slot} && kept().size() == 6,
+               "loading it backs up the career that runs, and the autosave that is another career's");
+        finish(save);
+        for (const char *name : {"mp-reload", "mp-base"})
+            expect(l.load_slot(name, a.done(), 0, "hub.addon").code == Code::refused &&
+                       l.save_slot(name, a.done(), "hub.addon").code == Code::refused,
+                   "an addon gets none of the rooms' slot names");
+        l.set_backups({});
+        ev.got.clear();
+        live(by_addon);
+        expect(a.called && a.status.code == Code::unavailable && in_db == mine && ev.has(NO_BACKUP),
+               "with no folder for backups nothing is replaced");
+
+        l.set_backups(store.path, [&](const std::filesystem::path &) { return room_left; });
+        const size_t before = kept().size();
+        p.fns[at(all, "career.table_notice")] = [](uintptr_t, uintptr_t, uintptr_t) { return uintptr_t(0); };
+        w.put(events + uintptr_t{0x248}, db);
+        l.set_free_wait(0, 60000);
+        sees();
+        a = {};
+        l.import_in_place(tomorrow, a.done(), by_addon, "Hub", 21);
+        game_queue().drain();
+        l.on_engine_tick();
+        answer();
+        answer();
+        expect(a.called && a.status.ok() && in_db == tomorrow && kept().size() > before && holds("", running_id, today) &&
+                   autosave() == 1,
+               "a day an addon puts in in place is backed up first as well");
+        p.get(name_at, &name_data);
+        p.fns[at(all, "ue.fmemory_free")](name_data, 0, 0);
+        w.put(name_at, uintptr_t(0));
+        w.put(name_at + 8, int32_t{0});
+        in_db = mine;
+    }
     w.put(world + state::WORLD_GAME_MODE, menu);
     w.put(viewport + state::VIEWPORT_WORLD, world);
     a = {};
@@ -11752,14 +11971,291 @@ static void row_retry()
     }
 }
 
+// The room's addon, as the launcher names it.
+static const std::string ROOM = "swofty.f1m-multiplayer";
+
+static void on_demand()
+{
+    using namespace f1m;
+    {
+        Fake p;
+        Run run("[\"api\", \"track.guard\"]", &p);
+        run.appears_on = 0;
+        Core c;
+        c.start(run.env);
+        expect(p.hooked(Hook::track_guard) && !p.hooked(Hook::engine_tick) && !p.hooked(Hook::race_tick),
+               "with the api on, the start puts in the launcher's guards and nothing else");
+        expect(c.offered("race.control").ok() && !c.status("race.control").ok(), "race.control is offered and not in use");
+        expect(c.admit("race.read", "frame", "hud", 7).ok() && p.hooked(Hook::engine_tick) && p.hooked(Hook::race_tick) &&
+                   !p.hooked(Hook::time_scale_push),
+               "the first read puts in its hooks and no other's");
+        expect(c.admit("race.read", "frame", "other", 8).ok(), "any addon may read");
+        expect(c.admit("race.control", "command", "mp", 7).ok() && p.hooked(Hook::time_scale_push) &&
+                   p.hooked(Hook::controller_for),
+               "the first order puts in race.control's");
+        Status s = c.admit("race.control", "command", "other", 8);
+        expect(s.code == Code::busy && s.reason == "in use by mp", "a second addon is told who has it");
+        expect(c.admit("race.puppet", "begin", "other", 8).ok(), "and may have another");
+        expect(c.admit("race.control", "command", "mp", 9).ok(), "the same addon may call over a second connection");
+        c.release("race.control", "other");
+        expect(c.admit("race.control", "command", "other", 8).code == Code::busy, "nobody gives back what another has");
+        c.release("race.control.no_pause", "mp");
+        expect(c.admit("race.control", "command", "other", 8).ok(), "a release lets the next one in");
+        expect(c.admit("race.control", "gate_arm", "mp", 7).ok() && c.admit("race.control", "frame_limit", "mp", 7).ok(),
+               "the start gate and the frame limit are shared");
+        expect(c.admit("race.control", "command", "", 8).code == Code::refused, "an order has to name its addon");
+        expect(c.admit("career.live", "import", "mp", 7).ok(), "an addon has the career");
+        s = c.admit("career.import_file", "import", "other", 8);
+        expect(s.code == Code::busy && s.reason == "in use by mp", "nobody else puts one in as a file");
+        c.release("career.live", "mp");
+        expect(c.admit("career.import_file", "import", "other", 8).ok() &&
+                   c.admit("career.live", "import", "mp", 7).code == Code::busy,
+               "nor the other way round");
+        expect(c.admit("track.ai_base", "x", "mp", 7).code == Code::unavailable,
+               "what follows the launcher's files is not taken");
+        c.stop();
+        const std::string lines = check::read(run.env.saved_dir / "Swofty" / "native.log");
+        expect(has(lines, "hook RaceSimManager::Tick: in (at the first call)") && has(lines, "mp has race.control"),
+               "the log says when the hooks went in and who has what");
+        f1m::log().close();
+    }
+    {
+        Fake p;
+        Run run("[\"api\", \"race.control\", \"race.puppet\"]", &p);
+        run.appears_on = 0;
+        check::write(run.env.native_dir / "arm.json", "{\"schema\": 1, \"exe_sha256\": \"" + run.env.exe_sha256 +
+                                                          "\", \"capabilities\": [\"api\", \"race.control\"], \"addons\": "
+                                                          "{\"swofty.f1m-multiplayer\": [\"race.control\"]}}");
+        check::write(run.env.native_dir / "session.json",
+                     "{\"schema\": 1, \"nonce\": \"0123456789abcdef0123456789abcdef\", \"issued\": 1799999995, \"expires\": "
+                     "1800003600, \"capabilities\": [\"race.control\"]}");
+        Core c;
+        c.start(run.env);
+        expect(c.grant() && c.admit("race.control", "command", ROOM, 1).ok() && c.admit("race.control", "command", ROOM, 2).ok(),
+               "in a room its own addon has race.control");
+        Status s = c.admit("race.control", "command", "other", 3);
+        expect(s.code == Code::refused && has(s.reason, "room"), "no other addon gets it");
+        expect(c.admit("race.read", "frame", "other", 3).ok(), "reading goes on");
+        c.stop();
+        f1m::log().close();
+    }
+    {
+        Fake p;
+        Run run("[\"api\", \"track.guard\"]", &p);
+        run.appears_on = 0;
+        run.env.api_env = "off";
+        Core c;
+        c.start(run.env);
+        expect(!c.offered("race.read").ok() && !c.admit("race.read", "frame", "hud", 7).ok() && !p.hooked(Hook::engine_tick),
+               "SWOFTY_F1M_API=off: only what the launcher armed");
+        c.stop();
+        f1m::log().close();
+    }
+}
+
+// arm.json of a build with the room's addon and one that brings a season, and what `caps` a grant has; none without a room.
+static void arm_room(const Run &run, const std::string &caps)
+{
+    const std::string own =
+        "\"career.live\", \"career.humans\", \"career.flow\", \"race.read\", \"race.control\", \"race.puppet\"";
+    check::write(run.env.native_dir / "arm.json", "{\"schema\": 1, \"exe_sha256\": \"" + run.env.exe_sha256 +
+                                                      "\", \"capabilities\": [\"api\", \"career.looks\", \"race.rules\", " + own +
+                                                      "], \"backups\": \"" + (run.dir.path / "backups").string() +
+                                                      "\", \"addons\": {\"" + ROOM + "\": [" + own + "], \"lists.all\": [" + own +
+                                                      "], \"swofty.std.career\": [\"career.looks\", \"race.rules\"]}}");
+    if (!caps.empty())
+        check::write(run.env.native_dir / "session.json",
+                     "{\"schema\": 1, \"nonce\": \"0123456789abcdef0123456789abcdef\", \"issued\": 1799999995, \"expires\": "
+                     "1800003600, \"room\": \"F1-ABC123\", \"capabilities\": [" +
+                         caps + "]}");
+}
+
+static size_t files_in(const std::filesystem::path &dir)
+{
+    std::error_code ec;
+    size_t n = 0;
+    for (std::filesystem::recursive_directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec))
+        n += it->is_regular_file();
+    return n;
+}
+
+// Every call that the 37 addons published on 28 December 2026 bring to the core, themselves or through the page's std lib
+// (core/std). The 14 tracks, the seasons 2025 and 2026, the overlay, the driver HUD, the TV director, More Action and Low Graphics
+// make none: a track is in the hello, and their std.race is the page's own data.
+static void published(f1m::Core &c, const std::string &on)
+{
+    static const struct {
+        std::string who;
+        const char *cap;
+        std::vector<const char *> methods;
+    } CALLS[] = {
+        // std/career.js for the seasons 2008 to 2023: when a career starts or loads, and when it is left.
+        {"swofty.std.career", "game", {"state"}},
+        {"swofty.std.career", "career.looks", {"set", "restore", "status", "probe"}},
+        {"swofty.std.career", "race.rules", {"set", "restore", "status", "probe"}},
+        // The Multiplayer addon's pages and the launcher's room, in every phase; std/gate.js and std/native.js for it.
+        {ROOM, "career.live", {"export", "import", "save_slot", "load_slot"}},
+        {ROOM, "career.humans", {"set_human_teams", "human_teams", "audit", "handback"}},
+        {ROOM, "career.flow", {"views", "hold", "release", "advance", "advance_to"}},
+        {ROOM, "race.read", {"frame", "session_start"}},
+        {ROOM,
+         "race.control",
+         {"set_controllers", "gate_arm", "gate_state", "gate_release", "no_pause_layers", "practice_drivers", "line_up",
+          "session_setup", "practice_setups", "setup_answer", "frame_limit", "command", "local_command"}},
+        {ROOM,
+         "race.puppet",
+         {"begin",   "end",    "knowledge", "feedback", "messages",      "host_state",      "hold_start", "restart_camera",
+          "weather", "stints", "tyres",     "replays",  "replay",        "replay_stop",     "laps",       "keep_near",
+          "feed",    "stand",  "finish",    "apply",    "incident_rows", "apply_incidents", "incidents"}},
+    };
+    // A row the game's build does not have is no refusal: this fake has not every one.
+    for (const auto &[who, cap, methods] : CALLS)
+        for (const char *m : methods)
+            expect(c.admit(cap, m, who, 1).code != f1m::Code::refused, on + who + " still has " + cap + "." + m);
+}
+
+// In a room an addon that is not the room's may read and nothing more, whatever way a call takes.
+static void in_a_room()
+{
+    using namespace f1m;
+    // As the launcher grants it: career.flow and the ways to import are in no grant.
+    const std::string granted = "\"career.live\", \"career.humans\", \"race.control\", \"race.puppet\"";
+    const std::pair<const char *, const char *> orders[] = {
+        {"career.import_file", "import"},
+        {"career.live", "import"},
+        {"career.live", "load_slot"},
+        {"career.live", "save_slot"},
+        {"career.live", "export"},
+        {"career.flow", "hold"},
+        {"career.flow", "release"},
+        {"career.flow", "advance"},
+        {"career.flow", "advance_to"},
+        {"career.flow", "close_blockers"},
+        {"career.humans", "set_human_teams"},
+        {"career.humans", "handback"},
+        {"race.control", "command"},
+        {"race.control", "frame_limit"},
+        {"race.control", "gate_state"},
+        {"race.puppet", "begin"},
+        {"race.read", "debug_read"},
+    };
+    const std::pair<const char *, const char *> reads[] = {
+        {"game", "state"},        {"race.read", "frame"},  {"race.read", "session_start"},
+        {"career.flow", "views"}, {"track.slots", "list"},
+    };
+    for (const bool guest : {false, true}) {
+        const std::string on = guest ? "on the guest: " : "on the host: ";
+        Fake p;
+        Run run("[\"api\"]", &p);
+        run.appears_on = 0;
+        arm_room(run, granted);
+        Core c;
+        c.start(run.env);
+        const auto call = [&](const std::string &who, const char *cap, const char *method, const char *args = "{}",
+                              uint64_t conn = 3) {
+            std::optional<Status> said;
+            c.dispatch({1, who, cap, method, args, conn}, [&](const Status &st, const std::string &) { said = st; });
+            return said.value_or(Status::good());
+        };
+        const auto goes = [] { return live().on_advance_pressed(0); };
+        expect(c.grant() && c.grant()->room == "F1-ABC123", on + "a room's game");
+        if (guest)
+            expect(call(ROOM, "race.puppet", "begin", "{}", 1).code != Code::refused, on + "the room shows the host's race");
+        expect(goes() && call(ROOM, "career.flow", "hold", "{\"reason\": \"waiting\"}", 1).ok() && !goes(),
+               on + "the room holds Continue");
+        const size_t saved = files_in(run.env.saved_dir), backups = files_in(run.dir.path / "backups");
+        for (const char *who : {"other.addon", "lists.all", "swofty.core", ""})
+            for (const auto &[cap, method] : orders) {
+                const Status s = call(who, cap, method, "{\"bytes\": \"AAAA\", \"name\": \"x\", \"day\": 9, \"on\": true}");
+                expect(s.code == Code::refused && has(s.reason, "not in a room"),
+                       on + cap + "." + method + " is refused for \"" + who + "\"" + (s.ok() ? "" : ": " + s.reason));
+            }
+        expect(!goes(), on + "the room's hold still stands");
+        expect(files_in(run.env.saved_dir) == saved && files_in(run.dir.path / "backups") == backups,
+               on + "no save and no backup is written");
+        for (const auto &row : SWOFTY_F1M_CAP_ROWS)
+            expect(has(c.admit(row.name, "of_a_later_version", "other.addon", 3).reason, "not in a room"),
+                   on + row.name + ": a method nobody named is refused");
+        for (const auto &[cap, method] : reads)
+            expect(c.admit(cap, method, "other.addon", 3).code != Code::refused, on + cap + "." + method + " stays open");
+        for (const char *cap : {"career.looks", "race.rules"}) {
+            expect(c.admit(cap, "set", "swofty.std.career", 3).code != Code::refused,
+                   on + cap + " stays with who the build armed");
+            expect(c.admit(cap, "set", "other.addon", 3).code == Code::refused, on + cap + " is nobody else's");
+        }
+        for (const char *m : {"screen", "page_free"}) {
+            expect(call("other.addon", "", m, "{\"id\": \"hub\", \"free\": true}").code == Code::refused,
+                   on + m + " is not for an addon to say");
+            expect(call("swofty.core", "", m, "{\"id\": \"hub\", \"free\": true}").ok(), on + m + " is the page's own");
+        }
+        expect(call("other.addon", "", "hello").ok() && call("other.addon", "", "listen", "{\"event\": \"race.tick\"}").ok() &&
+                   call("other.addon", "", "release", "{\"capability\": \"career.flow\"}").ok() && !goes(),
+               on + "an addon may listen, and gives back only what it has");
+        for (const auto &[cap, method] : {std::pair{"career.live", "import"},
+                                          {"career.live", "load_slot"},
+                                          {"career.live", "export"},
+                                          {"career.flow", "hold"},
+                                          {"career.flow", "advance"},
+                                          {"career.flow", "advance_to"},
+                                          {"career.flow", "release"},
+                                          {"race.control", "command"},
+                                          {"race.puppet", "apply"},
+                                          {"race.read", "frame"}})
+            expect(c.admit(cap, method, ROOM, 1).ok(), on + cap + "." + method + " is the room's own");
+        published(c, on);
+        expect(call(ROOM, "career.flow", "release", "{}", 1).ok() && goes(), on + "the room lets Continue go");
+        c.stop();
+        f1m::log().close();
+    }
+    {
+        Fake p;
+        Run run("[\"api\"]", &p);
+        run.appears_on = 0;
+        arm_room(run, "");
+        Core c;
+        c.start(run.env);
+        for (const auto &[cap, method] : {std::pair{"career.import_file", "import"},
+                                          {"career.live", "import"},
+                                          {"career.live", "load_slot"},
+                                          {"career.live", "save_slot"},
+                                          {"career.flow", "hold"},
+                                          {"career.flow", "advance"},
+                                          {"career.flow", "advance_to"},
+                                          {"career.flow", "release"},
+                                          {"race.control", "command"},
+                                          {"race.puppet", "begin"},
+                                          {"race.read", "frame"},
+                                          {"game", "state"}})
+            expect(c.admit(cap, method, "other.addon", 3).ok(), std::string("without a room: ") + cap + "." + method);
+        c.stop();
+        f1m::log().close();
+    }
+    {
+        Fake p;
+        Run run("[\"api\"]", &p);
+        run.appears_on = 0;
+        arm_room(run, "");
+        Core c;
+        c.start(run.env);
+        expect(c.admit("career.flow", "release", "two", 8).ok() && c.admit("career.flow", "hold", "one", 7).ok(),
+               "a release with no hold there takes nothing");
+        for (const char *m : {"release", "hold", "advance", "advance_to"})
+            expect(c.admit("career.flow", m, "two", 8).code == Code::busy, std::string("another addon can't ") + m + " over it");
+        expect(c.admit("career.flow", "views", "two", 8).ok() && c.admit("career.flow", "release", "one", 7).ok(),
+               "it may read, and who holds Continue lets it go");
+        c.stop();
+        f1m::log().close();
+    }
+}
+
 // The test's sections in their order. None builds on another, so a run may leave some out.
 static std::vector<std::function<void()>> sections()
 {
     std::vector<std::function<void()>> all;
     const auto add = [&](std::function<void()> section) { all.push_back(std::move(section)); };
     for (void (*section)() :
-         {row_retry, database, resolver, hooks, ers_limit, release_card_call, controllers, stage_gate, setup_args, time_scale,
-          time_scale_clears, race, practice_drivers, starting_grid, line_up, race_fields, recording_wire})
+         {row_retry, on_demand, in_a_room, database, resolver, hooks, ers_limit, release_card_call, controllers, stage_gate,
+          setup_args, time_scale, time_scale_clears, race, practice_drivers, starting_grid, line_up, race_fields, recording_wire})
         add(section);
     for (const Layout &layout : {STEAM, EPIC}) {
         const auto on_layout = [&](std::function<void()> section) {
@@ -11806,10 +12302,10 @@ static std::vector<std::function<void()>> sections()
                  {whole_session, practice_knowledge, driver_feedback, race_events, race_laps, stint_history})
                 add([=] { section(host, guest); });
     for (void (*section)() :
-         {battery_log,  career,          career_file,      autosave_copy,  autosave_hold, reflection,     game_state, radio,
-          guest_orders, car_setups,      drivers,          race_incidents, flow,          blockers,       ai_base,    track_guard,
-          heap_guard,   sql_guard,       track_entry,      string_guard,   advance_lock,  track_fallback, humans,     humans_list,
-          humans_day,   humans_handback, base64_round_trip})
+         {battery_log,  career,         career_file,  autosave_copy, career_backups, autosave_hold,   reflection,
+          game_state,   radio,          guest_orders, car_setups,    drivers,        race_incidents,  flow,
+          blockers,     ai_base,        track_guard,  heap_guard,    sql_guard,      track_entry,     string_guard,
+          advance_lock, track_fallback, humans,       humans_list,   humans_day,     humans_handback, base64_round_trip})
         add(section);
     return all;
 }

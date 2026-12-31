@@ -40,6 +40,7 @@ use self::stock::{Paks, Stock};
 use self::ui::{Tree, UI_ROOT};
 use crate::games::Conflict;
 use crate::games::f1_manager_24::tracks::generate::OLD_THINNING_ENV;
+use crate::profile::resolver::glob_match;
 use crate::{Result, io_err};
 
 pub const BUILD_DIR: &str = "build";
@@ -90,6 +91,15 @@ pub struct Built {
     /// `track.slots` capability ([`super::native::TrackSlot`]).
     #[serde(default)]
     pub track_slots: Vec<super::native::TrackSlot>,
+    /// The DLLs the addons on ship, in load order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub plugins: Vec<super::plugins::Shipped>,
+    /// An addon on has scripts in the game.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub scripts: bool,
+    /// The tracks addons added, for `plugins.json`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub added_tracks: Vec<super::plugins::AddedTrack>,
     /// The career type look the build mounted its career-scoped pak sets for; none when no addon has such a set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub look: Option<String>,
@@ -118,6 +128,9 @@ pub struct Problem {
     /// Found by an applier, after the records were checked, so only a build finds it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub late: bool,
+    /// Turning off one of `turn_off` is enough, not all of them.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub either: bool,
 }
 
 /// An addon a [`Problem`] comes from.
@@ -135,6 +148,7 @@ impl Problem {
             text: text.to_owned(),
             turn_off: Vec::new(),
             late: false,
+            either: false,
         }
     }
 
@@ -151,8 +165,43 @@ impl Problem {
             text: dropped.text.clone(),
             turn_off: dropped.addons.iter().map(culprit).collect(),
             late,
+            either: false,
         }
     }
+}
+
+/// A [`Problem`] for each pair of addons `on` of which one's `conflicts` names the other.
+fn conflicting(on: &[OnAddon]) -> Vec<Problem> {
+    let mut pairs: Vec<(usize, usize)> = Vec::new();
+    if !crate::games::f1_manager_24::native::api_on() {
+        return Vec::new();
+    }
+    for (i, a) in on.iter().enumerate() {
+        for c in a.declared().conflicts {
+            for (j, o) in on.iter().enumerate() {
+                let pair = (i.min(j), i.max(j));
+                if i != j && glob_match(&c.id, &o.id) && !pairs.contains(&pair) {
+                    pairs.push(pair);
+                }
+            }
+        }
+    }
+    let culprit = |a: &OnAddon| Culprit {
+        id: a.id.clone(),
+        name: a.name.clone(),
+    };
+    pairs
+        .into_iter()
+        .map(|(i, j)| Problem {
+            text: format!(
+                "{} conflicts with {}, so only one of them can be on",
+                on[i].name, on[j].name
+            ),
+            turn_off: vec![culprit(&on[i]), culprit(&on[j])],
+            late: false,
+            either: true,
+        })
+        .collect()
 }
 
 /// The copy of the game a build is for: what tells its base files apart, its Steam build when known, the
@@ -286,14 +335,28 @@ pub fn schemas_problems(core: &CoreDir, dir: Option<&Path>, warnings: &[String])
 const NAMED_PROBLEMS: usize = 5;
 
 /// The way past `problems`: "Turn off <addon> in the Library to play without it.", naming each addon they come
-/// from once; none when they are all the launcher's own.
+/// from once, and "one of" the addons of a problem where one is enough; none when they are all the launcher's own.
 pub fn way_out(problems: &[Problem]) -> Option<String> {
     let mut names: Vec<&str> = Vec::new();
-    for c in problems.iter().flat_map(|p| &p.turn_off) {
+    for c in problems.iter().filter(|p| !p.either).flat_map(|p| &p.turn_off) {
         if !names.contains(&c.name.as_str()) {
             names.push(&c.name);
         }
     }
+    let mut choices: Vec<String> = Vec::new();
+    for p in problems.iter().filter(|p| p.either) {
+        if !p.turn_off.iter().any(|c| names.contains(&c.name.as_str())) {
+            let pair: Vec<&str> = p.turn_off.iter().map(|c| c.name.as_str()).collect();
+            choices.push(format!("one of {}", pair.join(" and ")));
+        }
+    }
+    if names.is_empty() && choices.len() == 1 {
+        return Some(format!("Turn off {} in the Library to play.", choices[0]));
+    }
+    let names: Vec<&str> = names
+        .into_iter()
+        .chain(choices.iter().map(String::as_str))
+        .collect();
     let (last, rest) = names.split_last()?;
     Some(match rest {
         [] => format!("Turn off {last} in the Library to play without it."),
@@ -341,7 +404,8 @@ pub fn problems(root: &Path) -> Vec<String> {
 /// the std lib's, the addons' records checked now, then the [`Problem::late`] ones of the last build in `dir` whose
 /// addons are all still on.
 pub fn problems_with(source: &dyn Source, std_lib: &Std, dir: &Path) -> Vec<Problem> {
-    let (on, left) = source.on();
+    let (mut on, left) = source.on();
+    addons::load_order(&mut on);
     let resolved = records::resolve(&on, &std_lib.schemas, &source.picks());
     let mut all: Vec<Problem> = std_lib
         .problems
@@ -352,6 +416,7 @@ pub fn problems_with(source: &dyn Source, std_lib: &Std, dir: &Path) -> Vec<Prob
                 .chain(&resolved.dropped)
                 .map(|d| Problem::of(&on, d, false)),
         )
+        .chain(conflicting(&on))
         .collect();
     let last = crate::read_json::<Built>(&dir.join(SAVED_FILE))
         .map(|b| b.problems)
@@ -471,6 +536,7 @@ pub fn build(
             !own
         });
     }
+    let cycle = addons::load_order(&mut on);
     let look = on.iter().any(OnAddon::career_scoped).then(|| {
         source
             .career_look()
@@ -509,9 +575,15 @@ pub fn build(
         serde_json::to_string(&picks).unwrap_or_default(),
         serde_json::to_string(&strings).unwrap_or_default()
     );
+    let track_ids = source.track_ids(&std_lib.schemas);
     let standins = source.standins(&std_lib.schemas);
     let startup_intro = source.startup_intro();
     let extra = format!("{extra}\nstandins {standins:?}\nstartup_intro {startup_intro}");
+    let api = crate::games::f1_manager_24::native::api_on();
+    let extra = match api {
+        true => format!("{extra}\napi\ntrack ids {}", track_ids.stamp()),
+        false => extra,
+    };
     let old_thinning = std::env::var_os(OLD_THINNING_ENV).is_some();
     let extra = match old_thinning {
         true => format!("{extra}\nold thinning"),
@@ -558,7 +630,13 @@ pub fn build(
             .iter()
             .map(|p| Problem::own(p))
             .chain(left.iter().map(|d| Problem::of(&on, d, false)))
+            .chain(conflicting(&on))
             .collect(),
+        plugins: match api {
+            true => super::plugins::shipped(&on),
+            false => Vec::new(),
+        },
+        scripts: api && on.iter().any(|a| a.entry.is_some()),
         warnings: left.into_iter().map(|d| d.text).collect(),
         native: on
             .iter()
@@ -570,6 +648,7 @@ pub fn build(
         ..Built::default()
     };
     built.warnings.extend(std_lib.warnings.iter().cloned());
+    built.warnings.extend(cycle);
     built.lines.extend(off_lines);
     built.lines.extend(look_lines);
 
@@ -615,6 +694,8 @@ pub fn build(
 
     let mut resolved = records::resolve(&on, &std_lib.schemas, &picks);
     resolved.skip_core_intro = !startup_intro;
+    built.warnings.extend(track_ids.warnings.iter().cloned());
+    track_ids.apply(&mut resolved);
     built.warnings.append(&mut resolved.warnings);
     built
         .problems
@@ -679,6 +760,18 @@ pub fn build(
         }
     };
     built.left_out = held.lines(&on);
+    if !api {
+        built.left_out.extend(
+            on.iter()
+                .filter(|a| !a.declared().operations.is_empty())
+                .map(|a| {
+                    format!(
+                        "{}: its DLL isn't available in F1 Manager yet, so it plays without it",
+                        a.name
+                    )
+                }),
+        );
+    }
     built.warnings.extend(unread.iter().map(|d| d.text.clone()));
     built.problems.extend(
         out.dropped
@@ -708,6 +801,8 @@ pub fn build(
                 content: false,
             })
         }));
+    built.added_tracks = std::mem::take(&mut out.added);
+    built.added_tracks.sort_by_key(|t| t.id);
     built
         .warnings
         .extend(out.warnings.drain(..).chain(merged.warnings));
@@ -749,6 +844,7 @@ pub fn build(
         tree.put(&format!("{}/{}", super::home::DIR, p.name), p.bytes.clone());
     }
     let registry = registry::Registry {
+        api,
         bridge: bridge.map(registry::Bridge::at),
         home: home.map(|h| h.json(|p| format!("{}/{}", super::home::DIR, p.name))),
         careers: careers::list(&on, &resolved, &held, &mut tree, &mut built.warnings),
@@ -848,6 +944,7 @@ pub fn build(
                     text: format!("the container {} couldn't be written: {e}", set.name),
                     turn_off: Vec::new(),
                     late: true,
+                    either: false,
                 });
             }
         }

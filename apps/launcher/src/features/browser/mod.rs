@@ -19,6 +19,9 @@ mod nav;
 mod offer;
 mod page;
 mod panels;
+#[cfg(test)]
+mod picture_tests;
+mod pictures;
 mod showcase;
 mod sidebar;
 mod state;

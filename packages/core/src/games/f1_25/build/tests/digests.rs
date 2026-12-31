@@ -168,6 +168,55 @@ fn kept_digests_leave_the_build_hash_as_reading_every_source_makes_it() {
 }
 
 #[test]
+fn many_sources_are_hashed_in_the_order_the_ops_name_them() {
+    let root = scratch("many");
+    let store = Store::new(&root);
+    let dir = store.addon_dir("test.pack");
+    let mut expected = Sha256::new();
+    let mut ops = Vec::new();
+    let mut source = |path: String, stamp: String| {
+        expected.update(format!("{path}|{stamp}"));
+        ops.push(AssetOp::File(FileOp::Put {
+            source: Source {
+                root: Root::Addon,
+                path,
+            },
+            target: "out.bin".into(),
+        }));
+    };
+    let mut folder = "dir".to_owned();
+    std::fs::create_dir_all(dir.join("many/deep")).unwrap();
+    for n in 0..300 {
+        let rel = format!("deep/{n:03}.json");
+        let data = format!("file {n}");
+        std::fs::write(dir.join("many").join(&rel), &data).unwrap();
+        let stamp = format!("{}|sha256 {}", data.len(), sha(data.as_bytes()));
+        folder += &format!("{rel}|{stamp}");
+        if n % 2 == 0 {
+            source(format!("many/{rel}"), stamp);
+        }
+    }
+    let big = dir.join("many/large.bin");
+    std::fs::write(&big, vec![3u8; (1 << 20) + 1]).unwrap();
+    let modified = std::fs::metadata(&big).unwrap().modified().ok();
+    let stamp = format!("{}|{modified:?}", (1 << 20) + 1);
+    folder += &format!("large.bin|{stamp}");
+    source("many".into(), folder);
+    source("many/large.bin".into(), stamp);
+    let cache = root.join("digests.json");
+    let mut read = Vec::new();
+    for _ in 0..2 {
+        let mut h = BuildHash::with_digests(Digests::load(cache.clone()).settled_after(Duration::ZERO));
+        h.sources(&store, "test.pack", &ops).unwrap();
+        h.save_digests();
+        read.push(h.digests().read);
+        assert_eq!(h.finalize(), expected.clone().finalize());
+    }
+    assert_eq!(read, [300, 0]);
+    std::fs::remove_dir_all(root).ok();
+}
+
+#[test]
 fn a_build_names_the_same_overlay_with_its_kept_digests_or_without_them() {
     if loader_dir().is_some() {
         return;

@@ -1,0 +1,63 @@
+{
+ "schema": 1,
+ "name": "site_Career_ContractCards_TeamRead1",
+ "table": "globals",
+ "author": "Swofty-Developments",
+ "row": {
+  "addr": "0x142340511",
+  "type": "code",
+  "level": "L1",
+  "subsystem": "career",
+  "evidence": "pat:unchecked-read-after-entrant-lookup;xref:0x142340403",
+  "notes": "mov eax,[rsi+0x58] in the contract cards handler Vm_ContractEntries_BuildCardsAndPostMessages (0x142340090), no branch lands in the 7 patched bytes. rsi = the career entrant (vslot +0x1c8 of +0x1030) whose key (+0x50,+0x52) is the card record's +0x5c, or 0 when the list has none; +0x58 = its team key. The other four cards read the same at 0x142340337, 0x142340713, 0x1423408cf and 0x142340aca; all five cards are written by 0x142340b55."
+ },
+ "signature": {
+  "id": "career.contract_cards_team_read1",
+  "section": ".xtls",
+  "pattern": "8B 46 58 89 44 24 20 41 0F B6 44 24 64",
+  "match": "0x142340511",
+  "anchor": "0x0",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x142340511",
+  "kind": "mid",
+  "expect": "8B 46 58 89 44 24 20",
+  "names": [
+   "site_Career_ContractCards_TeamRead1"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-31",
+    "by": "Swofty-Developments",
+    "how": "static"
+   }
+  ],
+  "used_by": [
+   "native/src/core/guards/career/contract_talks_guard.cpp"
+  ]
+ },
+ "verify": [],
+ "proofs": [
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x142340511",
+    "target": "0x142340511"
+   },
+   "sigcheck": "passed",
+   "digest": "e985f996edd9a8a9d79ec121f3a846d33bae31fcea4ee65a67ca5ee42b34be98"
+  }
+ ]
+}

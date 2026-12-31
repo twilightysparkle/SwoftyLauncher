@@ -790,6 +790,9 @@ fn not_ready_text(why: &NotReady) -> String {
             track = title(&words(slot))
         ),
         NotReady::Pak(why) => trf!("Not ready: {why}", why = why),
+        NotReady::NativePlugin => {
+            trf!("Its DLL isn't available in F1 Manager yet, so it plays without it")
+        }
         NotReady::NewTrackId(id) => trf!(
             "Not ready: its track has the id {id} of its own, which this launcher can't add to the game yet",
             id = id

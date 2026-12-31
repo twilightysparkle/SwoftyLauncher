@@ -121,6 +121,12 @@ void crash_close_asked(const char *msg)
        (unsigned long long)(exit_logic::CLOSE_MS / 1000));
 }
 
+bool game_closing()
+{
+    ULONGLONG asked = capture.close_ms;
+    return capture.exited || (asked && GetTickCount64() - asked < exit_logic::CLOSE_MS);
+}
+
 /* The game's root flow state (StateApp) exits only when the game quits, from its menu or after its window was asked to
    close. That quit counts as a close the game was asked for, from when it started: a close already under way keeps its
    own time, so a fatal-class exception between the two still gets a report. */
@@ -234,6 +240,7 @@ void crash_attach(SwoftyApi *a, const std::wstring &dir)
             continue;
         prune(d, L"crash-*.txt", KEEP_REPORTS);
         prune(d, L"crash-*.dmp", KEEP_DUMPS);
+        prune(d, L"crash-*.dmp.part", 0);
         prune(d, L"jump-*.txt", KEEP_EARLY);
     }
     AddVectoredExceptionHandler(1, veh);

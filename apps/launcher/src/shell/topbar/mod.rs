@@ -220,7 +220,9 @@ impl Shell {
     pub(crate) fn addon_page_links(&self) -> Vec<Link> {
         let mut links = Vec::new();
         let mut importer = false;
-        for (i, s) in self.library.sections.iter().enumerate() {
+        // The Simplified Importer and the DB Editor are F1 25's own.
+        let f1 = self.games.side().is_none();
+        for (i, s) in self.lib().sections.iter().enumerate() {
             if !s.is_simplified() || s.is_importer_tracks() {
                 continue;
             }
@@ -235,14 +237,16 @@ impl Shell {
                 count: None,
             });
         }
-        if !importer {
-            links.push(Link::new(Page::Importer, None));
+        if f1 {
+            if !importer {
+                links.push(Link::new(Page::Importer, None));
+            }
+            links.push(Link::new(
+                Page::Database,
+                Some(self.db_count()).filter(|n| *n > 0),
+            ));
         }
-        links.push(Link::new(
-            Page::Database,
-            Some(self.db_count()).filter(|n| *n > 0),
-        ));
-        for (i, s) in self.library.sections.iter().enumerate() {
+        for (i, s) in self.lib().sections.iter().enumerate() {
             if s.is_simplified() {
                 continue;
             }

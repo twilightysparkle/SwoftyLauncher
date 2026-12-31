@@ -196,17 +196,19 @@ inline const char *verdict_text(Verdict v)
     }
 }
 
-// The line of every boot when StateFTUE is left.
-inline void left_text(char *out, size_t cap, uint64_t ms, bool overlay, bool file, size_t replaced, const char *hold)
+// The line of every boot when StateFTUE is left. closed: the game was closing, which leaves the state too.
+inline void left_text(char *out, size_t cap, uint64_t ms, bool overlay, bool file, size_t replaced, const char *hold, bool closed)
 {
     const char *what = overlay && file ? "a resource overlay and a file replacement"
                        : overlay       ? "a resource overlay"
                        : file          ? "a file replacement"
                                        : "no resource overlay or file replacement";
     std::snprintf(out, cap,
-                  "[stall] boot route: StateFTUE left after %.1f s waiting on flow_boot's load job; flow_boot has %s "
+                  "[stall] boot route: StateFTUE %s after %.1f s%s on flow_boot's load job; flow_boot has %s "
                   "(%zu replaced resource(s) in the overlay)%s%s",
-                  double(ms) / 1000, what, replaced, hold ? "; the launcher's own start held it: " : "", hold ? hold : "");
+                  closed ? "still waiting" : "got through", double(ms) / 1000,
+                  closed ? " when the game was closed, waiting" : " of waiting", what, replaced,
+                  hold ? "; the launcher's own start held it: " : "", hold ? hold : "");
 }
 
 using Namer = void (*)(char *out, size_t cap, uint64_t at);

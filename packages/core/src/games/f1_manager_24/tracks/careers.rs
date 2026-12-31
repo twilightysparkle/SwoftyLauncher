@@ -3,7 +3,7 @@
 //! tracks) can't load that weekend without its addon. Before Play starts the game, the launcher reads the career saves
 //! and asks the player about each career that still races at such an id no track addon on takes.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
@@ -19,7 +19,7 @@ use super::super::career::db::{Cell, Db};
 use super::super::career::edit::Edit;
 use super::super::career::{Career, rounds, swap};
 use super::super::saves::{self, Listed};
-use super::{SLOTS, Slot, Track};
+use super::{SLOTS, Slot, Track, ids};
 use crate::games::{CareerAtRisk, CareerMigration, SlotChoice};
 use crate::{Error, Result};
 
@@ -165,6 +165,33 @@ fn referenced_in(save: &Listed, work: &Path) -> Result<Vec<u32>> {
     cached(&REFERENCED, save, work, |c| {
         referenced(c).map_err(|e| Error::Other(format!("{}: {e}", save.path.display())))
     })
+}
+
+/// The track ids the career saves in a folder use that a track could take.
+pub(super) struct Held {
+    pub ids: BTreeSet<u32>,
+    /// As [`unread`] tells it.
+    pub unread: Option<usize>,
+}
+
+impl Default for Held {
+    fn default() -> Self {
+        Self {
+            ids: BTreeSet::new(),
+            unread: Some(0),
+        }
+    }
+}
+
+pub(super) fn held(root: &Path, saves_dir: &Path) -> Held {
+    let work = build::build_dir(root);
+    Held {
+        ids: saves::list(saves_dir)
+            .iter()
+            .flat_map(|save| referenced_in(save, &work).unwrap_or_default())
+            .collect(),
+        unread: unread(root, saves_dir),
+    }
 }
 
 /// The file one read unpacks a save's database to, removed once the read is over. Each has its own name, so reads for
@@ -342,7 +369,7 @@ pub fn check_with(root: &Path, saves_dir: &Path, schemas: &Schemas, bare: bool) 
     let folder = Folder::new(root);
     let stand = standins_with(&folder, Some(saves_dir), schemas);
     let (on, _) = folder.on();
-    let taken_now: Vec<u32> = taken(&on, schemas, &folder.picks())
+    let taken_now: Vec<u32> = taken(&on, schemas, &folder.picks(), &ids::Known::read(root))
         .into_iter()
         .map(|t| t.0)
         .collect();
@@ -390,9 +417,11 @@ pub fn check_with(root: &Path, saves_dir: &Path, schemas: &Schemas, bare: bool) 
 /// Tracks by the id of the slot each takes, and their names.
 type Taken = Vec<(u32, String)>;
 
-/// The tracks of `addons` by the slot each takes.
-fn taken(addons: &[OnAddon], schemas: &Schemas, picks: &Picks) -> Taken {
-    records::resolve(addons, schemas, picks)
+/// The tracks of `addons` by the slot each takes, with the ids `known` gives them.
+fn taken(addons: &[OnAddon], schemas: &Schemas, picks: &Picks, known: &ids::Known) -> Taken {
+    let mut resolved = records::resolve(addons, schemas, picks);
+    known.apply(&mut resolved);
+    resolved
         .of("track")
         .iter()
         .filter_map(|r| serde_json::from_value::<Track>(r.data.clone()).ok())
@@ -445,7 +474,8 @@ pub fn standins_with(folder: &Folder, saves_dir: Option<&Path>, schemas: &Schema
         return Vec::new();
     }
     let (on, _) = folder.on();
-    let taken_now: Vec<u32> = taken(&on, schemas, &folder.picks())
+    let ids = ids::Known::read(&root);
+    let taken_now: Vec<u32> = taken(&on, schemas, &folder.picks(), &ids)
         .into_iter()
         .map(|t| t.0)
         .collect();
@@ -456,7 +486,8 @@ pub fn standins_with(folder: &Folder, saves_dir: Option<&Path>, schemas: &Schema
         .into_iter()
         .filter(|a| !on.iter().any(|o| o.id == a.id))
     {
-        let records = records::resolve(std::slice::from_ref(&a), schemas, &Picks::default());
+        let mut records = records::resolve(std::slice::from_ref(&a), schemas, &Picks::default());
+        ids.apply(&mut records);
         for t in records
             .of("track")
             .iter()
@@ -536,7 +567,8 @@ pub fn at_risk(root: &Path, saves_dir: &Path) -> Vec<CareerAtRisk> {
 pub fn at_risk_with(root: &Path, saves_dir: &Path, schemas: &Schemas) -> Vec<CareerAtRisk> {
     let folder = Folder::new(root);
     let (on, _) = folder.on();
-    let now: Vec<u32> = taken(&on, schemas, &folder.picks())
+    let ids = ids::Known::read(root);
+    let now: Vec<u32> = taken(&on, schemas, &folder.picks(), &ids)
         .into_iter()
         .map(|t| t.0)
         .collect();
@@ -560,7 +592,7 @@ pub fn at_risk_with(root: &Path, saves_dir: &Path, schemas: &Schemas) -> Vec<Car
                     .installed()
                     .into_iter()
                     .map(|a| {
-                        let tracks = taken(std::slice::from_ref(&a), schemas, &Picks::default());
+                        let tracks = taken(std::slice::from_ref(&a), schemas, &Picks::default(), &ids);
                         (a, tracks)
                     })
                     .collect()
@@ -753,8 +785,8 @@ fn known_track(id: u32) -> Option<(&'static str, &'static str)> {
     TRACK_IDS.iter().find(|t| t.0 == id).map(|t| (t.1, t.2))
 }
 
-/// The ids of the tracks Swofty's addons take: id, addon, track.
-const TRACK_IDS: [(u32, &str, &str); 16] = [
+/// The ids of the published tracks, each kept for its addon: id, addon, track.
+pub(super) const TRACK_IDS: [(u32, &str, &str); 16] = [
     (29, "swofty.f1m-bahrain-short", "Bahrain Short"),
     (30, "swofty.f1m-bahrain-shorter", "Bahrain Shorter"),
     (31, "mod.f1m-autopolis", "Autopolis"),
@@ -848,7 +880,8 @@ fn installed_track_with(root: &Path, addon: &str, schemas: &Schemas) -> Result<T
         .into_iter()
         .find(|a| a.id == addon)
         .ok_or_else(|| Error::Other(format!("{addon} is not installed")))?;
-    let resolved = records::resolve(std::slice::from_ref(&found), schemas, &Picks::default());
+    let mut resolved = records::resolve(std::slice::from_ref(&found), schemas, &Picks::default());
+    ids::Known::read(root).apply(&mut resolved);
     let record = resolved.of("track").first().ok_or_else(|| {
         let why: Vec<&str> = resolved.dropped.iter().map(|d| d.text.as_str()).collect();
         Error::Other(match why.is_empty() {

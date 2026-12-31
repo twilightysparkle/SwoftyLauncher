@@ -48,27 +48,7 @@ A zip, rar or folder from the community that holds a circuit's pak files (Hocken
 
 ## Ids
 
-A track's id is its own. The ids above are taken; a track addon can use 27 or 29 to 127. A career keeps its races by the id, so an addon keeps its id in every version.
-
-Two track addons with one id are a [conflict](/f1-manager-2024/std/conflicts), and only one of the tracks is in the game: the one you pick in the launcher, else the one its author gave the higher priority, else the one lower in the Library. After **Play**, the **Library** shows a warning on both addons. The one left out says:
-
-```text
-Not in the game: Track A takes the New 60 track slot too. Turn one of them off      Use this one
-```
-
-The one in the game says:
-
-```text
-Track B takes the New 60 track slot too and is not in the game. Turn one of them off
-```
-
-**Use this one** gives the id to that addon at the next **Play**. Turn one of the two off to race both in turn. The build log names it too:
-
-```text
-yourname.track-a: registry/track.json: track a is left out: yourname.track-a and yourname.track-b both take the track id 60; turn one of them off
-```
-
-<!-- TODO(docs): the conflict is build/records.rs (a track's target is "new <id>") and tracks/mod.rs (the left-out line); the Library lines are game_addons.rs conflict_thing, which reads the target as "New 31". Not run on the box with two tracks on one id. The two addons in the examples are made up. -->
+The launcher gives each track its id and remembers it, so two track addons that ask for the same id both go in the game: one of them gets another. A career keeps its races by the id. See [Ids](/f1-manager-2024/registries/track#ids).
 
 A track addon that still takes a stock track's slot, such as `sochi`, `paul_ricard` or `imola`, is left out at **Play** with `this track needs an update: it takes the game's own sochi slot, and a track only adds a track of its own id now`, and the **Library** shows it as **Not ready**. Its author has to update it.
 

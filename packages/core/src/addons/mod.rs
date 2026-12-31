@@ -5,6 +5,7 @@ pub mod build_tracks;
 pub mod builtin;
 pub mod files;
 pub mod helper;
+pub mod home;
 pub mod import;
 pub mod imported;
 pub mod other_game;

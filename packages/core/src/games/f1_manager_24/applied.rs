@@ -20,6 +20,7 @@ use serde::{Deserialize, Serialize};
 
 use super::addons::Store;
 use super::native;
+use super::plugins;
 use crate::game_folder::baseline::{Hashes, sha256_opt};
 use crate::platform::ClientNote;
 use crate::{Error, Result, io_err};
@@ -237,13 +238,15 @@ fn plain(name: &str) -> bool {
         && !name.ends_with(PART)
 }
 
-/// A name the journal takes: a plain file name in the folder, or `@win64/` and a path of plain names, at most three
-/// deep, under the game's exe folder.
+/// A name the journal takes: a plain file name in the folder, or `@win64/` and a path of plain names under the game's
+/// exe folder, at most three deep, or one more for a plugin's DLL.
 fn placeable(name: &str) -> bool {
     match name.strip_prefix(native::WIN64) {
         Some(rel) => {
             let parts: Vec<&str> = rel.split('/').collect();
-            parts.len() <= 3 && parts.iter().all(|p| plain(p))
+            let plugin = parts.len() == 4
+                && parts[..3].join("/") == format!("{}/{}", native::NATIVE_DIR, plugins::PLUGINS_DIR);
+            (parts.len() <= 3 || plugin) && parts.iter().all(|p| plain(p))
         }
         None => plain(name),
     }

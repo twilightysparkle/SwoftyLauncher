@@ -6,10 +6,10 @@
  "row": {
   "addr": "0x146ca5500",
   "type": "void*",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "vm",
   "evidence": "decomp:re/decomp/144284af0.c;xref:0x144284b09,0x144285103,0x1442851ce+1278",
-  "notes": "UI system singleton; (*g)->vt[0x68]() returns the binding manager (map at +0xe0..+0x134, message queue at +0x38)"
+  "notes": "UI system singleton; (*g)->vt[0x68]() returns the binding manager (map at +0xe0..+0x134, message queue at +0x38) | L2: read as a pointer to the object, then its vtable called (mov rcx,[g]; mov rax,[rcx]; call [rax+0x48] at 0x1406a73bd)."
  },
  "signature": {
   "id": "vm.ui_system",
@@ -47,7 +47,37 @@
    "verdict": "agree",
    "evidence": "xref:0x1406a73c0",
    "notes": "V7514 content and refs match"
+  },
+  {
+   "date": "2026-12-31",
+   "verifier": "open-bindings-blind",
+   "kind": "global",
+   "item": "g_Vm_UiSystem",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own disasm 0x1437fe0c0, 0x144284af0 and 0x1406a73bd;xref:0x1437fe117,0x1406a73bd,0x144284b09",
+   "notes": "gh:open-bindings-blind derived blind: view model constructors store their UI system argument here; vt+0x68 gives the object that registerNodeForViewModelBinding (UICom) uses, map at +0xe0"
   }
  ],
- "proofs": []
+ "proofs": [
+  {
+   "by": "open-bindings-blind",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1406a73bd",
+    "target": "0x146ca5500"
+   },
+   "sigcheck": "passed",
+   "digest": "90555b58ce785ff9f9a98f6904bd50dd20281c88b0329f1b94724e46f708f117"
+  }
+ ]
 }

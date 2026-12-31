@@ -100,6 +100,7 @@ impl Store {
             store.pinned = registry_ids(&ids);
             store.career_held = career_ids(&ids);
         }
+        store.unpin_lent_packages();
         store.profile = profile.to_owned();
         if store.seeded.insert(profile.to_owned()) {
             store.seed.last = last;

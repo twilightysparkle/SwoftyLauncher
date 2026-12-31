@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -8,7 +8,9 @@ use crate::shell::notices::{Notification, Notify};
 use crate::ui::scale::px;
 use gpui_kit::assets::IconName;
 use gpui_kit::*;
-use swofty_core::addons::registry::Host;
+use swofty_core::addons::home::Home;
+use swofty_core::addons::registry::{Files, Host};
+use swofty_core::game::GameId;
 use swofty_core::game_folder::baseline::Identity;
 use swofty_core::install::Game;
 use swofty_core::launcher::Progress;
@@ -41,6 +43,8 @@ pub(crate) struct AddonViews {
     ticking: bool,
     /// Live polls so far; every fourth one also ticks the open section.
     polls: u64,
+    /// The games whose addons got their `startup`.
+    started: HashSet<GameId>,
     /// When the running game was first seen, and whether idle helpers were stopped for it.
     game_since: Option<Instant>,
     rested: bool,
@@ -73,6 +77,34 @@ pub(crate) fn game(store: &Store, install: Option<&Install>) -> Option<Game> {
 
 fn host(store: &Store, addon: &str, profile: &Profile, game: Option<&Game>) -> Result<Host, String> {
     Host::new(store, addon, profile, game).map_err(|e| e.to_string())
+}
+
+/// What the hosts of the game on screen are made from.
+#[derive(Clone)]
+pub(crate) struct HostFrom {
+    pub(crate) store: Store,
+    /// F1 25's copy, which its panels read.
+    pub(crate) install: Option<Install>,
+    /// Another game's store and the copy it plays, in place of F1 25's.
+    pub(crate) side: Option<(Arc<dyn Home>, Option<PathBuf>)>,
+}
+
+impl HostFrom {
+    /// F1 25's detected copy, read once for the hosts made after it.
+    fn game(&self) -> Option<Game> {
+        match self.side {
+            Some(_) => None,
+            None => game(&self.store, self.install.as_ref()),
+        }
+    }
+
+    fn host(&self, addon: &str, profile: &Profile, game: Option<&Game>) -> Result<Host, String> {
+        let Some((home, dir)) = &self.side else {
+            return host(&self.store, addon, profile, game);
+        };
+        let files = home.files(dir.as_deref()).map(Files::Other);
+        Host::of(home.clone(), addon, profile, files).map_err(|e| e.to_string())
+    }
 }
 
 pub(crate) fn icon(i: view::Icon) -> IconName {
@@ -164,10 +196,8 @@ fn file_name(path: &Path) -> String {
 }
 
 pub(crate) struct ViewsNeeds<'a> {
-    pub(crate) store: &'a Store,
+    pub(crate) from: HostFrom,
     pub(crate) library: &'a Library,
-    /// The game copy the panels read, when one is found.
-    pub(crate) install: Option<Install>,
     /// The game folders are known, so helper sections can load before they open.
     pub(crate) detected: bool,
     /// Whether the game runs, or None while a screen that waits for the player covers the pages.
@@ -184,14 +214,17 @@ impl Hosted for AddonViews {
 impl shell_host::Host<AddonViews> for Shell {
     fn split(&mut self) -> (&mut AddonViews, ViewsNeeds<'_>) {
         let open = self.open_section();
-        let install = self.game.panel_install();
+        let from = self.host_from();
         let running = crate::features::ads::release::Slots::game_runs(self);
+        let library = match self.games.side() {
+            Some(side) => &side.library,
+            None => &self.library,
+        };
         (
             &mut self.addon_views,
             ViewsNeeds {
-                store: &self.store,
-                library: &self.library,
-                install,
+                from,
+                library,
                 detected: self.game.detected,
                 running,
                 open,
@@ -209,11 +242,10 @@ impl AddonViews {
 
     pub(crate) fn fetch<H: shell_host::Host<Self>>(host: &mut H, only: Option<usize>, cx: &mut Context<H>) {
         let (views, needs) = host.split();
-        let store = needs.store.clone();
+        let from = needs.from;
         let library = needs.library;
         let registry = library.registry.clone();
         let profile = library.profile.clone();
-        let install = needs.install;
         let open = needs.open;
         let keys: HashSet<String> = library.sections.iter().map(section_key).collect();
         if views.profile != profile.name {
@@ -251,7 +283,7 @@ impl AddonViews {
             let views: Vec<(String, Result<View, String>)> = cx
                 .background_executor()
                 .spawn(async move {
-                    let game = game(&store, install.as_ref());
+                    let game = from.game();
                     sections
                         .into_iter()
                         .filter_map(|(addon, section)| {
@@ -259,7 +291,7 @@ impl AddonViews {
                                 .get(&addon)
                                 .ok_or_else(|| trf!("{addon} is gone", addon = addon))
                                 .and_then(|e| {
-                                    let host = self::host(&store, &addon, &profile, game.as_ref())?;
+                                    let host = from.host(&addon, &profile, game.as_ref())?;
                                     let view = match &e.plugin {
                                         Some(plugin) => {
                                             let view = plugin.try_view(&host.cx(), &section);
@@ -325,6 +357,7 @@ impl AddonViews {
         let keep = "SWOFTY_HELPERS_IN_GAME";
         if std::env::var_os(keep).is_some_and(|v| v == "1")
             || needs
+                .from
                 .store
                 .config()
                 .launch
@@ -335,7 +368,11 @@ impl AddonViews {
             return;
         }
         let open = needs.open.and_then(|i| needs.library.sections.get(i));
-        let chosen = needs.store.helpers().mark_rest(open.map(|s| s.addon.as_str()));
+        let chosen = needs
+            .from
+            .store
+            .helpers()
+            .mark_rest(open.map(|s| s.addon.as_str()));
         if chosen.is_empty() {
             return;
         }
@@ -422,16 +459,15 @@ impl AddonViews {
             return;
         }
         views.ticking = true;
-        let store = needs.store.clone();
+        let from = needs.from;
         let profile = needs.library.profile.clone();
-        let install = needs.install;
         let (addon, section) = (s.addon.clone(), s.spec.id.clone());
         cx.spawn(async move |this, cx| {
             let failed = cx
                 .background_executor()
                 .spawn(async move {
-                    let game = game(&store, install.as_ref());
-                    let Ok(host) = self::host(&store, &addon, &profile, game.as_ref()) else {
+                    let game = from.game();
+                    let Ok(host) = from.host(&addon, &profile, game.as_ref()) else {
                         return false;
                     };
                     if let Some(Err(e)) = plugin.try_tick(&host.cx(), &section) {
@@ -465,16 +501,32 @@ impl AddonViews {
 }
 
 impl Shell {
-    /// Sends `startup` to the first section of each addon that asks for it.
+    pub(crate) fn host_from(&self) -> HostFrom {
+        let side = self.games.side().and_then(|s| {
+            let home = s.shelf.home(&self.store.root)?;
+            Some((home, s.copy().map(|c| c.dir.clone())))
+        });
+        HostFrom {
+            store: self.store.clone(),
+            install: self.game.panel_install(),
+            side,
+        }
+    }
+
+    /// Sends `startup` to the first section of each addon of the game on screen that asks for it, once per run of
+    /// the launcher.
     pub(crate) fn run_startup(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.addon_views.started.insert(self.games.active) {
+            return;
+        }
         let mut seen = std::collections::BTreeSet::new();
-        let targets: Vec<(String, String)> = self
-            .library
+        let library = self.lib();
+        let targets: Vec<(String, String)> = library
             .sections
             .iter()
             .filter(|s| seen.insert(s.addon.clone()))
             .filter(|s| {
-                self.library.addons.iter().any(|a| {
+                library.addons.iter().any(|a| {
                     a.manifest.id == s.addon && a.manifest.launcher.as_ref().is_some_and(|l| l.startup)
                 })
             })
@@ -495,12 +547,11 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(entry) = self.library.registry.get(addon).cloned() else {
+        let Some(entry) = self.lib().registry.get(addon).cloned() else {
             return;
         };
-        let store = self.store.clone();
-        let profile = self.library.profile.clone();
-        let install = self.game.panel_install();
+        let from = self.host_from();
+        let profile = self.lib().profile.clone();
         let (addon, section) = (addon.to_owned(), section.to_owned());
         let feed = crate::dialogs::tasks::Feed::default();
         let sink = crate::dialogs::tasks::Sink(feed.clone());
@@ -512,8 +563,8 @@ impl Shell {
             let effect = cx
                 .background_executor()
                 .spawn(async move {
-                    let game = game(&store, install.as_ref());
-                    let host = host(&store, &addon, &profile, game.as_ref())?;
+                    let game = from.game();
+                    let host = from.host(&addon, &profile, game.as_ref())?;
                     entry
                         .addon
                         .event(&host.cx().with_tasks(&sink), &section, event)
@@ -540,10 +591,10 @@ impl Shell {
     ) {
         match effect {
             Ok(Effect::None) => cx.notify(),
-            Ok(Effect::Reload) => self.reload(cx),
+            Ok(Effect::Reload) => self.reload_lib(cx),
             Ok(Effect::Notice(text)) => {
                 window.notify(Notification::info(text), cx);
-                self.reload(cx);
+                self.reload_lib(cx);
             }
             Ok(Effect::SetAddonEnabled(on)) => self.set_addon_enabled(addon, on, window, cx),
             Ok(Effect::Open(path)) => {
@@ -554,7 +605,7 @@ impl Shell {
                 if let Some(text) = shown.notice() {
                     window.notify(Notification::info(text.to_owned()), cx);
                 }
-                self.reload(cx);
+                self.reload_lib(cx);
                 self.show_addon(shown.id(), cx);
             }
             Err(e) => {

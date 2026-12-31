@@ -17,6 +17,7 @@
 #include "core/career/ops/start_teams.hpp"
 #include "core/registry/store.hpp"
 
+#include <algorithm>
 #include <map>
 #include <memory>
 #include <set>
@@ -333,6 +334,8 @@ struct Expansion {
     std::map<std::string, std::vector<std::pair<std::string, std::string>>> texts;
     std::set<std::string> owners;
     std::map<std::string, std::map<std::string, int>> left_out;
+    // By the add-on of a car package left out: the teams whose cars keep the donor's package instead.
+    std::map<std::string, std::set<std::string>> stock_cars;
     std::map<std::string, std::vector<std::string>> status;
     std::vector<std::string> virtual_lists;
     // A box with more teams than its world has garages gets a world of its own (box_world.hpp). The core turns it on
@@ -654,6 +657,35 @@ inline std::map<std::string, std::vector<AddedSeat>> added_seats(registry::Store
     return out;
 }
 
+// The teams, by the add-on of a car package in `dropped`, whose car is in an entrant list that applied: the player is
+// told which teams drive the donor's car.
+inline void note_stock_cars(registry::Store &st, Expansion &x, const Lookup &lookup, const Dropped &dropped)
+{
+    const std::vector<std::string> &cars = x.applied["vehicle"];
+    for (auto &pid : x.applied["content.package"]) {
+        const Value *list = lookup("content.package", pid);
+        if (!list)
+            continue;
+        const Value &entries = (*list)["teams"];
+        for (std::size_t t = 0; t < entries.size(); t++) {
+            if (!entries[t]["vehicle"].is_string() || !entries[t]["team"].is_string())
+                continue;
+            std::string vehicle(entries[t]["vehicle"].as_string()), team(entries[t]["team"].as_string());
+            const Value *car = lookup("vehicle", vehicle);
+            if (!car || std::find(cars.begin(), cars.end(), vehicle) == cars.end() || !(*car)["package"].is_string())
+                continue;
+            std::string package((*car)["package"].as_string());
+            if (!dropped.count(package))
+                continue;
+            const Value *ident = lookup("team.identity", team);
+            std::string name = ident ? title_text((*ident)["names"]["title"]) : std::string();
+            if (name.empty() || name.rfind("lng_", 0) == 0)
+                name = key_of(team);
+            x.stock_cars[addon_of(package)].insert(name);
+        }
+    }
+}
+
 // A driver row the core makes (a driver.identity with a donor) has no entrant row, so a career has no line-up row
 // for him and apply_teams can't seat him. Each such driver of an added team gets one teamless entrant (team "",
 // team_position -1, his look and number) and an entry for it in the first list the data group's career list
@@ -973,6 +1005,7 @@ inline void expand(registry::Store &st, Expansion &x, const StatIds &stat, const
                 x.refused[reg] += int(plan.refused);
         }
     }
+    note_stock_cars(st, x, lookup, dropped);
     lower_seat_entrants(st, x, lookup, read, skip);
     settle_virtual_lists(x, stat);
     available_piece_vehicles(x, pieces);

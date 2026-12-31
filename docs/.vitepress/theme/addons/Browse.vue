@@ -7,6 +7,7 @@ import { useLoad, usePlace } from "../site/place";
 import Byline from "../site/Byline.vue";
 import AddonRow from "./AddonRow.vue";
 import { CATEGORIES, categoryOf, listAddons, short, SORTS, sorted, SUBCATEGORIES, subcategoriesOf } from "./data";
+import { vHideBroken } from "./hideBroken.js";
 
 const props = defineProps<{ game: string }>();
 const place = usePlace();
@@ -69,7 +70,7 @@ const front = computed(() => !words.value.length && !category.value);
       <li v-for="c in groups" :key="c.id">
         <a :href="place.link({ game: place.query.game, category: c.id })" :style="{ '--tint': c.tint }">
           <strong>{{ c.name }}</strong><span>{{ c.count }} {{ c.count === 1 ? "addon" : "addons" }}</span>
-          <span class="ab-cat-icons"><img v-for="a in c.top" :key="a.id" :src="a.icon" alt="" width="36" height="36" loading="lazy" /></span>
+          <span class="ab-cat-icons"><img v-for="a in c.top" :key="a.id" v-hide-broken :src="a.icon" alt="" width="36" height="36" loading="lazy" /></span>
           <Icon :name="c.icon" />
         </a>
       </li>
@@ -78,12 +79,12 @@ const front = computed(() => !words.value.length && !category.value);
     <ol class="ab-trend">
       <li v-for="(a, i) in trending" :key="a.id">
         <div v-if="a.publishers?.length > 1" class="ab-tile">
-          <img :src="cover(a)" alt="" loading="lazy" />
+          <img v-hide-broken :src="cover(a)" alt="" loading="lazy" />
           <b>{{ i + 1 }}</b>
           <span><strong><a class="ab-stretch" :href="place.link({ addon: a.id })">{{ a.name }}</a></strong><small>{{ short(a.downloads_30d) }} downloads <Byline fit :people="a.publishers" :size="16" :href="(id) => place.link({ creator: id })" :more="place.link({ addon: a.id })" /></small></span>
         </div>
         <a v-else class="ab-tile" :href="place.link({ addon: a.id })">
-          <img :src="cover(a)" alt="" loading="lazy" />
+          <img v-hide-broken :src="cover(a)" alt="" loading="lazy" />
           <b>{{ i + 1 }}</b>
           <span><strong>{{ a.name }}</strong><small>{{ short(a.downloads_30d) }} downloads by {{ a.publisher?.name ?? a.author }}</small></span>
         </a>

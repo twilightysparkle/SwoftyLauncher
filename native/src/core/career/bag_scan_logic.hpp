@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <cstring>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // Pure logic for the plain save store's work on the game's bag stream (docs/reference/save-format.md): a structural scan
@@ -163,6 +164,31 @@ inline size_t skip_bag(const uint8_t *d, size_t n, size_t pos, int depth)
 
 // A bag that fills the bytes exactly.
 inline bool whole_bag(const uint8_t *d, size_t n) { return skip_bag(d, n, 0) == n; }
+
+// Where the bag stored under key starts, in the bag at pos; NPOS when that bag holds none or does not read up to it.
+inline size_t child_bag(const uint8_t *d, size_t n, size_t pos, std::string_view key)
+{
+    if (!get(d, n, pos, 16) || le(d + pos, 8) > 1)
+        return NPOS;
+    uint64_t count = le(d + pos + 8, 8);
+    pos += 16;
+    for (uint64_t i = 0; i < count && count <= 65535; i++) {
+        if (!get(d, n, pos, 1))
+            return NPOS;
+        size_t klen = d[pos++];
+        if (klen > 63 || !get(d, n, pos, klen + 4))
+            return NPOS;
+        std::string_view name(reinterpret_cast<const char *>(d + pos), klen);
+        pos += klen;
+        uint32_t t = uint32_t(le(d + pos, 4));
+        if (name == key)
+            return t == PBAG ? pos + 4 : NPOS;
+        pos = skip_value(d, n, pos + 4, t, 0);
+        if (pos == NPOS)
+            return NPOS;
+    }
+    return NPOS;
+}
 
 struct Entry {
     std::string name;

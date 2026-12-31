@@ -232,16 +232,16 @@ A My Team career has no driver calendars. The core counts the calendar of the pl
 When rounds are left without a date, the core counts again 5 seconds later in the same Team HQ visit, because an add-on may still be writing dates after a load. When both counts say the same, the log gets a second line:
 
 ```text
-[career] race dates warning: 2 round(s) without a race date, the season stops after round 20 of 22 (the calendar repair can shorten the season); the popup is off (SWOFTY_RACE_DATES_POPUP=1 turns it on)
+[career] race dates warning: 2 round(s) without a race date, the season stops after round 20 of 22 (the calendar repair can shorten the season); no popup until a visit on another day or after a restart finds the same
 ```
 
-With `SWOFTY_RACE_DATES_POPUP=1` the game's own popup tells the player what to do. It is off by default:
+The game's own popup also tells the player what to do, in the clear case only: one player, not My Team, not in a room, the calendar and the championship in the same season, no two race weekends on one day, and the same figures on an earlier Team HQ visit of another game day or game start (kept in `race-dates-seen.txt`). `SWOFTY_RACE_DATES_POPUP=0` turns it off, `=1` shows it for every warning. Every case also says how many rounds have no date and not to change the calendar add-on in the middle of the career:
 
 | Case | What the popup says |
 | --- | --- |
-| The Career Mode Editor's **Repair the round count** can shorten the season to the rounds that have a date | Keep a copy of the save and repair with Career Mode Editor 0.4.25 or newer before that last round is finished |
+| The Career Mode Editor's **Repair the round count** can shorten the season to the rounds that have a date | Check Career Editor > Season from Team HQ before that last round is finished: its **Round count** card decides. If the card isn't there, don't advance past that round and press **Send logs**. It needs Career Mode Editor 0.4.25 or newer |
 | The repair can't put it right: a round it would take out has started, the calendar and the championship are in different seasons, or the career has two players | Keep a copy, don't finish the last round with a date, ask for help with **Send logs** |
-| No date is left | Don't advance, load a save from before the last round with a date was finished |
+| No date is left | Don't advance, load a save from before the weekend of the last round with a date |
 | No round of the season has a date | Don't advance, keep a copy, ask for help with **Send logs** |
 
 The line and the popup come once per state of a career while the game runs, not at every visit: again when the case changes, after an earlier save is loaded that is in another case, and after the next game start. In a room only the host's game does this. The popup shows in German, Spanish, Brazilian Portuguese, Korean, Russian and Simplified Chinese when the game runs in that language, and in English otherwise. When a figure doesn't read, the core says nothing. While a race weekend that has begun still runs after its round is complete, a shortage waits for the first Team HQ visit after those days. `SWOFTY_RACE_DATES_CHECK=0` turns off all of it.

@@ -84,6 +84,18 @@ pub struct Activity {
     /// launcher sends none, which means F1 25 while playing.
     #[serde(default)]
     pub game: Option<String>,
+    /// What an add-on set, under the same privacy as the activity.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub addon: Option<AddonActivity>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AddonActivity {
+    pub id: String,
+    #[serde(default)]
+    pub text: String,
+    #[serde(default)]
+    pub join: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -142,6 +154,8 @@ pub struct ActivityReport {
     pub room_code: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub game: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub addon: Option<AddonActivity>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -323,6 +337,9 @@ pub struct Me {
     pub profile: Profile,
     #[serde(default)]
     pub unread: Unread,
+    /// What the server can do beyond the first social API, such as `addon_social`.
+    #[serde(default)]
+    pub features: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -446,6 +463,8 @@ pub enum NotificationKind {
     RoomInvite,
     /// A friend asks you to play a game with them; `data.game` names it.
     GameInvite,
+    /// An invite an add-on sent for a friend; `data` has `game`, `addon` and `invite_id`.
+    AddonInvite,
     CommentOnAddon,
     CommentReply,
     CommentPinned,

@@ -300,14 +300,7 @@ impl AddonManifest {
             validate_mfd_page(h.mfd_page.as_ref(), rows).or_else(fail)?;
         }
         if let Some(l) = &self.launcher {
-            if l.program.is_empty() {
-                return fail("launcher.program names no program".into());
-            }
-            if let Some(e) = l.imports.iter().find(|e| e.is_empty() || e.contains('.')) {
-                return fail(format!(
-                    "launcher.imports: {e:?} must be an extension without the dot"
-                ));
-            }
+            l.check().or_else(fail)?;
         }
         Ok(())
     }

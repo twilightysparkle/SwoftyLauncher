@@ -55,6 +55,8 @@ constexpr char LOAD_WAITS_EVENT[] = "career.load_waits";
 constexpr char PAGE_ASK_EVENT[] = "career.page_ask";
 // A received career did not get in: {"restored": whether the career from before is whole}.
 constexpr char LOAD_FAILED_EVENT[] = "career.load_failed";
+// An addon's career did not go in because the running one could not be backed up.
+constexpr char NO_BACKUP_EVENT[] = "career.no_backup";
 constexpr char STANDING_EVENT[] = "race.standing";
 constexpr char REPLAY_EVENT[] = "race.replay";
 
@@ -128,6 +130,26 @@ const std::vector<Need> &needs()
         {Hook::heap_free_slow, "heap.guard.free_slow", {"heap.guard"}},
     };
     return list;
+}
+
+// A hook on one instruction of the game's (its row's site), not on a function's start.
+bool at_site(Hook h)
+{
+    switch (h) {
+    case Hook::controller_for:
+    case Hook::start_tyre:
+    case Hook::practice_setup:
+    case Hook::release_card:
+    case Hook::ers_limit:
+    case Hook::warned_limit:
+    case Hook::ai_team_filter:
+    case Hook::team_data_build:
+    case Hook::team_row_copy:
+    case Hook::car_da_load:
+        return true;
+    default:
+        return false;
+    }
 }
 
 std::string team_names(const std::vector<int64_t> &teams)
@@ -250,7 +272,7 @@ void Live::start(Platform *platform, const std::map<std::string, RowResult> &row
     auto digits = std::find_if(build_.begin(), build_.end(), [](char c) { return c >= '0' && c <= '9'; });
     version_ = std::string(digits, std::find(digits, build_.end(), ' '));
     puppet_.set_build(version_);
-    install_hooks(true);
+    install_hooks("");
 }
 
 void Live::rows_resolved(const std::map<std::string, RowResult> &rows)
@@ -261,11 +283,19 @@ void Live::rows_resolved(const std::map<std::string, RowResult> &rows)
             rows_[id] = r;
     }
     if (table_mut_)
-        install_hooks(false);
+        install_hooks(" (after its row resolved late)");
 }
 
-void Live::install_hooks(bool first)
+void Live::capabilities_changed()
 {
+    if (table_mut_)
+        install_hooks(" (at the first call)");
+}
+
+void Live::install_hooks(const char *when)
+{
+    const bool first = !*when;
+    std::lock_guard<std::mutex> installing(install_m_);
     CapabilityTable &table = *table_mut_;
     if (!tick_hooked_)
         state_rows_ = {row("ue.guobjectarray"), row("ue.name_pool"), row("ue.gengine"), row("game.db.get_day")};
@@ -292,14 +322,12 @@ void Live::install_hooks(bool first)
             why = n.row;
         else if (n.hook == Hook::ai_team_filter && it->second.address != row("career.humans.ai_team_filter"))
             why = "the lea does not load career.humans.ai_team_filter";
-        else if (n.hook == Hook::controller_for || n.hook == Hook::start_tyre || n.hook == Hook::practice_setup ||
-                 n.hook == Hook::release_card || n.hook == Hook::ers_limit || n.hook == Hook::warned_limit ||
-                 n.hook == Hook::ai_team_filter || n.hook == Hook::team_data_build || n.hook == Hook::team_row_copy)
+        else if (at_site(n.hook))
             why = p_->hook(n.hook, it->second.site, it->second.address, it->second.thunk);
         else
             why = p_->hook(n.hook, it->second.address, 0, it->second.thunk);
         if (why.empty()) {
-            log_("hook " + std::string(hook_name(n.hook)) + ": in" + (first ? "" : " (after its row resolved late)"));
+            log_("hook " + std::string(hook_name(n.hook)) + ": in" + when);
             tick_hooked_ = tick_hooked_ || n.hook == Hook::engine_tick;
             continue;
         }
@@ -354,7 +382,7 @@ void Live::install_hooks(bool first)
                 why = "no game to hook";
             else if (it == rows_.end() || !it->second.why.empty())
                 why = id;
-            else if (h == Hook::car_da_load)
+            else if (at_site(h))
                 why = p_->hook(h, it->second.site, it->second.address, it->second.thunk);
             else
                 why = p_->hook(h, it->second.address, 0, it->second.thunk);
@@ -371,7 +399,7 @@ void Live::install_hooks(bool first)
     Status game = table.status("game");
     game_queue().set_available(tick_hooked_ && game.ok(), tick_hooked_ ? std::string() : game.reason);
     if (!state_on_)
-        state_on_ = tick_hooked_ && game.ok() && p_ && table.check_call(SWOFTY_F1M_CAP_GAME, "state", {}, nullptr, nullptr).ok();
+        state_on_ = tick_hooked_ && game.ok() && p_ && table.check_ready(SWOFTY_F1M_CAP_GAME, "state").ok();
 }
 
 void Live::poll_state()
@@ -1881,7 +1909,7 @@ Status Live::gate_state(Done done)
     o["armed"] = gate_armed_.load();
     o["held"] = gate_held_.load();
     o["passed"] = static_cast<int64_t>(gate_passed_.load());
-    o["hooked"] = gate_hooked_;
+    o["hooked"] = gate_hooked_.load();
     done(Status::good(), swofty::json::dump(swofty::json::Value(std::move(o))));
     return Status::good();
 }
@@ -2182,11 +2210,35 @@ uintptr_t Live::row(const char *id) const
 
 bool Live::resolved(const char *id) const { return row(id) != 0; }
 
+std::optional<RowResult> Live::found(std::string_view id) const
+{
+    std::lock_guard<std::mutex> lock(rows_m_);
+    auto it = rows_.find(std::string(id));
+    return it == rows_.end() ? std::nullopt : std::optional(it->second);
+}
+
+std::vector<std::pair<uintptr_t, std::string>> Live::own_sites() const
+{
+    std::vector<std::pair<uintptr_t, std::string>> out;
+    auto add = [&](Hook h, const char *id) {
+        const auto r = found(id);
+        if (const uintptr_t at = r && r->why.empty() ? (at_site(h) ? r->site : r->address) : 0)
+            out.emplace_back(at, id);
+    };
+    for (const auto &n : needs())
+        add(n.hook, n.row);
+    add(Hook::stage_proceed, "race.gate.stage_proceed");
+    add(Hook::grid_place, "race.grid.place");
+    add(Hook::car_setup, "car.setup.func");
+    add(Hook::car_da_load, "car.setup.da_call");
+    return out;
+}
+
 std::string Live::fields_missing() const
 {
     if (!table_)
         return "race.read.fields";
-    Status s = table_->check_call(SWOFTY_F1M_CAP_RACE_READ, "fields", Arm{}, nullptr, nullptr);
+    Status s = table_->check_ready(SWOFTY_F1M_CAP_RACE_READ, "fields");
     return s.ok() ? std::string() : s.reason;
 }
 
@@ -3634,13 +3686,13 @@ Status Live::looks_status(Done done)
     });
 }
 
-Status Live::career_export(Done done, std::shared_ptr<ExportStage> stage)
+Status Live::career_export(Done done, std::shared_ptr<ExportStage> stage, std::string by)
 {
     if (!p_)
         return Status::unavailable("hooks");
     if (career_busy_.exchange(true))
         return Status::busy("another career call is running");
-    Status s = game_queue().post([this, done = std::move(done), stage = std::move(stage)] {
+    Status s = game_queue().post([this, done = std::move(done), stage = std::move(stage), by = std::move(by)]() mutable {
         std::string bytes;
         if (GameState g; stage && state_on_ && (g = read_state(*p_, state_rows_, false)).save_handler) {
             stage->weekend = g.screen == Screen::race_weekend;
@@ -3653,6 +3705,7 @@ Status Live::career_export(Done done, std::shared_ptr<ExportStage> stage)
                                                : export_career(*p_, career_sites(), save_handler(), &bytes);
         career_busy_ = false;
         exported_ = st.ok() ? bytes : std::string();
+        exported_by_ = std::move(by);
         done(st, std::move(bytes));
     });
     if (!s.ok())
@@ -3660,9 +3713,15 @@ Status Live::career_export(Done done, std::shared_ptr<ExportStage> stage)
     return s;
 }
 
-Status Live::save_slot(std::string_view name, Done done) { return start_slot(false, name, std::move(done)); }
+Status Live::save_slot(std::string_view name, Done done, std::string addon)
+{
+    return start_slot(false, name, std::move(done), 0, std::move(addon));
+}
 
-Status Live::load_slot(std::string_view name, Done done, uint64_t conn) { return start_slot(true, name, std::move(done), conn); }
+Status Live::load_slot(std::string_view name, Done done, uint64_t conn, std::string addon)
+{
+    return start_slot(true, name, std::move(done), conn, std::move(addon));
+}
 
 SlotSites Live::slot_sites() const
 {
@@ -3670,16 +3729,18 @@ SlotSites Live::slot_sites() const
             row("career.slots.start_game")};
 }
 
-Status Live::start_slot(bool load, std::string_view name, Done done, uint64_t conn)
+Status Live::start_slot(bool load, std::string_view name, Done done, uint64_t conn, std::string addon)
 {
-    std::string slot = slot_for(name);
+    std::string slot = addon.empty() ? slot_for(name) : slot_for(name, addon);
     if (slot.empty())
-        return Status::refused("a slot name is 1 to " + std::to_string(career::MAX_SLOT_NAME) + " of a-z, 0-9, _ and -");
+        return Status::refused("a slot name is 1 to " + std::to_string(career::MAX_SLOT_NAME) + " of a-z, 0-9, _ and -" +
+                               (addon.empty() ? "" : ", and begins with something else than mp-"));
     if (!p_ || !state_on_)
         return Status::unavailable("hooks");
     if (career_busy_.exchange(true))
         return Status::busy("another career call is running");
-    std::function<void()> run = [this, load, name = std::string(name), slot, done, asked = now_ms()]() mutable {
+    std::function<void()> run = [this, load, name = std::string(name), slot, done, addon = std::move(addon),
+                                 asked = now_ms()]() mutable {
         GameState g = read_state(*p_, state_rows_, false);
         SlotSites sites = slot_sites();
         uint8_t state = 0;
@@ -3694,6 +3755,20 @@ Status Live::start_slot(bool load, std::string_view name, Done done, uint64_t co
             st = Status::refused("a load runs from the main menu, the career or a race weekend");
         else if (!load && (g.screen != Screen::career && g.screen != Screen::race_weekend))
             st = Status::refused("no career is loaded");
+        if (st.ok() && load && !addon.empty()) {
+            const bool runs = g.screen != Screen::main_menu;
+            std::error_code ec;
+            if (!saved_dir_.empty() && !std::filesystem::exists(saved_dir_ / "SaveGames" / (slot + ".sav"), ec))
+                st = Status::refused("this addon has saved nothing in the slot " + name);
+            else if (runs && advancing(event_manager()))
+                st = Status::busy("days are advancing");
+            else if (runs && !sim_idle())
+                st = Status::busy("the race is computing a second");
+            else if (runs && !g.save_handler)
+                st = Status::busy("the running career can't be read yet");
+            else
+                st = back_up(runs ? g.save_handler : 0, addon);
+        }
         if (st.ok())
             st = load ? start_load(*p_, sites, g.world, slot) : start_save(*p_, sites, g.save_handler, slot);
         if (!st.ok()) {
@@ -3709,7 +3784,8 @@ Status Live::start_slot(bool load, std::string_view name, Done done, uint64_t co
         }
         const int64_t now = now_ms(), until = std::min(now + (load ? LOAD_TIMEOUT_MS : SAVE_TIMEOUT_MS), asked + job_ms_);
         std::lock_guard<std::mutex> lock(m_);
-        slot_job_ = SlotJob{load, std::move(name), std::move(slot), std::move(done), now, until, g.world, g.save_handler};
+        slot_job_ = SlotJob{load,  std::move(name), std::move(slot), std::move(done), now,
+                            until, g.world,         g.save_handler,  false,           !addon.empty()};
     };
     Status s = game_queue().post([this, load, conn, done, run = std::move(run)]() mutable {
         if (load)
@@ -3797,10 +3873,10 @@ void Live::finish_slot(const Status &s)
         lost_ = false;
     else if (lost_)
         tell_failed(false);
-    else if (job->load && job->name == RELOAD_SLOT && !job->own && !autosave_.foreign() &&
+    else if (job->load && job->name == RELOAD_SLOT && !job->own && !job->addon && !autosave_.foreign() &&
              read_state(*p_, state_rows_, false).world == job->world)
         tell_failed(true);
-    else if (job->load && job->own && !s.ok() && log_)
+    else if (job->load && job->own && !job->addon && !s.ok() && log_)
         log_("career.live: the player's own career did not come back after the room; it is in their saves");
     if (log_)
         log_("career.live: " + std::string(job->load ? "load of " : "save to ") + job->slot + ": " + text(s));
@@ -3855,6 +3931,8 @@ Status Live::career_import(std::string bytes, int mode, Done done, ImportAs as, 
                     : state != 0               ? Status::busy("the game is saving or loading")
                                                : Status::good();
         if (st.ok())
+            st = back_up(handler, as.backup_for);
+        if (st.ok())
             st = put_in(handler, bytes, as, nullptr);
         career_busy_ = false;
         done(st, {});
@@ -3862,6 +3940,84 @@ Status Live::career_import(std::string bytes, int mode, Done done, ImportAs as, 
     if (!s.ok())
         career_busy_ = false;
     return s;
+}
+
+void Live::set_backups(std::filesystem::path dir, std::function<uint64_t(const std::filesystem::path &)> space)
+{
+    backups_.set(std::move(dir), std::move(space));
+    backup_told_ = false;
+}
+
+Status Live::back_up(uintptr_t handler, const std::string &addon)
+{
+    if (addon.empty())
+        return Status::good();
+    const int64_t began = now_ms();
+    std::string names;
+    Status st = write_backups(handler, addon, &names);
+    if (st.code == Code::busy)
+        return st;
+    if (log_)
+        log_("career.live: " + (st.ok() ? (names.empty() ? "nothing to back up" : "backed up " + names) + " for " + addon +
+                                              " in " + std::to_string(now_ms() - began) + " ms"
+                                        : "no backup of the player's career for " + addon + ": " + text(st)));
+    if (st.ok()) {
+        backup_told_ = false;
+        return st;
+    }
+    if (emit_ && !backup_told_) {
+        swofty::json::Object o;
+        o["addon"] = addon;
+        o["reason"] = st.reason;
+        emit_(NO_BACKUP_EVENT, swofty::json::dump(swofty::json::Value(std::move(o))));
+        backup_told_ = true;
+    }
+    st.reason = "the running career was not replaced, because no backup of it could be made: " + st.reason;
+    return st;
+}
+
+Status Live::write_backups(uintptr_t handler, const std::string &addon, std::string *names)
+{
+    if (saved_dir_.empty())
+        return Status::unavailable("the game's save folder is not known");
+    auto keep = [&](const std::string &file, const std::string &career, const char *what) {
+        std::string name;
+        const auto now = std::chrono::system_clock::now().time_since_epoch();
+        Status st = backups_.keep(file, career, addon, std::chrono::duration_cast<std::chrono::seconds>(now).count(), &name);
+        if (st.ok())
+            *names += (names->empty() ? "" : " and ") + std::string(what) + " as " + name;
+        return st;
+    };
+    std::string running;
+    if (handler) {
+        for (const char *id : {"career.save_refresh", "career.save_to_memory", "ue.fmemory_malloc", "ue.fmemory_free"})
+            if (!resolved(id))
+                return Status::unavailable(id);
+        std::string file;
+        if (Status st = running_to_save(*p_, career_sites(), handler, &file); !st.ok())
+            return st;
+        const auto id = read_save_id(file);
+        if (!id)
+            return Status::failed("the game's save file is not whole");
+        if (Status st = keep(file, id->career, "the running career"); !st.ok())
+            return st;
+        running = id->career;
+    }
+    // What a room left there goes first, so that the copy is of the player's own.
+    bool changed = false;
+    if (Status st = autosave_copy().put_back(true, &changed); !st.ok())
+        return st;
+    std::optional<std::string> own;
+    std::filesystem::file_time_type time{};
+    if (Status st = autosave_copy().read(&own, &time); !st.ok())
+        return st;
+    const auto id = own ? read_save_id(*own) : std::nullopt;
+    if (!own || (id && id->career == running) || backups_.has_autosave(time))
+        return Status::good();
+    if (Status st = keep(*own, id ? id->career : "unknown", "the autosave"); !st.ok())
+        return st;
+    backups_.took_autosave(time);
+    return Status::good();
 }
 
 Status Live::put_in(uintptr_t handler, const std::string &bytes, const ImportAs &as, TablesDiffer *changed)
@@ -3880,7 +4036,7 @@ Status Live::put_in(uintptr_t handler, const std::string &bytes, const ImportAs 
     changed_world_ = world_;
     if (as.owned())
         give_autosave();
-    else
+    else if (as.received())
         autosave_.received(*p_, handler, false);
     return st;
 }
@@ -3973,10 +4129,14 @@ void Live::poll_in_place()
     std::string running;
     if (Status st = export_career(*p_, career_sites(), handler, &running); !st.ok())
         return end_in_place(st);
+    if (exported_by_ != in_place_->as.by)
+        return end_in_place(Status::busy("the career changed since its export: another addon exported it last"));
     if (const TablesDiffer since = compare_tables(exported_, running); !since.same) {
         exported_.clear();
         return end_in_place(Status::busy("the career changed since its export: " + since.why));
     }
+    if (Status st = back_up(handler, in_place_->as.backup_for); !st.ok())
+        return end_in_place(st);
     TablesDiffer changed;
     if (Status st = put_in(handler, in_place_->bytes, in_place_->as, &changed); !st.ok())
         return end_in_place(st);
@@ -4047,7 +4207,8 @@ Status Live::import_file(std::string bytes, Done done, ImportAs as, uint64_t con
         GameState g = read_state(*p_, state_rows_, false);
         see_world(g);
         if (holds_already(g, in)) {
-            autosave_.received(*p_, g.save_handler, false);
+            if (in.as.received())
+                autosave_.received(*p_, g.save_handler, false);
             career_busy_ = false;
             in.done(Status::good(), "{\"name\":\"" + std::string(RELOAD_SLOT) + "\",\"loaded\":false}");
             return;
@@ -4279,6 +4440,8 @@ void Live::load_import(Import in)
     else if (g.save_handler && g.screen != Screen::career && g.screen != Screen::race_weekend)
         st = Status::refused("no career is loaded");
     else
+        st = back_up(g.save_handler, as.backup_for);
+    if (st.ok())
         st = career_to_save(*p_, career_sites(), g.save_handler, bytes.data(), bytes.size(), &file, as.career, &lost);
     if (st.ok() && !as.career.empty()) {
         auto id = read_save_id(file);
@@ -4290,7 +4453,7 @@ void Live::load_import(Import in)
     bool copied = false;
     if (st.ok() && as.owned())
         st = autosave_copy().keep_old(as.career);
-    else if (st.ok()) {
+    else if (st.ok() && as.received()) {
         st = autosave_copy().take(file);
         copied = st.ok();
     }
@@ -4307,7 +4470,7 @@ void Live::load_import(Import in)
         remove_slot(saved_dir_ / "SaveGames", slot);
         if (lost)
             lose_career(g.save_handler);
-        else if (st.code == Code::failed && !as.owned() && !autosave_.foreign())
+        else if (st.code == Code::failed && as.received() && !autosave_.foreign())
             tell_failed(true);
         career_busy_ = false;
         done(st, {});
@@ -4316,14 +4479,21 @@ void Live::load_import(Import in)
     {
         std::lock_guard<std::mutex> lock(m_);
         const int64_t now = now_ms();
-        slot_job_ = SlotJob{
-            true,    RELOAD_SLOT,    std::move(slot), std::move(done), now, std::min(now + LOAD_TIMEOUT_MS, asked + job_ms_),
-            g.world, g.save_handler, as.owned()};
+        slot_job_ = SlotJob{true,
+                            RELOAD_SLOT,
+                            std::move(slot),
+                            std::move(done),
+                            now,
+                            std::min(now + LOAD_TIMEOUT_MS, asked + job_ms_),
+                            g.world,
+                            g.save_handler,
+                            as.owned(),
+                            !as.backup_for.empty()};
     }
     log_memory("a load begins");
     lost_ = lost_ || lost;
     // An earlier hold lasts until the player's own career is in: what runs until then may be a received one.
-    if (!as.owned() || lost)
+    if (as.received() || lost)
         autosave_.received(*p_, current_save_handler(), true);
 }
 

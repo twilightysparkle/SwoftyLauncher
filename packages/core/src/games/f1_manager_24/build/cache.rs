@@ -1,6 +1,6 @@
 //! What a build depends on, hashed, so a Play whose inputs haven't changed places the last build again: the
 //! launcher version, the game's base containers, the core's files, the registries' schemas, the player's picks and
-//! each addon on with its version, options, native capabilities and files.
+//! each addon on with its version, options, native capabilities, folder and files.
 
 use std::path::Path;
 
@@ -9,7 +9,7 @@ use sha2::{Digest, Sha256};
 use super::addons::OnAddon;
 
 /// Raised when the build's output changes for the same inputs.
-const SCHEMA: u32 = 6;
+const SCHEMA: u32 = 7;
 
 fn files(hash: &mut Sha256, dir: &Path) {
     for (rel, path) in super::ui::files_under(dir) {
@@ -50,6 +50,7 @@ pub fn inputs(stock: &str, core: Option<&Path>, extra: &str, on: &[OnAddon]) -> 
             serde_json::Value::Object(a.saved.clone()),
             a.native
         ));
+        hash.update(format!("in {}\n", a.dir.display()));
         files(&mut hash, &a.dir);
     }
     crate::game_folder::baseline::hex(&hash.finalize())

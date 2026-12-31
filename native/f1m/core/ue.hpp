@@ -46,6 +46,12 @@ inline constexpr uintptr_t PROP_ELEMENT_SIZE = 0x3c, PROP_OFFSET = 0x4c;
 // What follows FProperty (0x78 bytes): an object property's class, a struct property's struct, a map property's key
 // property (its value property after it).
 inline constexpr uintptr_t PROP_INNER = 0x78, PROP_MAP_VALUE = 0x80;
+// FProperty: ArrayDim and PropertyFlags. FBoolProperty: FieldSize, ByteOffset, ByteMask and FieldMask, one byte each.
+// FEnumProperty: its UEnum (FByteProperty's is at PROP_INNER). FArrayProperty: ArrayFlags. UEnum: Names, a TArray of an
+// FName and an int64. UFunction: NumParms (a byte), ParmsSize and ReturnValueOffset (two bytes each). From UE4SS's list for
+// this game; ue_table.cpp checks what it reads there before it uses it.
+inline constexpr uintptr_t PROP_ARRAY_DIM = 0x38, PROP_FLAGS = 0x40, PROP_BOOL = 0x78, PROP_ENUM = 0x80, PROP_ARRAY_FLAGS = 0x80,
+                           ENUM_NAMES = 0x40, FUNC_NUM_PARMS = 0xb4, FUNC_PARMS_SIZE = 0xb6, FUNC_RETURN_OFFSET = 0xb8;
 inline constexpr int MAX_CHAIN = 64, MAX_PROPS = 4096;
 // TMap (a TSet of TPair, 0x50 bytes): its TSparseArray's element data and count, then the allocation bits: inline words,
 // a heap pointer that replaces them when set, the bit count. An element is the pair, then HashNextId and HashIndex.

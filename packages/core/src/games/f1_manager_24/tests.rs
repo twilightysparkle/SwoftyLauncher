@@ -4203,6 +4203,126 @@ fn play_places_nothing_when_a_track_is_left_out_while_building() {
     assert_eq!(snapshot(&game), stock);
 }
 
+fn built_with_a_plugin(t: &Tree) -> build::Built {
+    build::Built {
+        plugins: vec![plugins::Shipped {
+            src: t.file("addon/native/x.dll", b"MZ plugin"),
+            plugin: plugins::Plugin {
+                file: "000-you.mod-0.dll".into(),
+                addon: "you.mod".into(),
+                name: "Mod".into(),
+                version: "1.0.0".into(),
+                dir: "dir".into(),
+                data: "data".into(),
+                options: serde_json::Map::new(),
+            },
+        }],
+        ..build::Built::default()
+    }
+}
+
+#[test]
+fn a_plugin_is_placed_with_plugins_json_and_restore_and_the_sweep_take_it_out() {
+    crate::games::f1_manager_24::native::switch_api_on_for_test();
+    let t = Tree::new("plugins-apply");
+    let game = game(&t);
+    let dist = dist(&t);
+    t.file("dist/version.dll", &[b"MZ ", native::LOADER_MARK].concat());
+    let build_dir = t.0.join("build");
+    let mut built = built_with_a_plugin(&t);
+    arm_known(&build_dir, &game, Some(&dist), &mut built).unwrap();
+    let names: Vec<&str> = built.files.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "@win64/version.dll",
+            "@win64/swofty/native/swofty_std.dll",
+            "@win64/swofty/native/arm.json",
+            "@win64/swofty/native/plugins.json",
+            "@win64/swofty/native/plugins/000-you.mod-0.dll",
+        ]
+    );
+    let arm: native::Arm = crate::read_json(&build_dir.join("native").join(native::ARM_FILE)).unwrap();
+    assert_eq!(arm.capabilities.iter().filter(|c| *c == native::API).count(), 1);
+    assert!(!arm.addons.contains_key("you.mod"));
+    let listed: plugins::PluginsFile = crate::read_json(&built.files[3].src).unwrap();
+    assert_eq!(listed.schema, plugins::SCHEMA);
+    assert_eq!(listed.plugins, [built.plugins[0].plugin.clone()]);
+
+    let store = addons::Store::new(&t.0.join("data"));
+    let mods = applied::mods_dir(&game);
+    let wanted: Vec<applied::Wanted> = built
+        .files
+        .iter()
+        .map(|p| applied::Wanted {
+            name: p.name.clone(),
+            src: p.src.clone(),
+        })
+        .collect();
+    let dll = native::native_dir(&game).join("plugins/000-you.mod-0.dll");
+    let before = snapshot(&game);
+    applied::apply(&store, &game, &mods, &wanted, "x").unwrap();
+    assert!(dll.is_file());
+    applied::restore(&store, "x").unwrap();
+    assert_eq!(snapshot(&game), before);
+    assert!(!native::native_dir(&game).exists());
+
+    applied::apply(&store, &game, &mods, &wanted, "x").unwrap();
+    applied::sweep_in(&game, None);
+    assert_eq!(snapshot(&game), before);
+}
+
+#[test]
+fn scripts_alone_place_the_core_for_api_and_nothing_else_is_armed() {
+    crate::games::f1_manager_24::native::switch_api_on_for_test();
+    let t = Tree::new("api-scripts");
+    let game = game(&t);
+    let dist = dist(&t);
+    let build_dir = t.0.join("build");
+    let mut built = build::Built {
+        scripts: true,
+        ..build::Built::default()
+    };
+    arm_known(&build_dir, &game, Some(&dist), &mut built).unwrap();
+    let arm: native::Arm = crate::read_json(&build_dir.join("native").join(native::ARM_FILE)).unwrap();
+    assert_eq!(arm.capabilities, [native::API]);
+    assert!(arm.addons.is_empty());
+    assert_eq!(built.files.len(), 3);
+    assert_eq!(arm.backups, native::game_path(&t.0.join("career-backups")));
+}
+
+#[test]
+fn the_core_is_told_the_launchers_own_folder_of_career_backups() {
+    let root = Path::new("data");
+    assert_eq!(
+        build::build_dir(root).with_file_name(saves::BACKUPS_DIR),
+        root.join(saves::BACKUPS)
+    );
+    assert_eq!(
+        native::arm_of(&[("a".into(), vec!["career.live".into()])], "abc")
+            .unwrap()
+            .backups,
+        ""
+    );
+}
+
+#[test]
+fn an_unknown_game_build_gets_no_plugin_and_one_warning_says_so() {
+    crate::games::f1_manager_24::native::switch_api_on_for_test();
+    let t = Tree::new("plugins-unknown");
+    let game = game(&t);
+    let dist = dist(&t);
+    let mut built = built_with_a_plugin(&t);
+    native::arm_with(&t.0.join("build"), &game, Some(&dist), &mut built, |_| None).unwrap();
+    assert!(built.files.is_empty());
+    let said = built
+        .warnings
+        .iter()
+        .filter(|w| w.contains("DLLs are not placed"))
+        .count();
+    assert_eq!(said, 1, "{:?}", built.warnings);
+}
+
 const CORE_NAME: &str = "@win64/swofty/native/swofty_std.dll";
 
 fn refused() -> std::io::Error {
@@ -4286,4 +4406,29 @@ fn the_old_core_is_put_back_when_the_new_one_cannot_take_its_place() {
     assert!(!aside(&core).exists());
     applied::apply(&store, &game, &mods, &new, "b").unwrap();
     assert_eq!(std::fs::read(&core).unwrap(), b"new core");
+}
+
+#[test]
+fn with_the_api_off_a_dll_and_scripts_change_nothing_about_what_play_places() {
+    let t = Tree::new("api-off");
+    let game = game(&t);
+    let dist = dist(&t);
+    let places = |dir: &str, mut built: build::Built| {
+        arm_known(&t.0.join(dir).join("build"), &game, Some(&dist), &mut built).unwrap();
+        let names: Vec<String> = built.files.iter().map(|p| p.name.clone()).collect();
+        let arm = t.0.join(dir).join("build/native").join(native::ARM_FILE);
+        (names, std::fs::read_to_string(arm).ok(), built.warnings)
+    };
+    let asked = || build::Built {
+        native: [("you.mod".to_owned(), vec!["game".to_owned()])].into(),
+        ..build::Built::default()
+    };
+    let mut with = built_with_a_plugin(&t);
+    with.scripts = true;
+    with.native = asked().native;
+    assert_eq!(places("with", with), places("without", asked()));
+
+    let mut alone = built_with_a_plugin(&t);
+    alone.scripts = true;
+    assert_eq!(places("alone", alone), places("bare", build::Built::default()));
 }

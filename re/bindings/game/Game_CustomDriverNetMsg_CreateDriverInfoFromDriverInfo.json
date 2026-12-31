@@ -7,9 +7,9 @@
   "addr": "0x143132540",
   "level": "L2",
   "subsystem": "game",
-  "proto": "-",
+  "proto": "void *Game_CustomDriverNetMsg_CreateDriverInfoFromDriverInfo(void *self, void *out_driver_info, const void *driver_info)",
   "evidence": "decomp:re/decomp/143132540.c;xref:0x14257b7b1,0x143131b00,0x1431320c4,0x143138ac1,0x1431bf619",
-  "notes": "Pretty-function string 0x14581972e = CustomDriverNetworkMessageHandler::createNewDriverInfo(const game::DriverInfo&) (NETWORK-ENTRANTS). Copies DriverInfo p3 -> out p2 (+0..+0x18, four 0x80-cap SBO strings at +0x18/+0xb0/+0x148/+0x1e0 vt 0x145613670, 13-cap string +0x278, +0x2a0/+0x2a4, 0x310-byte block +0x2a8), then replaces the 13-char initials string +0x290 with the localised lng_name_initials_default (loc table [p1+0x30], vt+0x18). (lane owner review requested)"
+  "notes": "Pretty-function string 0x14581972e = CustomDriverNetworkMessageHandler::createNewDriverInfo(const game::DriverInfo&) (NETWORK-ENTRANTS). Copies DriverInfo p3 -> out p2 (+0..+0x18, four 0x80-cap SBO strings at +0x18/+0xb0/+0x148/+0x1e0 vt 0x145613670, 13-cap string +0x278, +0x2a0/+0x2a4, 0x310-byte block +0x2a8), then replaces the 13-char initials string +0x290 with the localised lng_name_initials_default (loc table [p1+0x30], vt+0x18). (lane owner review requested) | proto: rcx handler, rdx caller's DriverInfo, built and returned, r8 source DriverInfo."
  },
  "signature": {
   "id": "game.custom_driver_network_message_handler_create_new_driver_info_2",
@@ -45,7 +45,37 @@
    "verdict": "agree",
    "evidence": "decomp:re/decomp/143132540.c;xref:0x14257b7b1,0x143131b00",
    "notes": "V4179 Log string createNewDriverInfo(const game::DriverInfo &) on NETWORK-ENTRANTS, default initials lng_name_initials_default; callers Replace/Update/RemovePlayerReplData/FindPlayerSetEntry paths seen"
+  },
+  {
+   "date": "2026-12-31",
+   "verifier": "open-bindings-blind",
+   "kind": "func",
+   "item": "Game_CustomDriverNetMsg_CreateDriverInfoFromDriverInfo",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own disasm 0x143132540-0x143132a73;xref:0x14257b7b1,0x143131b00,0x1431320c4,0x143138ac1,0x1431bf619",
+   "notes": "gh:open-bindings-blind derived blind: assert string names createNewDriverInfo(DriverInfo); rcx handler, rdx returned DriverInfo, r8 source; initials replaced with lng_name_initials_default"
   }
  ],
- "proofs": []
+ "proofs": [
+  {
+   "by": "open-bindings-blind",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x143132540",
+    "target": "0x143132540"
+   },
+   "sigcheck": "passed",
+   "digest": "596d7d1f136c990d97e9db6ae51e6551f0c6b70961f01ef9ef89c716a625ed47"
+  }
+ ]
 }

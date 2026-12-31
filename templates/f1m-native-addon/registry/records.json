@@ -1,0 +1,14 @@
+{
+  "records": [
+    {
+      "registry": "option",
+      "key": "log_leader",
+      "data": {
+        "type": "toggle",
+        "label": "Log the leader",
+        "description": "Write a line in the log when the race has a new leader.",
+        "default": true
+      }
+    }
+  ]
+}

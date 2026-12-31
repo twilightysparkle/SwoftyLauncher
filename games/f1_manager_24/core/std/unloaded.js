@@ -1,5 +1,6 @@
-// std.unloaded: what a player reads when the room's career did not get to its load. The native core says in
+// std.unloaded: what a player reads when a career that a room or an addon put in did not get to its load. The native core says in
 // career.load_failed whether the career that was open is whole again; when it is not, the core keeps autosave off.
+// career.no_backup: an addon's career did not go in, because the running one could not be backed up.
 define(["require", "exports", "../lib/log", "../lib/game"], function (require, exports, log, game) {
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
@@ -9,9 +10,11 @@ define(["require", "exports", "../lib/log", "../lib/game"], function (require, e
     const LAYER_PRIORITY = "project/utils/VoltaLayerPriority";
     const FOCUS_PRIORITY = "project/utils/VoltaModuleFocusPriority";
     const EVENT = "career.load_failed";
+    const NO_BACKUP_EVENT = "career.no_backup";
     const TITLE = "The room's career didn't load";
     const RESTORED = "The career you had open is back, and none of your saves were changed.";
     const LOST = "Don't save: this game now holds the room's data. Autosave is off. Quit to the main menu and load your own career.";
+    const NO_BACKUP_TITLE = "Your career couldn't be backed up";
 
     let m = null;
     let root = null;
@@ -29,8 +32,8 @@ define(["require", "exports", "../lib/log", "../lib/game"], function (require, e
             showDialog: true,
             status: m.DialogTypes.EDialogStatus.DialogNegative,
             icon: "img/icons/warningDiamondSimple.svg",
-            title: TITLE,
-            richDescription: shown,
+            title: shown.title,
+            richDescription: shown.text,
             defaultButtons: m.Dialog.DefaultDialogButtons.Confirm,
             onDefaultOK: close,
             layerPriority: m.LayerPriority.VoltaLayerPriority.ImportantDialogBox,
@@ -39,14 +42,22 @@ define(["require", "exports", "../lib/log", "../lib/game"], function (require, e
     }
 
     function failed(data) {
-        shown = data && data.restored === true ? RESTORED : LOST;
-        log.core.warn("the room's career did not load: " + shown);
+        shown = { title: TITLE, text: data && data.restored === true ? RESTORED : LOST };
+        log.core.warn("a career did not load: " + shown.text);
+        render();
+    }
+
+    function noBackup(data) {
+        const addon = String((data && data.addon) || "An addon"), reason = String((data && data.reason) || "");
+        shown = { title: NO_BACKUP_TITLE, text: addon + " wanted to put another career in. Your career stays as it is." + (reason ? " The backup failed: " + reason + "." : "") };
+        log.core.warn("no backup of the running career: " + shown.text);
         render();
     }
 
     // Before the page's modules are there, as the core may say it at once.
     function listen(native) {
         native.listen(EVENT, failed);
+        native.listen(NO_BACKUP_EVENT, noBackup);
     }
 
     function install(context) {
@@ -73,4 +84,5 @@ define(["require", "exports", "../lib/log", "../lib/game"], function (require, e
     exports.TITLE = TITLE;
     exports.RESTORED = RESTORED;
     exports.LOST = LOST;
+    exports.NO_BACKUP_TITLE = NO_BACKUP_TITLE;
 });

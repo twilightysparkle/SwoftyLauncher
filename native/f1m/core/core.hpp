@@ -76,6 +76,8 @@ struct Env {
     // SWOFTY_F1M_RELEASE_CARDS from the environment: "off" or "0" lets the game note another player's car sent out on the
     // pit card of its player's second car, as it does alone.
     std::string release_cards_env;
+    // SWOFTY_F1M_API from the environment: "off" or "0" leaves an addon only the capabilities the launcher armed for it.
+    std::string api_env;
     // SWOFTY_F1M_ROOM_START_FUEL from the environment: "1" starts another player's car in a race with the fuel that
     // player chose; anything else only logs what each car starts with.
     std::string start_fuel_env;
@@ -97,6 +99,8 @@ public:
     void stop();
 
     Status status(std::string_view capability) const { return table_.status(capability); }
+    // What a call may have: status(), or ready to go in at the first call.
+    Status offered(std::string_view capability) const { return table_.offered(capability); }
     const CapabilityTable &table() const { return table_; }
     const Arm &arm() const { return arm_; }
     // The session grant, when session.json was fresh.
@@ -113,12 +117,31 @@ public:
     std::string track_slots_json() const;
     // A call from the bridge.
     void dispatch(const Call &call, Reply reply);
-    // Whether a native plugin's call may run (no addon check: plugins are the player's own native code).
-    Status check_plugin_call(std::string_view capability, std::string_view method) const;
+    // Whether a call of `addon` may run, on the bridge connection `conn` (0: a plugin's). The first call that needs a
+    // capability takes it into use, which puts its hooks in the game. A method that changes the game makes the addon the
+    // one that has the capability, until release() or until its last connection closes. In a room only the room's addon
+    // may, and another one has the calls room_call() names.
+    Status admit(std::string_view capability, std::string_view method, const std::string &addon, uint64_t conn,
+                 bool plugin = false);
+    // Takes a capability into use without a call, for a subscription to its events.
+    Status take(std::string_view capability);
+    // Whether the launcher started this game for a multiplayer room.
+    bool in_room() const { return grant() && !grant()->capabilities.empty(); }
+    // The launcher switched the API on for this start (ON_DEMAND in arm.json).
+    bool api_on() const { return inputs_.on_demand; }
+    // Whether the DLL `name` may load: with the API on only one plugins.json lists.
+    bool may_load(std::string_view name) const;
+    // Refused for a call that `addon` may not make in the room this game was started for; ok without a room.
+    Status room_allows(std::string_view capability, std::string_view method, std::string_view addon) const;
+    // Whose a call that changes the career or its slots is: `addon`'s, or nobody's in a multiplayer room.
+    std::string career_caller(const std::string &addon) const { return in_room() || !inputs_.on_demand ? std::string() : addon; }
+    // Gives back what `addon` has of the capability; every one with an empty name.
+    void release(std::string_view capability, const std::string &addon);
 
     Status serve(const std::string &name, SwoftyF1mServeFn fn, void *user);
     Status unserve(const std::string &name);
-    // Drops every service whose function `owned` claims (a plugin's, as the core unloads it).
+    // Drops every service and subscription whose function `owned` claims (a plugin's, as the core unloads it), and answers
+    // how many.
     size_t unserve_where(const std::function<bool(void *fn)> &owned);
     // Events to plugins, and to the bridge's clients but `except`. A plugin's callback runs on the thread that emits
     // (the game thread for the game's events).
@@ -165,6 +188,14 @@ private:
         SwoftyF1mEventFn fn;
         void *user;
     };
+    // Who has a capability, and over which connections (0: a plugin, which never closes).
+    struct Holder {
+        std::string addon;
+        std::set<uint64_t> conns;
+    };
+    std::mutex hold_m_;
+    std::map<std::string, Holder, std::less<>> held_;
+    std::mutex use_m_;
     std::mutex subs_m_;
     std::map<uint32_t, Subscriber> subs_;
     uint32_t next_token_ = 1;

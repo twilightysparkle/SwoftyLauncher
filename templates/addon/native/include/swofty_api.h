@@ -561,6 +561,29 @@ typedef struct SwoftyPopup {
     int (*show)(const char *title, const char *body);
 } SwoftyPopup;
 
+/* Text entry (swofty/popup.hpp, ask_text), table version 1. Not part of SwoftyApi: the table comes from the core's
+   SwoftyCoreTextEntry export, so an addon built against this header also loads on an older core. ask shows the
+   game's own text entry box with the request's title and message, initial as the text in it and at most max_chars
+   characters (0 or more than 64: 64). It returns 0 when it cannot: in a session, while another request waits or is
+   open, where the core lacks the game's functions, or after a box was not shown because the game has no message for
+   it. Otherwise it returns 1 and calls fn exactly once, on the game's
+   flow thread: with the text as UTF-8 without control characters, or with NULL when the box was cancelled, closed by
+   the game or never shown. text is valid only during the call. size is sizeof(SwoftyTextRequest). Any thread. Never
+   ask for a password: the box shows what is typed. */
+typedef void (*SwoftyTextFn)(const char *text, void *ctx);
+typedef struct SwoftyTextRequest {
+    uint32_t size;
+    const char *title;
+    const char *message;
+    const char *initial;
+    uint32_t max_chars;
+} SwoftyTextRequest;
+typedef struct SwoftyTextEntry {
+    uint32_t version;
+    int (*ask)(const SwoftyTextRequest *request, SwoftyTextFn fn, void *ctx);
+} SwoftyTextEntry;
+typedef const SwoftyTextEntry *(*SwoftyCoreTextEntryFn)(void);
+
 /* Race HUD (swofty/hud.hpp), table version 1. Not part of SwoftyApi: the table comes from the core's
    SwoftyCoreHud export, so an addon built against this header also loads on an older core. Fields are only
    ever appended; version is the number of the last layout the core fills, so check it before calling a

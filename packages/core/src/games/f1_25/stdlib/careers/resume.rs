@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use super::rows::{PLACEHOLDER_IDS, SAVE_IDS};
-use super::{Career, OWN_WHY, is_guess, only_dates, only_look, same_or_patch};
+use super::{Career, MissingSponsor, OWN_WHY, is_guess, only_dates, only_look, same_or_patch};
 use crate::manifest::AddonManifest;
 use crate::stdlib::range::Range;
 
@@ -106,6 +106,9 @@ pub struct CareerNeeds {
     /// The career's mode is one no loaded mode claimed and no installed addon gives, so the game cannot load it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unowned: bool,
+    /// Add-on sponsors the career holds that the build's database lacks.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sponsors: Vec<MissingSponsor>,
 }
 
 const STOCK_MODES: [&str; 3] = ["", "driver_career", "my_team"];
@@ -383,6 +386,7 @@ pub fn resume_needs(
                 missing_rows,
                 missing_mode: None,
                 unowned: false,
+                sponsors: Vec::new(),
             })
         })
         .collect()

@@ -410,7 +410,7 @@ LONG CALLBACK veh(EXCEPTION_POINTERS *e)
         return EXCEPTION_CONTINUE_EXECUTION;
     if (!fatal(code))
         return EXCEPTION_CONTINUE_SEARCH;
-    if (swofty_core::hooks::guard::expected_fault(code))
+    if (swofty_core::hooks::guard::expected_fault(*e->ExceptionRecord))
         return EXCEPTION_CONTINUE_SEARCH;
     keep_fatal(e);
     bool abort = deliberate_abort(e->ExceptionRecord, e->ContextRecord);

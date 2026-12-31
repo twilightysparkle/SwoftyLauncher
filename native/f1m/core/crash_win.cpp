@@ -10,6 +10,7 @@
 #include <cstddef>
 
 #include "crash.hpp"
+#include "crash_room.hpp"
 
 namespace {
 
@@ -40,13 +41,16 @@ constexpr size_t SCAN_BYTES = 0x4000;
 constexpr size_t OUTER_SCAN_BYTES = 0x10000;
 constexpr DWORD TEB_STACK_BASE = 0x08, TEB_STACK_ALLOCATION = 0x1478;
 constexpr int MODULE_WALK_CAP = 1024;
+// The stack a whole record may take, under what an overflow with nothing reserved leaves a handler (8008 bytes on a
+// Windows runner), and the stack the few lines written without one take.
+constexpr uint64_t RECORD_ROOM = 6144, LINE_ROOM = 2048;
 
 HANDLE g_file = INVALID_HANDLE_VALUE;
 std::atomic<HANDLE> g_flag{INVALID_HANDLE_VALUE};
 std::atomic<bool> g_busy{false};
 std::atomic<f1m::crash::BlameExempt> g_exempt{nullptr};
 std::atomic<int> g_flagged{0};
-thread_local bool t_flagged = false;
+thread_local bool t_flagged = false, t_inside = false;
 f1m::crash::Fault g_fault;
 char g_text[f1m::crash::TEXT_CAP];
 std::atomic<uint64_t> g_damaged[f1m::crash::MAX_RECORDS];
@@ -57,6 +61,8 @@ std::atomic<bool> g_reserved{false};
 std::atomic<bool> g_guard_busy{false};
 f1m::crash::Fault g_guard_fault;
 char g_guard_text[2048];
+std::atomic<int> g_thin{0};
+char g_thin_text[320];
 
 bool watched(DWORD code)
 {
@@ -260,18 +266,94 @@ void note_guard_page(const EXCEPTION_POINTERS *p)
     }
 }
 
-LONG CALLBACK on_exception(EXCEPTION_POINTERS *p)
+// Writes "1" to the flag the launcher reads, for the fault of the calling thread.
+void flag_fault(HANDLE flag)
 {
-    if (p && p->ExceptionRecord && p->ContextRecord && p->ExceptionRecord->ExceptionCode == EXCEPTION_GUARD_PAGE) {
+    DWORD wrote = 0;
+    LARGE_INTEGER start = {};
+    SetFilePointerEx(flag, start, nullptr, FILE_BEGIN);
+    WriteFile(flag, "1", 1, &wrote, nullptr);
+    t_flagged = true;
+    g_flagged.fetch_add(1);
+}
+
+size_t put(size_t at, const char *text)
+{
+    while (*text && at < sizeof g_thin_text)
+        g_thin_text[at++] = *text++;
+    return at;
+}
+
+size_t put(size_t at, uint64_t value, unsigned base)
+{
+    char digits[24];
+    size_t n = 0;
+    do {
+        digits[n++] = "0123456789abcdef"[value % base];
+        value /= base;
+    } while (value);
+    while (n && at < sizeof g_thin_text)
+        g_thin_text[at++] = digits[--n];
+    return at;
+}
+
+// Its own call, as capture: the __try around it catches what faults in here.
+__attribute__((noinline)) void write_thin(const EXCEPTION_POINTERS *p, uint64_t room)
+{
+    const DWORD code = p->ExceptionRecord->ExceptionCode;
+    // A stack overflow is never one the track guard answers, so it is flagged here as with a whole record.
+    if (HANDLE flag = g_flag.load(); flag != INVALID_HANDLE_VALUE && code == EXCEPTION_STACK_OVERFLOW && !g_reserved.load() &&
+                                     !f1m::crash::guarded(GetCurrentThreadId()))
+        flag_fault(flag);
+    if (g_file == INVALID_HANDLE_VALUE || g_thin.fetch_add(1) >= static_cast<int>(f1m::crash::MAX_RECORDS))
+        return;
+    static f1m::crash::Place where;
+    place_of(p->ContextRecord->Rip, &where);
+    size_t n = put(0, "swofty std native crash context: too little stack to examine this fault\nexception: ");
+    n = put(n, code == EXCEPTION_STACK_OVERFLOW     ? "EXCEPTION_STACK_OVERFLOW"
+               : code == EXCEPTION_ACCESS_VIOLATION ? "EXCEPTION_ACCESS_VIOLATION"
+                                                    : "code");
+    n = put(put(n, " 0x"), code, 16);
+    n = put(put(n, "\nat: "), where.module);
+    n = put(put(n, "+0x"), where.address - where.base, 16);
+    n = put(put(n, "\nthread: "), GetCurrentThreadId(), 10);
+    n = put(put(n, ", stack left: "), room, 10);
+    n = put(n, " bytes\nend\n\n");
+    DWORD wrote = 0;
+    WriteFile(g_file, g_thin_text, static_cast<DWORD>(n), &wrote, nullptr);
+}
+
+__attribute__((noinline)) LONG CALLBACK on_thin_stack(EXCEPTION_POINTERS *p)
+{
+    if (g_busy.exchange(true))
+        return EXCEPTION_CONTINUE_SEARCH;
+    t_inside = true;
+    const DWORD last_error = GetLastError();
+    __try {
+        write_thin(p, f1m::crash::stack_room());
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+    SetLastError(last_error);
+    t_inside = false;
+    g_busy.store(false);
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
+__attribute__((noinline)) LONG CALLBACK on_watched(EXCEPTION_POINTERS *p)
+{
+    if (p->ExceptionRecord->ExceptionCode == EXCEPTION_GUARD_PAGE) {
         if (!g_game_stack[1].load())
             return EXCEPTION_CONTINUE_SEARCH;
         const DWORD last_error = GetLastError();
+        t_inside = true;
         note_guard_page(p);
+        t_inside = false;
         SetLastError(last_error);
         return EXCEPTION_CONTINUE_SEARCH;
     }
-    if (!p || !p->ExceptionRecord || !p->ContextRecord || !watched(p->ExceptionRecord->ExceptionCode) || g_busy.exchange(true))
+    if (g_busy.exchange(true))
         return EXCEPTION_CONTINUE_SEARCH;
+    t_inside = true;
     __try {
         const EXCEPTION_RECORD *rec = p->ExceptionRecord;
         uint64_t target = rec->NumberParameters >= 2 ? rec->ExceptionInformation[1] : 0;
@@ -280,14 +362,8 @@ LONG CALLBACK on_exception(EXCEPTION_POINTERS *p)
         // game to close.
         const bool left = g_reserved.load() && rec->ExceptionCode == EXCEPTION_STACK_OVERFLOW;
         if (HANDLE flag = g_flag.load(); flag != INVALID_HANDLE_VALUE && !left && !f1m::crash::guarded(GetCurrentThreadId()) &&
-                                         !(exempt && exempt(reinterpret_cast<uint64_t>(rec->ExceptionAddress), target))) {
-            DWORD wrote = 0;
-            LARGE_INTEGER start = {};
-            SetFilePointerEx(flag, start, nullptr, FILE_BEGIN);
-            WriteFile(flag, "1", 1, &wrote, nullptr);
-            t_flagged = true;
-            g_flagged.fetch_add(1);
-        }
+                                         !(exempt && exempt(reinterpret_cast<uint64_t>(rec->ExceptionAddress), target)))
+            flag_fault(flag);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
     }
     __try {
@@ -308,7 +384,27 @@ LONG CALLBACK on_exception(EXCEPTION_POINTERS *p)
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) {
     }
+    t_inside = false;
     g_busy.store(false);
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
+// The handler itself only decides, without taking stack: it is called for every exception, on threads that may have none
+// left. A fault raised while this thread is in here is passed on at once.
+LONG CALLBACK on_exception(EXCEPTION_POINTERS *p)
+{
+    if (!p || !p->ExceptionRecord || !p->ContextRecord || t_inside)
+        return EXCEPTION_CONTINUE_SEARCH;
+    const DWORD code = p->ExceptionRecord->ExceptionCode;
+    if (code != EXCEPTION_GUARD_PAGE && !watched(code))
+        return EXCEPTION_CONTINUE_SEARCH;
+    const uint64_t room = f1m::crash::stack_room();
+    if (room >= RECORD_ROOM) {
+        [[clang::musttail]] return on_watched(p);
+    }
+    if (room >= LINE_ROOM && code != EXCEPTION_GUARD_PAGE) {
+        [[clang::musttail]] return on_thin_stack(p);
+    }
     return EXCEPTION_CONTINUE_SEARCH;
 }
 

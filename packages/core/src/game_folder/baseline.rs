@@ -170,11 +170,20 @@ impl Hashes {
     }
 
     pub fn sha256(&mut self, path: &Path) -> Result<String> {
+        self.sha256_with(path, &mut |_| Ok(()))
+    }
+
+    /// [`Hashes::sha256`] that tells `read` how many bytes it has read so far, and ends with its error.
+    pub(crate) fn sha256_with(
+        &mut self,
+        path: &Path,
+        read: &mut dyn FnMut(u64) -> Result<()>,
+    ) -> Result<String> {
         if let Some(sha) = self.known(path) {
             return Ok(sha);
         }
         let before = Stamp::of(path);
-        let sha = sha256_file(path)?;
+        let sha = sha256_watched(path, read)?;
         self.took(path, before, &sha);
         Ok(sha)
     }

@@ -1,7 +1,7 @@
 //! The `track` registry's build half: a custom track in one of the game's 26 track slots, built from the player's
 //! own copy of the game. The slot's level is the base track's level under the slot's name with its race line kept,
 //! turned round or taken from the addon; the slot's race-sim data and database rows are the base track's; its names
-//! and pictures become `string` and `image` records for the runtime. Records come in settled: one per slot.
+//! and pictures become `string` and `image` records for the runtime. Each record comes with its id ([`ids`]).
 
 pub mod assets;
 pub mod audio;
@@ -9,6 +9,7 @@ pub mod cameras;
 pub mod careers;
 pub mod component;
 pub mod generate;
+pub mod ids;
 pub mod info;
 pub mod loading;
 pub mod minimap;
@@ -21,19 +22,22 @@ pub mod tiles;
 mod tests;
 
 use std::cell::OnceCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 
 use serde::Deserialize;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use swofty_formats::unreal::zen::Package as Zen;
 
 use super::build::addons::{Kind, OnAddon};
 use super::build::apply::{Applier, Ctx, Out, StandIn};
 use super::build::container::Package;
 use super::build::records::Record;
+use super::plugins::AddedTrack;
 use super::volta::{Change, Named, Set};
+use crate::game_folder::baseline::{Hashes, hex};
 use crate::games::NotReady;
 use crate::{Error, Result};
 
@@ -298,7 +302,8 @@ const NEW_ROW: &str = "CountryID, Laps, FirstRace, ProfileText, TrackLength, Typ
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct Track {
     pub slot: String,
-    /// The track's own id, for `"slot": "new"`.
+    /// The track's own id, for `"slot": "new"`: the record declares the one it would like, and [`ids`] puts the
+    /// given one here.
     #[serde(default)]
     pub id: Option<u32>,
     pub base: String,
@@ -705,6 +710,9 @@ impl Applier for Tracks {
                  stock names: {e}"
             )),
         }
+        if crate::games::f1_manager_24::native::api_on() {
+            out.added = added(&built, cx);
+        }
         let mut listed = Vec::new();
         for p in &built {
             pictures(p, out);
@@ -775,6 +783,155 @@ impl Applier for Tracks {
         }
         list_loading(listed, cx, out);
     }
+}
+
+/// The built tracks as `plugins.json` lists them.
+fn added(built: &[Planned], cx: &Ctx) -> Vec<AddedTrack> {
+    let mut hashes = Hashes::open(cx.work.join("track-hashes.json"));
+    let mut reading = Reading::new(built.iter().filter(|p| p.slot.is_new()), &hashes);
+    let out = built
+        .iter()
+        .filter(|p| p.slot.is_new())
+        .filter_map(|p| {
+            Some(AddedTrack {
+                id: u8::try_from(p.slot.id).ok()?,
+                enum_name: p.slot.name.to_owned(),
+                key: p.record.id.clone(),
+                addon: p.record.addon.clone(),
+                version: p.addon.version.clone(),
+                name: p.track.name.clone(),
+                hash: track_hash(&p.record.data, &p.track, &p.addon.dir, &mut hashes, &mut reading),
+            })
+        })
+        .collect();
+    hashes.save();
+    crate::counted_all();
+    out
+}
+
+/// What the checksums of the tracks' files have read of what they have to, which Play shows: the first build with a
+/// track, or with a new version of it, reads its whole containers.
+#[derive(Default)]
+struct Reading {
+    done: u64,
+    total: u64,
+}
+
+/// What Play is on while [`Reading`] counts, in megabytes.
+pub const READING: &str = "checking the track files";
+
+impl Reading {
+    fn new<'a, 'b: 'a>(built: impl Iterator<Item = &'a Planned<'b>>, hashes: &Hashes) -> Self {
+        let mut files = BTreeSet::new();
+        for p in built {
+            files.extend(
+                track_files(&p.track, &p.addon.dir)
+                    .iter()
+                    .filter_map(|rel| crate::games::store::pack_path(rel).map(|f| p.addon.dir.join(f))),
+            );
+        }
+        let total = files
+            .iter()
+            .filter(|f| hashes.known(f).is_none())
+            .filter_map(|f| std::fs::metadata(f).ok())
+            .map(|m| m.len())
+            .sum();
+        if total > 0 {
+            crate::now_doing(READING);
+        }
+        Self { done: 0, total }
+    }
+
+    fn sha256(&mut self, path: &Path, hashes: &mut Hashes) -> String {
+        let (before, total) = (self.done, self.total);
+        let mut read = 0;
+        let sha = hashes.sha256_with(path, &mut |bytes| {
+            read = bytes;
+            let mb = |b: u64| (b >> 20) as usize;
+            if mb(total) > 0 {
+                crate::now_counting(READING, mb(before + bytes), mb(total));
+            }
+            Ok(())
+        });
+        self.done += read;
+        sha.unwrap_or_default()
+    }
+}
+
+/// The files of the addon folder `dir` a track uses, in path order: the ones its record names, and the containers
+/// that hold its levels.
+fn track_files(track: &Track, dir: &Path) -> BTreeSet<String> {
+    let mut out: BTreeSet<String> = track
+        .minimap
+        .values()
+        .chain(track.art.values())
+        .chain(&track.cameras)
+        .cloned()
+        .collect();
+    if let Layout::File(file) | Layout::Line(file) = track.layout() {
+        out.insert(file);
+    }
+    let levels: Vec<String> = track
+        .levels
+        .iter()
+        .flat_map(|l| l.add.iter().cloned())
+        .chain(track.level.clone())
+        .collect();
+    out.extend(tiles::holding(dir, &levels));
+    out
+}
+
+/// `value` as JSON with every object's keys in order.
+fn canonical(value: &Value, out: &mut String) {
+    match value {
+        Value::Object(map) => {
+            let sorted: BTreeMap<&String, &Value> = map.iter().collect();
+            out.push('{');
+            for (i, (key, v)) in sorted.into_iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                out.push_str(&Value::from(key.as_str()).to_string());
+                out.push(':');
+                canonical(v, out);
+            }
+            out.push('}');
+        }
+        Value::Array(list) => {
+            out.push('[');
+            for (i, v) in list.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                canonical(v, out);
+            }
+            out.push(']');
+        }
+        other => out.push_str(&other.to_string()),
+    }
+}
+
+/// SHA-256 over the record's data without its id, then each file it uses: its path, size and digest. Equal in every
+/// install that has the same track.
+fn track_hash(data: &Value, track: &Track, dir: &Path, hashes: &mut Hashes, reading: &mut Reading) -> String {
+    let mut data = data.clone();
+    if let Some(map) = data.as_object_mut() {
+        map.remove("id");
+    }
+    let mut text = String::new();
+    canonical(&data, &mut text);
+    let mut hash = Sha256::new();
+    hash.update(text);
+    hash.update("\n");
+    for rel in track_files(track, dir) {
+        let Some(path) = crate::games::store::pack_path(&rel).map(|p| dir.join(p)) else {
+            continue;
+        };
+        let size = std::fs::metadata(&path).map_or(0, |m| m.len());
+        let sha = reading.sha256(&path, hashes);
+        hash.update(format!("{rel}\0{size}\0{sha}\n"));
+    }
+    hex(&hash.finalize())
 }
 
 /// Why a track's `levels` can't stream: a name that isn't a package name, an addon that places no `paks/`, or an

@@ -47,6 +47,7 @@ pub(crate) struct Stuck {
     pub(super) weekend: stuck::Weekend,
     pub(super) snapshot: Option<String>,
     pub(super) snapshot_at: Option<i64>,
+    pub(super) snapshot_round: Option<i64>,
 }
 
 pub(crate) enum Banner {
@@ -88,9 +89,9 @@ impl Banner {
         }
     }
 
-    /// Whether the banner leads to a restore. A season with no race dates left has none to review.
+    /// Whether the banner leads to a restore. A season with no race dates left may hold no version to go back to.
     pub(super) fn reviewable(&self) -> bool {
-        !matches!(self, Self::Stuck(s) if s.weekend.dates_gone())
+        !matches!(self, Self::Stuck(s) if s.weekend.dates_gone() && s.snapshot.is_none())
     }
 
     pub(super) fn shown(&self) -> Shown {
@@ -135,9 +136,25 @@ impl Banner {
             },
             Self::Stuck(s) => Shown {
                 text: match s.snapshot_at {
-                    _ if s.weekend.dates_gone() => fill(
+                    Some(at) if s.weekend.dates_gone() => fill(
                         tr(
-                            "{whose} holds a career stuck at {weekend}. The game has no race dates left for this season. An earlier save of this season will most likely not help. Keep your save and ask in the support forum.",
+                            "{whose} holds a career stuck at {weekend}. Rounds of this season without a race date: {without}, so by the calendar the season stops after round {last}. Restore puts back the version from {when}, which the launcher's career list puts at about round {about}, and the save as it is stays in Versions. Restoring replaces the whole profile, so every career in it goes back: Review the restore shows the season and round of each career in that version first. Then, at Team HQ and before round {last} is over, open Career Editor > Season. Its Round count card decides: use \"Repair the round count\" there. If the card isn't there, don't advance past round {last} and press Send logs in the launcher. This needs the Career Mode Editor add-on: install it first if you don't have it. Don't change your calendar add-on in the middle of a career.",
+                        ),
+                        &[
+                            ("whose", whose_cap(&s.profile)),
+                            ("weekend", weekend_text(&s.weekend)),
+                            (
+                                "without",
+                                (s.weekend.rounds + 1).saturating_sub(s.weekend.round).to_string(),
+                            ),
+                            ("last", s.weekend.round.saturating_sub(1).to_string()),
+                            ("when", copy_time(at)),
+                            ("about", s.snapshot_round.unwrap_or_default().to_string()),
+                        ],
+                    ),
+                    None if s.weekend.dates_gone() => fill(
+                        tr(
+                            "{whose} holds a career stuck at {weekend}. The game has no race dates left for this season. The launcher can't pick a version to go back to for this career. Versions on the Career Saves page may hold earlier ones: Review the restore shows the season and round of each career in a version first. Keep your save and ask in the support forum.",
                         ),
                         &[
                             ("whose", whose_cap(&s.profile)),
@@ -237,6 +254,7 @@ pub(super) fn banner_from(root: &Path, source: String, profile: String) -> Optio
                 weekend: o.weekend,
                 snapshot: o.snapshot,
                 snapshot_at: o.snapshot_at,
+                snapshot_round: o.snapshot_round,
             })
         })
 }

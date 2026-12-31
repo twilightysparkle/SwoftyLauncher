@@ -1,11 +1,11 @@
 ---
 title: Conflicts
-description: When two records want one target, such as two tracks in one slot or two replacements for the timing tower, one rule picks the winner - the player's pick, then priority, then load order - and the launcher shows every conflict.
+description: When two records want one target, such as two strings under one key or two replacements for the timing tower, one rule picks the winner - the player's pick, then priority, then load order - and the launcher shows every conflict.
 ---
 
 # Conflicts
 
-Some registries have one target: one [`track`](/f1-manager-2024/registries/track) per slot, one replacement or overlay per [stock element](/f1-manager-2024/registries/ui-element), one [`string`](/f1-manager-2024/registries/string), [`image`](/f1-manager-2024/registries/image) or [`font`](/f1-manager-2024/registries/font) per key. When two addons that are on want the same target, one rule picks the record that applies:
+Some registries have one target: one replacement or overlay per [stock element](/f1-manager-2024/registries/ui-element), one [`string`](/f1-manager-2024/registries/string), [`image`](/f1-manager-2024/registries/image) or [`font`](/f1-manager-2024/registries/font) per key. When two addons that are on want the same target, one rule picks the record that applies:
 
 1. The player's pick in the launcher, when they made one.
 2. Else the higher `priority`.
@@ -26,7 +26,6 @@ Every conflict is a warning in the build summary, with the addons that claim the
 
 ```text
 ui.element race.timing_tower is claimed by someone.tower and yourname.broadcast-tower; yourname.broadcast-tower has it as its priority is the highest
-track new 60 is claimed by yourname.bahrain-reverse and someone.portimao; someone.portimao has it as it loads later
 string TRACK_NAME_16 is claimed by yourname.bahrain-reverse and someone.portimao; yourname.bahrain-reverse has it as the player picked it
 ```
 
@@ -34,13 +33,6 @@ In the Library, the addon that loses says so on its row, with the target in word
 
 ```text
 Its fastest lap banner is replaced by Hello Weekend's                       Use this one
-```
-
-Two tracks at one id warn on both addons, since only one of the tracks is in the game:
-
-```text
-Not in the game: Portimão takes the New 60 track slot too. Turn one of them off           Use this one
-Bahrain Reverse takes the New 60 track slot too and is not in the game. Turn one of them off
 ```
 
 **Use this one** picks it, and the next build gives it the target. The picked addon's panel then says:

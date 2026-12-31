@@ -37,7 +37,7 @@ fn a_session_that_ended_in_a_started_weekend_names_the_round() {
 }
 
 #[test]
-fn a_career_with_no_race_dates_left_is_not_sent_to_a_restore() {
+fn a_career_with_no_race_dates_left_is_sent_to_a_version_before_its_last_dated_round() {
     let log = format!(
         "{STUCK_LOG}\
 2026-11-20 11:58:00.000 [1] [career] weekend already started, session never ran: round 12/22, weekend in progress, current session 1 of 7 (practice_1), 0 of 7 sessions complete, track game/hungaroring
@@ -50,7 +50,11 @@ fn a_career_with_no_race_dates_left_is_not_sent_to_a_restore() {
     assert!(d.what.contains("round 12 of 22 (hungaroring)"), "{}", d.what);
     assert!(d.what.contains("no race dates left"), "{}", d.what);
     assert!(d.steps[0].starts_with("Keep your save"), "{:?}", d.steps);
-    assert!(d.steps.iter().all(|s| !s.contains("Restore")), "{:?}", d.steps);
+    assert!(
+        d.steps[0].contains("before the weekend of round 11") && d.steps[0].contains("Round count card"),
+        "{:?}",
+        d.steps
+    );
 }
 
 #[test]

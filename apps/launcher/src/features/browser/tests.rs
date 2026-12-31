@@ -976,24 +976,23 @@ fn switching_games_discards_old_replies_even_after_switching_back() {
     let mut feed = Feed::default();
     let first = feed.visit();
     assert!(feed.begin_fetch());
-    assert!(feed.begin_pictures());
-    assert!(!feed.begin_pictures());
+    feed.pictures = Some(Default::default());
     assert!(feed.begin_sync());
     assert!(feed.current(&first));
     assert!(!Feed::default().current(&first));
     feed.leave_game();
     assert!(!feed.current(&first));
     assert!(feed.begin_fetch());
-    assert!(feed.begin_pictures());
+    assert!(feed.pictures.is_none());
     assert!(feed.begin_sync());
     assert!(feed.current(&feed.visit()));
 }
 
 #[test]
-fn the_catalogs_pictures_are_asked_for_once_in_batches_with_the_icons_first() {
+fn the_catalogs_pictures_are_wanted_once_with_the_icons_first() {
     use std::collections::BTreeSet;
 
-    use super::sync::{Picture, next_pictures};
+    use super::sync::{Picture, wanted_pictures};
 
     let addon = |id: &str, icon: &str, coop: bool| {
         let mut a = in_category(id, serde_json::Value::Null);
@@ -1015,29 +1014,13 @@ fn the_catalogs_pictures_are_asked_for_once_in_batches_with_the_icons_first() {
     let room = Picture::RoomIcon("https://x/room".into());
     let face = Picture::Avatar("https://x/face".into());
     assert_eq!(
-        next_pictures(&addons, &creators, true, &none),
+        wanted_pictures(&addons, &creators, true, &none),
         [icon.clone(), room, face.clone()]
     );
     assert_eq!(
-        next_pictures(&addons, &creators, false, &none),
+        wanted_pictures(&addons, &creators, false, &none),
         [icon, face.clone()]
     );
     let asked = BTreeSet::from(["https://x/a".to_owned()]);
-    assert_eq!(next_pictures(&addons, &creators, false, &asked), [face]);
-
-    let many: Vec<Addon> = (0..40)
-        .map(|n| addon("m", &format!("https://x/{n}"), false))
-        .collect();
-    let mut asked = BTreeSet::new();
-    let mut turns = 0;
-    loop {
-        let next = next_pictures(&many, &[], false, &asked);
-        if next.is_empty() {
-            break;
-        }
-        assert!(next.len() <= 12);
-        asked.extend(next.iter().map(|p| p.url().to_owned()));
-        turns += 1;
-    }
-    assert_eq!((asked.len(), turns), (40, 4));
+    assert_eq!(wanted_pictures(&addons, &creators, false, &asked), [face]);
 }

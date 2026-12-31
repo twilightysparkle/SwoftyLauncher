@@ -52,24 +52,16 @@ export default {
             { text: "Conflicts", link: "/f1-manager-2024/std/conflicts", icon: "file" },
             { text: "Scopes", link: "/f1-manager-2024/std/scopes", icon: "file" },
             { text: "Native capabilities", link: "/f1-manager-2024/std/native", icon: "file" },
+            { text: "Native plugins", link: "/f1-manager-2024/std/plugins", icon: "file" },
           ],
         },
         {
           text: "Start here",
           items: [
+            { text: "What an addon can do", link: "/f1-manager-2024/addons/api", icon: "file" },
             { text: "Your first addon", link: "/f1-manager-2024/addons/", icon: "file" },
             { text: "The template", link: "/f1-manager-2024/addons/template", icon: "file" },
             { text: "swofty.json", link: "/f1-manager-2024/addons/manifest", icon: "file" },
-          ],
-        },
-        {
-          text: "Next version",
-          items: [
-            { text: "What an addon can do", link: "/f1-manager-2024/preview/", icon: "file" },
-            { text: "Native plugins", link: "/f1-manager-2024/preview/native-plugins", icon: "file" },
-            { text: "std.native", link: "/f1-manager-2024/preview/std-native", icon: "file" },
-            { text: "swofty.json", link: "/f1-manager-2024/preview/swofty-json", icon: "file" },
-            { text: "Tracks", link: "/f1-manager-2024/preview/tracks", icon: "file" },
           ],
         },
         {
@@ -113,6 +105,7 @@ export default {
         {
           text: "More",
           items: [
+            { text: "Launcher plugins", link: "/reference/addons/launcher-api", icon: "file" },
             { text: "Pak files", link: "/f1-manager-2024/addons/paks", icon: "file" },
             { text: "Internals", link: "/f1-manager-2024/internals", icon: "file" },
           ],

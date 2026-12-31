@@ -44,7 +44,7 @@
       ]
     },
     "id": {
-      "description": "The track's own id, with `\"slot\": \"new\"`: 27, or 29 to 127. Keep it the same in every version of the addon, since careers keep their races by it. Ids past 28 are known to the game only through Swofty Std native's `track.slots` (the addon lists it in `native`). Two tracks with one id are a conflict, as two in one slot are.",
+      "description": "The id the track would like, with `\"slot\": \"new\"`: 27, or 29 to 127. Optional: the launcher gives each installed track its id and remembers it by `<addon>/<record key>`, and gives this one when no other track has it. Careers keep their races by the id, so an addon that declared one keeps declaring it and keeps the record's key.",
       "type": "integer",
       "minimum": 27,
       "maximum": 127,

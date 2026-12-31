@@ -34,6 +34,7 @@ fn requests_round_trip() {
                 data_dir: "/d".into(),
                 cache_dir: "/c".into(),
                 profile: profile(),
+                game: None,
                 launcher: Some("1.0.10".into()),
                 host_calls: Vec::new(),
                 capabilities: Vec::new(),

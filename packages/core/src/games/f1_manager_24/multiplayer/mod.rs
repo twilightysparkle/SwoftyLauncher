@@ -30,7 +30,10 @@ use serde_json::{Value, json};
 
 pub use host::ADDON_ID;
 pub use page::{Day, Fault, Gate, LivePage, Notice, PageMember, Race, Seat, refused_players};
-pub use session::{START_GRACE, off_in_room, play_own, play_room_set, session_set, stated_addons};
+pub use session::{
+    START_GRACE, off_in_room, own_track_ids, play_own, play_room_set, play_room_tracks, session_set,
+    stated_addons,
+};
 
 use super::saves::look;
 use crate::online::modules::library::{Hooks, Library, OpenError};
@@ -272,6 +275,8 @@ pub struct Here {
     /// Every addon installed, on or off, by id and version: what a room session can play with, since it plays with
     /// exactly the room's addons on.
     pub installed: Vec<(String, String)>,
+    /// The id this install gives each addon track, by `<addon>/<record key>` ([`super::tracks::ids::settle`]).
+    pub track_ids: std::collections::BTreeMap<String, u32>,
     pub running: bool,
 }
 
@@ -305,6 +310,7 @@ impl Here {
             steam_build,
             addons: ids(store.on()),
             installed: ids(store.read().0),
+            track_ids: super::tracks::ids::Known::read(root).store,
             running: !super::play::running().is_empty(),
         }
     }
@@ -383,6 +389,9 @@ pub struct Room {
     pub host_edits: bool,
     /// The room's addons, which its sessions play with; empty from a module that doesn't keep them.
     pub addons: Vec<AddonAt>,
+    /// The id the host's game gives each of the room's tracks, by `<addon>/<record key>`, which a guest's build
+    /// takes. Empty from a module that doesn't say, and then each game keeps its own ids.
+    pub track_ids: std::collections::BTreeMap<String, u8>,
     /// The module keeps the room's addon set and takes `room.addons`, `room.addons.update` and the installed addons.
     /// A room read from an older module doesn't say so, and the launcher leaves room addons and sessions as they were.
     pub room_addons: bool,

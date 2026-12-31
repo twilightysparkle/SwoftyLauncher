@@ -26,6 +26,9 @@ struct Arm {
     // tables: {slot id, base id 1..26}.
     std::vector<std::pair<int64_t, int64_t>> track_bases;
 
+    // The launcher's folder of career backups, as the game opens it; empty when not named.
+    std::string backups;
+
     bool armed(std::string_view capability) const;
     // Whether `addon` listed `capability`.
     bool allows(std::string_view addon, std::string_view capability) const;
@@ -43,6 +46,9 @@ struct TrackSlot {
 inline constexpr int64_t GRANT_LIFE = 12 * 3600;
 // How far the launcher's clock may run ahead of the game's.
 inline constexpr int64_t GRANT_SKEW = 300;
+
+// The one addon the launcher starts a room for (its multiplayer/grant.rs), whose name the launcher's own calls have too.
+inline constexpr const char *ROOM_ADDON = "swofty.f1m-multiplayer";
 
 struct Grant {
     std::string nonce;

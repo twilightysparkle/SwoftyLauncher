@@ -172,8 +172,9 @@ test("a room's career that did not load is told with what to do, also when the c
         }]))),
     };
     const unloaded = define("std/unloaded.js", { "../lib/log": quietLog, "../lib/game": game }, { document });
-    let feed = null;
-    unloaded.listen({ listen: (event, fn) => { assert.strictEqual(event, "career.load_failed"); feed = fn; } });
+    const feeds = {};
+    unloaded.listen({ listen: (event, fn) => { feeds[event] = fn; } });
+    const feed = feeds["career.load_failed"];
     feed({ restored: false });
     const preact = { h: (type, props) => props, render: (props) => drawn.push(props) };
     assert.strictEqual(await unloaded.install({ modules: { preact } }), true);
@@ -183,4 +184,8 @@ test("a room's career that did not load is told with what to do, also when the c
     assert.strictEqual(last.richDescription, unloaded.RESTORED);
     last.onDefaultOK();
     assert.strictEqual(drawn.pop(), null);
+    feeds["career.no_backup"]({ addon: "you.swap", reason: "there is not enough free space on the disk" });
+    const kept = drawn.pop();
+    assert.strictEqual(kept.title, unloaded.NO_BACKUP_TITLE);
+    assert.strictEqual(kept.richDescription, "you.swap wanted to put another career in. Your career stays as it is. The backup failed: there is not enough free space on the disk.");
 });

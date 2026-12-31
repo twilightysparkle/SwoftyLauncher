@@ -95,6 +95,7 @@ fn status_lines_show_activity_status_or_last_seen() {
             text: "In F1 25".into(),
             room: None,
             game: None,
+            addon: None,
         }),
         since: NOW,
     });
@@ -431,6 +432,7 @@ fn doing(kind: ActivityKind, game: Option<&str>) -> Activity {
         text: String::new(),
         room: None,
         game: game.map(str::to_owned),
+        addon: None,
     }
 }
 
@@ -532,6 +534,7 @@ fn an_f1_manager_room_is_a_shared_career_wherever_it_shows_and_f1_25_stays_as_it
                 text: "In a race room · 3/10".into(),
                 room: Some(room("shared_career", Some("f1_manager_24"))),
                 game: Some("f1_manager_24".into()),
+                addon: None,
             }),
             since: NOW,
         }),

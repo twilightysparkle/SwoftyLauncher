@@ -115,7 +115,7 @@ void boot_route_flow(uint32_t hash, uint32_t to, uint64_t node)
         BootOverlay overlay = boot_overlay();
         char line[512];
         br::left_text(line, sizeof line, GetTickCount64() - since, overlay.listed, file_replaced(br::kGroupArchive),
-                      overlay.replaced, ftue_hold.exchange(nullptr));
+                      overlay.replaced, ftue_hold.exchange(nullptr), game_closing());
         swofty::log("%s", line);
     }
 }

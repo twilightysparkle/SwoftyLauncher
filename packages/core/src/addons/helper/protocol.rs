@@ -25,6 +25,8 @@ pub(super) struct Live {
     pub(super) lines: Receiver<String>,
     pub(super) next: u64,
     pub(super) profile: ProfileInfo,
+    /// The call being answered is an event of a control the player used.
+    pub(super) by_player: bool,
 }
 
 #[derive(Deserialize)]

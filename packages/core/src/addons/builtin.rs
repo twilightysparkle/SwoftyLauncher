@@ -89,10 +89,13 @@ pub fn is_loader(dir: &Path) -> bool {
 pub fn loader_files(dir: &Path) -> Result<BTreeMap<String, PathBuf>> {
     fn walk(dir: &Path, prefix: &str, out: &mut BTreeMap<String, PathBuf>) -> Result<()> {
         for entry in std::fs::read_dir(dir).map_err(io_err(dir))? {
-            let path = entry.map_err(io_err(dir))?.path();
+            let entry = entry.map_err(io_err(dir))?;
+            let path = entry.path();
             let name = path.file_name().expect("has a name").to_string_lossy();
             let rel = format!("{prefix}{name}");
-            if path.is_dir() {
+            // The listing says what an entry is, except where a link leads.
+            let kind = entry.file_type().map_err(io_err(&path))?;
+            if kind.is_dir() || (kind.is_symlink() && path.is_dir()) {
                 walk(&path, &format!("{rel}/"), out)?;
             } else {
                 out.insert(rel, path);

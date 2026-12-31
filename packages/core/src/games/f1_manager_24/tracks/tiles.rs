@@ -426,6 +426,39 @@ pub fn missing_in(addon_dir: &Path, add: &[String]) -> (Vec<String>, Vec<String>
     (missing, unreadable)
 }
 
+/// The files of the containers in the addon's `paks/` that hold any of `levels`, as paths in the addon.
+pub fn holding(addon_dir: &Path, levels: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    if levels.is_empty() {
+        return out;
+    }
+    let Ok(entries) = std::fs::read_dir(addon_dir.join("paks")) else {
+        return out;
+    };
+    for e in entries.flatten() {
+        let path = e.path();
+        if !path.extension().is_some_and(|x| x.eq_ignore_ascii_case("utoc")) {
+            continue;
+        }
+        let holds = Container::open(&path, None).is_ok_and(|c| {
+            c.files()
+                .iter()
+                .filter_map(|f| swofty_formats::unreal::iostore::package_name(&f.path))
+                .any(|name| levels.contains(&name))
+        });
+        if !holds {
+            continue;
+        }
+        for ext in ["utoc", "ucas", "pak"] {
+            let file = path.with_extension(ext);
+            if let Some(name) = file.file_name().filter(|_| file.is_file()) {
+                out.push(format!("paks/{}", name.to_string_lossy()));
+            }
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -225,6 +225,20 @@ The smaller helper is in [Your first addon](./first-addon).
 - Simplified for Swofty's `mods` section shows as **Importer** on the **My tools** page. Every other addon's sections show there too, marked **Added by** the addon.
 - The block takes no other keys: an unknown key fails the manifest.
 
+## F1 Manager 2024
+
+The same `launcher` block works in an [F1 Manager 2024 addon](/f1-manager-2024/addons/manifest#launcher-plugin). This page and the pages under it describe F1 25 where they name it. These things differ:
+
+- `hello` carries `game`, which is `"f1_manager_24"` or `"f1_25"`. Older launchers leave it out. In Rust, `cx.game_id()` answers it.
+- `build` is refused in the manifest, so there is no build hook.
+- `commands` are not added to `swofty`.
+- The profile and its state are F1 Manager 2024's own.
+- `game_dir` is the copy Play uses. `addon_game_dir` is the addon's data folder, the one `plugins.json` gives its DLLs.
+- `game_status` watches `F1Manager24.exe`, with no `session`.
+- `save_dir` and `steam_save_dir` are the game's `SaveGames` folder, the same for every profile.
+- `profile_tracks` lists the tracks addons added to the active profile's last build, without the game's own tracks.
+- `game_is_stock` answers `false`, and `game_original` and `game_original_lang` answer that the game is not available.
+
 ## The map
 
 - **[The protocol](./launcher-api/protocol)**: messages, the session, and how the launcher runs the plugin. {#the-protocol}

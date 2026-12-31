@@ -293,6 +293,33 @@ impl Plain {
         out
     }
 
+    /// Writes a generation that is `m` with `bytes` as its container `name`. The request to put that container in
+    /// place of the loaded one, only while the loaded one is still the one of `m`, is the caller's to write.
+    pub(crate) fn replace_container(
+        &self,
+        m: &Manifest,
+        name: &str,
+        bytes: Vec<u8>,
+        now: i64,
+    ) -> Result<inject::Request> {
+        let base = m.container(name).map(|c| c.sha256.clone()).unwrap_or_default();
+        let n = self.next_generation();
+        let changed = Changed {
+            bytes,
+            base_sha256: base.clone(),
+        };
+        self.write_rewritten(m, n, &BTreeMap::from([(name.to_owned(), changed)]), now)?;
+        self.pin(n, "rewrite")?;
+        Ok(inject::Request {
+            id: format!("r{now}-{name}"),
+            generation: n,
+            container: name.to_owned(),
+            replace: true,
+            remove: false,
+            base_sha256: Some(base).filter(|h| !h.is_empty()),
+        })
+    }
+
     fn write_rewritten(
         &self,
         m: &Manifest,

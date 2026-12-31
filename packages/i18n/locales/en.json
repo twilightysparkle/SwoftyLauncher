@@ -1,3 +1,7 @@
 {
-  "_language": "English"
+  "_language": "English",
+  "Friends": "Friends",
+  "Lets this add-on see your friends and invite them": "Lets this add-on see your friends and invite them",
+  "{name} invited you to {addon} in {game}": "{name} invited you to {addon} in {game}",
+  "Invited you to {addon} in {game}": "Invited you to {addon} in {game}"
 }

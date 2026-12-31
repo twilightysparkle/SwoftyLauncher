@@ -13,7 +13,7 @@ pub struct Plan {
     pub warnings: Vec<String>,
 }
 
-fn glob_match(pattern: &str, id: &str) -> bool {
+pub(crate) fn glob_match(pattern: &str, id: &str) -> bool {
     match pattern.strip_suffix('*') {
         Some(prefix) => id.starts_with(prefix),
         None => pattern == id,

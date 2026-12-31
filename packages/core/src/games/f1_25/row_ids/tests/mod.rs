@@ -16,6 +16,7 @@ mod owners;
 mod registry;
 mod rooms;
 mod seed;
+mod spare;
 mod tracks;
 mod unlocks;
 

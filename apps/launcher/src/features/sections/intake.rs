@@ -212,8 +212,15 @@ impl Shell {
         if paths.is_empty() {
             return;
         }
-        if self.games.side().is_some() {
-            return self.install_side(paths, window, cx);
+        let importers = self
+            .games
+            .side()
+            .map(|side| side.library.registry.iter().any(|e| e.plugin.is_some()));
+        if let Some(importers) = importers {
+            return match importers {
+                true => self.drop_on_side(paths, window, cx),
+                false => self.install_side(paths, window, cx),
+            };
         }
         let store = self.store.clone();
         let registry = self.library.registry.clone();
@@ -278,6 +285,75 @@ impl Shell {
                 s.reload(cx);
                 if let Some(id) = fresh.first() {
                     s.show_addon(id, cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+        cx.notify();
+    }
+
+    // A drop on a game with addons that import files: theirs go to them, the rest install as addons.
+    fn drop_on_side(&mut self, paths: Vec<PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
+        let registry = self.lib().registry.clone();
+        let profile = self.lib().profile.clone();
+        let from = self.host_from();
+        let shared: Shared = Arc::new(Mutex::new(Some((
+            0.,
+            trf!(
+                "Importing {items}",
+                items = trn(paths.len(), "{count} item", "{count} items")
+            ),
+        ))));
+        let reporter = Reporter(shared.clone());
+        self.follow_progress(shared, cx);
+        cx.spawn_in(window, async move |this, cx| {
+            let (done, failed, rest) = cx
+                .background_executor()
+                .spawn(async move {
+                    let _clears = ClearsProgress(reporter.0.clone());
+                    let (batches, mut rest) = import::route_all(&registry, &profile, &paths);
+                    let (mut done, mut failed) = (Vec::new(), Vec::new());
+                    for (route, paths) in batches {
+                        let importer = match &route {
+                            Route::Addon => None,
+                            Route::Importer(id) => {
+                                registry.get(id).and_then(|e| e.addon.importer()).map(|i| (id, i))
+                            }
+                        };
+                        let Some((id, importer)) = importer else {
+                            rest.extend(paths);
+                            continue;
+                        };
+                        let result = from.host(id, &profile, None).and_then(|h| {
+                            importer
+                                .import(&h.cx(), &paths, &reporter)
+                                .map_err(|e| e.to_string())
+                        });
+                        match result {
+                            Ok(lines) => done.extend(lines),
+                            Err(e) => {
+                                crate::app::app_log::action("import")
+                                    .addon(id)
+                                    .files(&paths)
+                                    .failed(&e);
+                                failed.push(e)
+                            }
+                        }
+                    }
+                    (done, failed, rest)
+                })
+                .await;
+            this.update_in(cx, |s, window, cx| {
+                if !done.is_empty() {
+                    window.notify(Notification::success(done.join("\n")), cx);
+                }
+                if !failed.is_empty() {
+                    window.notify(Notification::error(failed.join("\n")), cx);
+                }
+                match rest.is_empty() {
+                    true => s.reload_lib(cx),
+                    false => s.install_side(rest, window, cx),
                 }
             })
             .ok();

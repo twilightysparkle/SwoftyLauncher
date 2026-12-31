@@ -13,6 +13,7 @@ use swofty_core::online::multiplayer::client::RoomListing;
 use swofty_i18n::{tr, trf, trn};
 
 use super::authors::Trail;
+use super::pictures::Pictures;
 use super::*;
 use crate::services::library::Library;
 use crate::shell::Shell;
@@ -417,8 +418,8 @@ pub(crate) struct Feed {
     pub(super) fetching: bool,
     /// Something changed while a fetch was under way, so another follows it.
     pub(super) fetch_again: bool,
-    /// Whether the catalog's pictures are being loaded.
-    pub(super) pictures: bool,
+    /// The catalog's pictures while they are being loaded.
+    pub(super) pictures: Option<Arc<Pictures<Arc<Image>>>>,
     pub(super) checked: Option<Instant>,
     pub(super) fetched_at: Option<SystemTime>,
     pub(super) live: bool,
@@ -443,7 +444,7 @@ impl Feed {
         self.visit = Arc::default();
         self.fetching = false;
         self.fetch_again = false;
-        self.pictures = false;
+        self.close_pictures();
         self.syncing = false;
         self.sync_again = false;
         self.checked = None;
@@ -451,6 +452,12 @@ impl Feed {
 
     pub(super) fn begin_fetch(&mut self) -> bool {
         !std::mem::replace(&mut self.fetching, true)
+    }
+
+    pub(super) fn close_pictures(&mut self) {
+        if let Some(pictures) = self.pictures.take() {
+            pictures.close();
+        }
     }
 
     /// Asks for a list newer than now: true to fetch it now, else it is fetched after the one under way.
@@ -461,10 +468,6 @@ impl Feed {
 
     pub(super) fn take_again(&mut self) -> bool {
         std::mem::take(&mut self.fetch_again)
-    }
-
-    pub(super) fn begin_pictures(&mut self) -> bool {
-        !std::mem::replace(&mut self.pictures, true)
     }
 
     pub(super) fn fetched(&mut self, trouble: Option<Trouble>, listed: bool) {

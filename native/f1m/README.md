@@ -79,6 +79,14 @@ UE4SS follows the jump at a hooked `UGameEngine::Tick` and reads the bytes of th
 instruction. Every hook into the game goes through a relay on a 64 KiB boundary (`core/hook_slot.hpp`), so those bytes
 are never a jump or a call whatever address the core loads at or wherever its code is linked.
 
+## Handlers and a full stack
+
+The crash context and the exit record are called for every exception, on threads that may have next to no stack left.
+Each first looks at what is left and takes no stack to do it. The crash context writes a whole record from 6 KB up, a few
+lines saying there was too little to examine the fault from 2 KB up, and nothing below that; the exit record notes an
+exception from 4 KB up. A fault raised inside either on the same thread is passed on at once. This takes the two handlers
+off the end of the stack; it does not give a thread more of it.
+
 ## Stack reserve
 
 Windows grows a stack through the few guard pages it keeps below the part in use. Another thread that reads one uses it

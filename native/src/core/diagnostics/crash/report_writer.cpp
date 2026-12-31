@@ -201,8 +201,14 @@ static void finish()
     if (step == DUMP_STEP && report_writer.dump_file != INVALID_HANDLE_VALUE) {
         CloseHandle(report_writer.dump_file);
         report_writer.dump_file = INVALID_HANDLE_VALUE;
-        DeleteFileW(report_writer.dump_path);
-        report_writer.out.put("\n== Minidump\n  not written: the writer faulted while writing it\n");
+        if (report_writer.writing_part) {
+            DeleteFileW(report_writer.part_path);
+            report_writer.out.put("\n== Minidump\n  the writer faulted writing a smaller one; the first is kept\n");
+        } else {
+            DeleteFileW(report_writer.dump_path);
+            report_writer.out.put("\n== Minidump\n  not written: the writer faulted while writing it\n");
+        }
+        report_writer.writing_part = false;
     }
     char w[512];
     where_into(w, sizeof w, report_writer.fault_ip, false);

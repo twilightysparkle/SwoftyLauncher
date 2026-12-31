@@ -155,6 +155,15 @@ private:
     size_t at_ = 0;
 };
 
+// The line when a view model is switched off. closed: the game was closing, which switches it off too.
+inline void off_text(char *out, size_t cap, const char *what, uint64_t ms, bool closed)
+{
+    if (closed)
+        std::snprintf(out, cap, "[screen] %s still on after %.1f s when the game was closed", what, double(ms) / 1000);
+    else
+        std::snprintf(out, cap, "[screen] %s off after %.1f s", what, double(ms) / 1000);
+}
+
 // The instances of one view model that are on. Atomics only: the load-stall thread reads it while a game thread may be
 // stopped for good.
 class OpenViews {

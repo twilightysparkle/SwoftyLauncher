@@ -22,3 +22,5 @@ pub const PROFILE_HEADS: &str = "profile_heads";
 pub const SAVE_DIR: &str = "save_dir";
 // Listed when the host answers the `user` call (signed-in launcher account).
 pub const USER: &str = "user";
+// Listed when the host answers the launcher API calls (`social::METHODS`).
+pub const LAUNCHER_API: &str = "launcher_api";

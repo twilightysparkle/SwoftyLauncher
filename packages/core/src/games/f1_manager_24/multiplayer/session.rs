@@ -7,8 +7,9 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use super::{ADDON_ID, AddonAt};
+use super::{ADDON_ID, AddonAt, Room};
 use crate::games::f1_manager_24::addons::Store;
+use crate::games::f1_manager_24::tracks::ids;
 use crate::online::multiplayer::matching::{ROOM_PROFILE, is_room_profile};
 
 /// The file in the multiplayer addon's data folder that names the profile a room session left.
@@ -120,6 +121,17 @@ pub fn play_room_set(root: &Path, set: &[AddonAt], now: i64) -> Result<Vec<Strin
     Ok(lines)
 }
 
+/// Has a room session's build give the tracks the ids the host's game has, when this player is a guest and the room
+/// says them; otherwise this install's own.
+pub fn play_room_tracks(root: &Path, room: Option<&Room>) -> Result<(), String> {
+    let api = crate::games::f1_manager_24::native::api_on();
+    match room.filter(|r| api && !r.host && !r.track_ids.is_empty()) {
+        Some(r) => ids::lend(root, &r.track_ids),
+        None => ids::take_back(root),
+    }
+    .map_err(|e| e.to_string())
+}
+
 /// Switches back to the profile a room session left, once the session is over. Nothing when no session left one,
 /// or, unless `over`, while the session that left it started less than [`START_GRACE`] before `now`.
 pub fn play_own(root: &Path, over: bool, now: i64) -> Vec<String> {
@@ -131,6 +143,10 @@ pub fn play_own(root: &Path, over: bool, now: i64) -> Vec<String> {
     if !over && now.saturating_sub(back.at) < START_GRACE {
         return Vec::new();
     }
+    let mut lines = Vec::new();
+    if let Err(e) = ids::take_back(root) {
+        lines.push(format!("could not go back to your own track ids: {e}"));
+    }
     let to = match store.profile_names() {
         Ok(names) if names.contains(&back.back_to) && back.back_to != ROOM_PROFILE => back.back_to,
         _ => store.back_from_room(ROOM_PROFILE),
@@ -138,8 +154,19 @@ pub fn play_own(root: &Path, over: bool, now: i64) -> Vec<String> {
     match store.switch_profile(&to) {
         Ok(()) => {
             std::fs::remove_file(&path).ok();
-            vec![format!("your addons are back on ({to})")]
+            lines.push(format!("your addons are back on ({to})"));
         }
-        Err(e) => vec![format!("could not turn your addons back on ({to}): {e}")],
+        Err(e) => lines.push(format!("could not turn your addons back on ({to}): {e}")),
+    }
+    lines
+}
+
+/// Before every build for a start: only the room's own addons are built with the ids the host lent. A lent list left by
+/// a session whose end failed or was never seen goes now, and a start that can't get rid of it is refused, since a
+/// career would get races on another track's id.
+pub fn own_track_ids(root: &Path) -> crate::Result<()> {
+    match is_room_profile(&Store::new(root).active_profile()) {
+        true => Ok(()),
+        false => ids::take_back(root),
     }
 }

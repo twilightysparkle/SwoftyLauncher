@@ -54,8 +54,11 @@ void enough_memory_changes_nothing()
     expect(f.give == FULL && !f.reduced && pc.asked.empty(), "640 MiB left: the whole block, nothing tried");
     f = with(337, 4096);
     expect(f.give == FULL && !f.reduced && pc.asked.size() == 1, "a page file that can grow: the whole block after one try");
-    f = with(600, 576);
-    expect(f.give == FULL && !f.reduced, "the block and its room just fit: the whole block");
+    f = with(512, 512);
+    expect(f.give == FULL && !f.reduced && pc.asked == std::vector<uint64_t>{FULL},
+           "the block alone just fits: the whole block, as without the guard");
+    f = with(511, 511);
+    expect(f.give == 384 * sp::kMiB - sp::kHeader && f.reduced && f.fits, "the block does not fit: 384 MiB");
     pc = {false, 0, 0, 0, 1, {}};
     f = sp::fit(FULL, WINDOWS);
     expect(f.give == FULL && !f.reduced && pc.asked.empty(), "what is left cannot be read: the whole block");
@@ -66,10 +69,10 @@ void enough_memory_changes_nothing()
 
 void a_smaller_size_is_one_that_fits()
 {
-    // What was left in the crashes that logged it (reports 10969, 10045 and 10946).
+    // What was left in the crashes that logged it (reports 11497, 10045 and 10946).
     const struct {
         uint64_t left, give;
-    } crashes[] = {{526, 384}, {443, 256}, {337, 256}, {265, 192}};
+    } crashes[] = {{478, 384}, {443, 256}, {337, 256}, {265, 192}};
     for (auto &c : crashes) {
         sp::Fit f = with(c.left, c.left);
         expect(f.give == c.give * sp::kMiB - sp::kHeader && f.reduced && f.fits,

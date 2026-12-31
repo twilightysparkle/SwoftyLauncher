@@ -18,7 +18,9 @@
 #include "core/diagnostics/perf.hpp"
 #include "core/hud/room_cover.hpp"
 #include "core/hud/text_entry.hpp"
+#include "core/frontend/popup/head_logic.hpp"
 #include "core/frontend/popup/message_system.hpp"
+#include "core/runtime/loader/mixins.hpp"
 #include "core/frontend/ui_vm.hpp"
 #include "core/hud/race_hud.hpp"
 #include "core/career/my_team/my_team.hpp"
@@ -88,6 +90,15 @@ constexpr unsigned TOAST_SECONDS[] = {2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 30};
 thread_local bool opening;
 
 uintptr_t rel32(uintptr_t at) { return at + 4 + *reinterpret_cast<const int32_t *>(at); }
+
+bool construct_head(uintptr_t at)
+{
+    return head_matches(reinterpret_cast<const uint8_t *>(at), CONSTRUCT_HEAD, sizeof CONSTRUCT_HEAD, [at](size_t i) {
+        uintptr_t start = 0;
+        auto under = runtime::loader::original_bytes_at(at + i, start);
+        return under ? int((*under)[at + i - start]) : -1;
+    });
+}
 
 Handle *construct_hook(void *s, Handle *out, FixedId *id, Callback *cb, const char *a5, uint64_t a6)
 {
@@ -467,8 +478,7 @@ void MessageSystem::setup()
         a_make_str = rel32(motd + MOTD_MAKE_STR);
         a_set_attr = rel32(motd + MOTD_SET_ATTR);
     }
-    if (!motd || !a_release || !swofty::mem::in_image(a_construct) ||
-        memcmp(reinterpret_cast<const void *>(a_construct), CONSTRUCT_HEAD, sizeof CONSTRUCT_HEAD)) {
+    if (!motd || !a_release || !swofty::mem::in_image(a_construct) || !construct_head(a_construct)) {
         swofty::log("[popup] the message system did not resolve (poster %s, release %s, constructor %s); popup.show "
                     "reports unavailable",
                     motd ? "found" : "missing", a_release ? "found" : "missing", a_construct ? "shape differs" : "missing");
@@ -573,6 +583,7 @@ void popup_tick()
     frontend::popup::messages.toast_test_tick();
     hud::race_hud::state.tick();
     frontend::popup::messages.tick();
+    frontend::popup::text_box_tick();
     career::my_team::switch_tick();
 }
 

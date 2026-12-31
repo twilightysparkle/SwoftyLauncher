@@ -113,7 +113,7 @@ pub(crate) fn search_id(search: &Search, fallback: &str) -> String {
 impl Shell {
     fn current_view(&self) -> Option<(String, String, Arc<View>, u64)> {
         let i = self.open_section()?;
-        let s = self.library.sections.get(i)?;
+        let s = self.lib().sections.get(i)?;
         let key = format!("{}/{}", s.addon, s.spec.id);
         let view = self.addon_views.views.get(&key)?.as_ref().ok()?.clone();
         let generation = self.addon_views.generations.get(&key).copied().unwrap_or(0);
@@ -121,10 +121,13 @@ impl Shell {
     }
 
     fn image_roots(&self, addon: &str) -> ImageRoots {
-        ImageRoots([
-            self.store.addon_cache_dir(addon),
-            self.store.addon_data_dir(addon),
-        ])
+        ImageRoots(match self.host_from().side {
+            Some((home, _)) => [home.addon_cache_dir(addon), home.addon_data_dir(addon)],
+            None => [
+                self.store.addon_cache_dir(addon),
+                self.store.addon_data_dir(addon),
+            ],
+        })
     }
 
     pub(crate) fn find_form(&self, addon: &str, section: &str, id: &str) -> Option<Form> {

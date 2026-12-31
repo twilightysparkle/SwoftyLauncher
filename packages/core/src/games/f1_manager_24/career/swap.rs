@@ -45,7 +45,8 @@ pub fn customs(root: &Path) -> Vec<Custom> {
 /// The custom tracks of the addons `source` has on, with their records checked against `schemas`.
 pub fn customs_of(source: &dyn Source, schemas: &records::Schemas) -> Vec<Custom> {
     let (on, _) = source.on();
-    let resolved = records::resolve(&on, schemas, &source.picks());
+    let mut resolved = records::resolve(&on, schemas, &source.picks());
+    source.known_tracks().apply(&mut resolved);
     resolved
         .of("track")
         .iter()

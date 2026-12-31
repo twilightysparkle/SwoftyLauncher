@@ -1062,6 +1062,14 @@ inline const char *decal_service_text(uint8_t st)
     return st < sizeof NAMES / sizeof *NAMES ? NAMES[st] : "unknown";
 }
 
+// A decal object's set (kNoDecalSet none) and area.
+inline void decal_ids(const DecalEntry &e, uint16_t &set, uint32_t &area)
+{
+    const uint8_t *bytes = reinterpret_cast<const uint8_t *>(e.word);
+    std::memcpy(&set, bytes + kDecalSet, sizeof set);
+    std::memcpy(&area, bytes + kDecalArea, sizeof area);
+}
+
 // What one request's decal wait reads, from the end of the line that names the request. `words` adds each decal
 // object's first bytes.
 inline void decal_detail_text(stall_order::Out &o, const DecalWait &d, bool words = true)
@@ -1089,11 +1097,9 @@ inline void decal_detail_text(stall_order::Out &o, const DecalWait &d, bool word
         if (!e.read)
             o.put(" not readable");
         else {
-            const uint8_t *bytes = reinterpret_cast<const uint8_t *>(e.word);
             uint16_t set = 0;
             uint32_t area = 0;
-            std::memcpy(&set, bytes + kDecalSet, sizeof set);
-            std::memcpy(&area, bytes + kDecalArea, sizeof area);
+            decal_ids(e, set, area);
             if (set == kNoDecalSet)
                 o.put(" set id none, area id %u:", unsigned(area));
             else

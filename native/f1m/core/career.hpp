@@ -2,7 +2,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -56,6 +58,8 @@ inline constexpr uintptr_t START_PARAMS_STRINGS[] = {0x600, 0x610, 0x630};
 inline constexpr size_t FSTRING_SIZE = 0x10, OPTIONAL_STRING_SIZE = 0x18, OPTIONAL_SET = 0x10, DELEGATE_SIZE = 0x20;
 // std-owned slots are the std's name after this prefix, so they never take one of the player's.
 inline constexpr const char *SLOT_PREFIX = "swofty_";
+// The slot names of the multiplayer rooms begin with this.
+inline constexpr std::string_view ROOM_SLOTS = "mp-";
 inline constexpr size_t MAX_SLOT_NAME = 32;
 } // namespace career
 
@@ -65,6 +69,9 @@ struct SlotSites {
 
 // The game slot for a std slot name (a-z, 0-9, _ and -, up to MAX_SLOT_NAME), or empty when the name is not one.
 std::string slot_for(std::string_view name);
+// The slot `name` of the addon `addon`, which no other addon and no room reaches; empty also for a name that begins with
+// mp-, as the rooms' do.
+std::string slot_for(std::string_view name, const std::string &addon);
 
 // busy: the game writes or loads a save. asked: it has an autosave to start, which it tries every tick and may fail to for as
 // long as it likes. With autosaves off it keeps the ones asked for and never starts them, so they are no.
@@ -128,6 +135,10 @@ Status tell_tables(Platform &p, uintptr_t notice, const Reflection &r, uintptr_t
 Status career_to_save(Platform &p, const CareerSites &s, uintptr_t handler, const void *bytes, size_t size, std::string *file,
                       const std::string &career_id = {}, bool *lost = nullptr);
 
+// The running career as the save file the game would write for it now, its session in a race weekend included. Nothing is
+// loaded for it. The career's two older copies are left out.
+Status running_to_save(Platform &p, const CareerSites &s, uintptr_t handler, std::string *file);
+
 // 32 hex digits, as the game makes a CareerID.
 bool valid_career_id(std::string_view id);
 // The CareerID of the career `handler` holds; empty when it does not read.
@@ -138,7 +149,14 @@ std::string running_career_id(Platform &p, uintptr_t handler);
 struct ImportAs {
     std::string career;
     bool own = false;
+    // The addon that asked for it: the running career is backed up under its name first, and the game autosaves the new one
+    // as any other. Empty for a multiplayer room's own calls, which keep the player's autosave instead (AutosaveCopy).
+    std::string backup_for = {};
+    // Whose last export an import in place compares the running career with.
+    std::string by = {};
     bool owned() const { return own && !career.empty(); }
+    // Whether it is somebody else's career, which must not reach the player's autosave.
+    bool received() const { return !owned() && backup_for.empty(); }
 };
 
 // Frees the images the game's own loads left in the database manager's file store; nothing when the handler is busy.
@@ -226,10 +244,40 @@ public:
 
     static constexpr size_t MAX_OLD = 8;
 
-private:
     // The autosave and its time; nothing in `file` when there is none.
     Status read(std::optional<std::string> *file, std::filesystem::file_time_type *time) const;
+
+private:
     std::filesystem::path saves_, dir_;
+};
+
+// The running career's save file, kept before an addon puts another career in its place: <UTC time>-before-addon-<kind>-
+// <addon id>.sav in the launcher's folder of career backups. The first copy of a game start is `first`, the first of any
+// other career in the same start `career`, and the rest `again`. Only files of these names are ever removed.
+class CareerBackups {
+public:
+    static constexpr const char *FIRST = "first", *CAREER = "career", *AGAIN = "again";
+    // How many of each kind stay, the newest ones: a start has one `first`.
+    static constexpr size_t STARTS = 10, CAREERS = 8, AGAINS = 4;
+    // What has to be free on the disk besides the file.
+    static constexpr uint64_t SPARE = uint64_t(64) << 20;
+
+    // Begins a game start. `space`, for the tests: the bytes free where `dir` is.
+    void set(std::filesystem::path dir, std::function<uint64_t(const std::filesystem::path &)> space = {});
+    // Whether this start has copied the autosave that was written at `time`.
+    bool has_autosave(std::filesystem::file_time_type time) const { return autosave_ == time; }
+    void took_autosave(std::filesystem::file_time_type time) { autosave_ = time; }
+    // Writes the copy, flushed to the disk, and then removes what is too old. `name` is the file's.
+    Status keep(const std::string &file, const std::string &career, const std::string &addon, int64_t now, std::string *name);
+
+private:
+    void prune(const std::string &written) const;
+    std::filesystem::path dir_;
+    std::function<uint64_t(const std::filesystem::path &)> space_;
+    // This start's first copy, and the careers it has a copy of.
+    std::string first_;
+    std::set<std::string> careers_;
+    std::optional<std::filesystem::file_time_type> autosave_;
 };
 
 void remove_slot(const std::filesystem::path &saves, const std::string &slot);

@@ -7,6 +7,7 @@ pub mod manifest;
 pub mod ops;
 pub mod option;
 pub mod run_helper;
+pub mod social;
 pub mod view;
 
 pub const GAME_ID: &str = game::F1_25.id;

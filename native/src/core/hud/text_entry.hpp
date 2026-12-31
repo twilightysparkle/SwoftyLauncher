@@ -47,6 +47,11 @@ struct State {
         logged.store(false);
     }
 
+    // For a box the core opened itself and knows the end of.
+    void keep(uint64_t now) { until.store(now + IDLE_MS); }
+
+    void end() { until.store(0); }
+
     bool active(uint64_t now) const { return now < until.load(); }
 
     void key(uint32_t vk, uint64_t now)

@@ -15,6 +15,8 @@ bool ui_vm_ready();
 bool ui_vm_attach(const std::string &screen);
 void *ui_vm_native(const swofty::ui::ViewModel &model);
 bool ui_vm_set_path(const std::string &path, int type, const void *value);
+// The text of the string node at `path`, read with the game's own function at `reader` (Vm_Link_RegistryNode).
+bool ui_vm_read_string(const std::string &path, uintptr_t reader, std::string &out);
 // Binds the reference leaf at `path` to the node at `target` (a node_ref_logic.hpp Result as int).
 int ui_vm_set_ref(const std::string &path, const std::string &target);
 uintptr_t ui_vm_node_token(const std::string &path);

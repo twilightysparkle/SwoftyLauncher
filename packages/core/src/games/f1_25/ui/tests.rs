@@ -1107,6 +1107,8 @@ fn resume_rows() -> Vec<crate::stdlib::careers::ResumeRow> {
         race: Some(4),
         played: Some(1_795_093_120),
         addons: Vec::new(),
+        sponsors: Vec::new(),
+        sponsors_only: false,
     };
     vec![
         row(0, "driver", "Nigel Mansell", "ready", "Ready"),

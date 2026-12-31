@@ -168,6 +168,19 @@ pub struct Launcher {
 }
 
 impl Launcher {
+    /// What every game's manifest refuses in `launcher`, past the program paths.
+    pub fn check(&self) -> std::result::Result<(), String> {
+        if self.program.is_empty() {
+            return Err("launcher.program names no program".into());
+        }
+        match self.imports.iter().find(|e| e.is_empty() || e.contains('.')) {
+            Some(e) => Err(format!(
+                "launcher.imports: {e:?} must be an extension without the dot"
+            )),
+            None => Ok(()),
+        }
+    }
+
     pub fn program(&self) -> Option<&str> {
         self.program.get(std::env::consts::OS).map(String::as_str)
     }

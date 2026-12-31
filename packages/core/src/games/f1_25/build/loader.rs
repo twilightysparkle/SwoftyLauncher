@@ -270,6 +270,7 @@ impl Pipeline<'_, '_> {
                         order.as_slice(),
                         aliases,
                         pending.as_ref(),
+                        &built.sponsors,
                     ) {
                         Some((needs, rows)) => {
                             built.lines.push(format!(
@@ -386,6 +387,9 @@ impl Pipeline<'_, '_> {
                         "database: {LOADER_DIR}/{} maps {n} earlier row id(s) to the ids the rows have now, so saves made under the earlier ids load",
                         crate::row_ids::ALIASES_FILE
                     ));
+                }
+                if let Some((rel, src)) = crate::row_ids::write_spare_ids(&built.overlay, &edits.spare_ids)? {
+                    built.plan.loader.insert(rel, src);
                 }
                 if let Some(ids) = lent_ids
                     .as_ref()

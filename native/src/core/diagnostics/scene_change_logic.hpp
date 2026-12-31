@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 
 // A front end scene change that stays pending, whichever scene it is (the start page, Team HQ, any other): what it
 // waits for, when a load-stall report is due for it, and the line when it gets through after all. Read only.
@@ -27,6 +28,12 @@
 // changed flag, which it clears itself once the job ([[+0xe8]+8]) has done +0x20 of +0x3c pieces, its state +0x38 is not
 // 2 and +0x18 is 1. These are read only where every one of kJobPatterns matches once, so a second report of a wait held
 // by a bake is taken even when nothing the change waits on has moved: two samples show whether the job does.
+//
+// Each car in a decal wait also gets its livery id and its decals as set:area. In eWaitForVehicleComponent (3) the
+// report says which of the four things the state waits for is unmet: the decal component found (service+0x8), ready,
+// no pending piece or changed flag, and the service's "body" entry resolving. A bake job also gets its result as it is in
+// memory now ([job+0x10]) beside the copy its poll callback made, and the callback's +0x39. A value that cannot be read
+// is "not read", never no.
 //
 // The objects are read only where the manager's update and its state test match once in the running game, and the camera
 // string only where its test does too; a manager whose change, main scene states or main scene class are not what they
@@ -63,6 +70,24 @@ inline constexpr th::Pattern kJobPatterns[] = {
     {"the decal bake job's end", "0F B6 48 38 80 F9 02 74 ?? 80 78 18 01 75 ?? 41 C6 84 24 A8 01 00 00 00"},
 };
 
+// What state 3 waits for, in the decal service's update (Steam 1.0.145 0x141436bcf), and its "body" lookup
+// (0x141437f90). Each matched once on Steam 1.0.141 and 1.0.145.
+inline constexpr th::Pattern kPartPatterns[] = {
+    {"the decal service's component wait",
+     "4C 8B 4E 08 4D 85 C9 0F 84 ?? ?? ?? ?? 41 80 B9 80 00 00 00 00 0F 84 ?? ?? ?? ?? 41 80 B9 A9 01 00 00 00 0F 84"},
+    {"the decal service's pending pieces wait", "49 8B B9 90 01 00 00 4D 8B B1 98 01 00 00 41 0F B6 99 A8 01 00 00"},
+};
+inline constexpr th::Pattern kBodyPattern = {
+    "the decal service's body lookup",
+    "48 8B 81 E8 01 00 00 48 85 C0 0F 84 ?? ?? ?? ?? 48 8B 40 28 48 85 C0 0F 84 ?? ?? ?? ?? 48 8B 70 30 48 85 F6 0F 84 ?? ?? "
+    "?? ?? 48 8D 0D"};
+// Its name argument, `lea rcx, ["body"]`.
+constexpr uint64_t kBodyNameLea = 42;
+// The game's table of names, in the function that turns a name into the number the lookup compares.
+inline constexpr th::Pattern kNamesPattern = {"the game's name table", "4C 8B 1D ?? ?? ?? ?? 89 C9 49 0F AF 4B 10 48 89 D6"};
+// From kTicketPatterns[0] to the `lea rax, [poll callback]` of the same function.
+constexpr uint64_t kPollLea = 0x21;
+
 // The bake's start (Steam 1.0.145 0x143c796a0): it sets the job's state 2, counts the submission at +0x3c and may make a
 // completion object with an event at +0x8, which the component keeps at +0x1b0. Each matched once on Steam
 // 1.0.141 and 1.0.145. Who then sets the job's end flag has not been read.
@@ -82,6 +107,8 @@ constexpr uint64_t kFenceWord = 0x30;
 constexpr size_t kJobWords = 8;
 
 constexpr uint64_t kCamera = 0x71b8;
+constexpr uint8_t kStatePreload = 2;
+constexpr uint8_t kStatePart = 3;
 constexpr uint8_t kStateBake = 4;
 constexpr uint64_t kServiceComponent = 0x8;
 constexpr uint64_t kComponentChanged = 0x1a8;
@@ -96,13 +123,28 @@ constexpr uint64_t kComponentRequest = 0x1d4;
 constexpr uint64_t kComponentApplied = 0x1d5;
 constexpr uint64_t kComponentBaker = 0xe8;
 constexpr uint64_t kBakerJob = 0x8;
+constexpr uint64_t kServiceBodies = 0x1e8;
+constexpr uint64_t kBodiesOwner = 0x28;
+constexpr uint64_t kBodiesMap = 0x30;
+constexpr uint64_t kMapBegin = 0x28;
+constexpr uint64_t kMapInfo = 0x30;
+constexpr uint64_t kMaxBodies = 4096;
+constexpr uint64_t kNamesBegin = 0x18;
+constexpr uint64_t kNamesEnd = 0x20;
+constexpr uint64_t kMaxNames = 1u << 20;
+constexpr size_t kNameChunk = 256;
+constexpr int kNameChain = 16;
+constexpr uint64_t kJobResult = 0x10;
+constexpr uint64_t kJobPolled = 0x39;
 constexpr uint64_t kJobFlag = 0x18;
 constexpr uint64_t kJobError = 0x1c;
 constexpr uint64_t kJobDone = 0x20;
 constexpr uint64_t kJobState = 0x38;
 constexpr uint64_t kJobTotal = 0x3c;
 constexpr size_t kMaxPending = 256;
-constexpr size_t kShownPieces = 3;
+constexpr size_t kShownPieces = 8;
+// The pieces a poll reads; the rest are for the report.
+constexpr size_t kPolledPieces = 3;
 constexpr uint64_t kPendingMs = 30000;
 constexpr uint64_t kGapMs = 30000;
 constexpr int kReportsPerChange = 2;
@@ -141,6 +183,11 @@ struct Job {
     uint64_t fence = 0, event = 0, queued = 0;
     uint32_t word = 0;
     int signalled = -1;
+    // The poll callback's +0x39, and the result it copies to +0x18, +0x1c and +0x20, read where it is now.
+    bool polled_read = false, live_read = false;
+    uint8_t polled = 0;
+    uint32_t live_done = 0, live_error = 0;
+    uint64_t live_submission = 0;
 };
 
 // The game log's count of one vehicle's bake lines, or -1 where it is not known.
@@ -152,11 +199,14 @@ struct Bake {
     uint8_t ready = 0, changed = 0;
     size_t pending = 0;
     Piece piece[kShownPieces];
+    // 1 yes, 0 no, -1 not read.
+    int found = -1, body = -1;
 };
 
 enum class Camera { unavailable, unread, none, pending };
 
 struct Look {
+    bool report = false;
     bool read = false;
     uint32_t change = 0;
     int fade_required = -1, cutscene = -1;
@@ -168,13 +218,145 @@ struct Look {
     Item item[kItems];
     th::Car cars[th::kShownCars];
     Bake bake[th::kShownCars];
+    // The name table is read once a look: -1 not yet, 0 not read, 1 `body_id` holds.
+    int body_name = -1;
+    uint32_t body_id = 0;
 };
 
 // What of the reading this copy of the game has proven.
 struct Copy {
     th::Image image;
     bool camera = false, cars = false, decals = false, bake = false, job = false, ticket = false, ticket_unmatched = false;
+    bool parts = false, live = false;
+    // Where the game's name table pointer is, and the number it gives "body".
+    uint64_t names = 0;
 };
+
+// The address a `disp32` at `at + before` points at, for an instruction that ends with it; 0 where it cannot be read.
+template <class Read> uint64_t rip_target(Read &read, uint64_t at, uint64_t before)
+{
+    int32_t disp = 0;
+    return at && ms::fetch(read, at + before, disp) ? at + before + 4 + int64_t(disp) : 0;
+}
+
+// Whether the `lea` at `at` leads, through its jump, to the poll callback that copies the 16 bytes at [job+0x10] to
+// job+0x18 (Steam 1.0.145 0x151e27b20, outside the section patterns are scanned in).
+template <class Read> bool poll_proven(Read &read, uint64_t at)
+{
+    uint8_t lea[3] = {}, jump = 0, code[34] = {};
+    if (!ms::fetch(read, at, lea) || lea[0] != 0x48 || lea[1] != 0x8d || lea[2] != 0x05)
+        return false;
+    const uint64_t thunk = rip_target(read, at, 3);
+    if (!thunk || !ms::fetch(read, thunk, jump) || jump != 0xe9)
+        return false;
+    const uint64_t body = rip_target(read, thunk, 1);
+    if (!body || !ms::fetch(read, body, code))
+        return false;
+    constexpr int want[34] = {0x48, 0x83, 0xec, 0x28, 0x48, 0x8b, 0x41, 0x10, 0xc5, 0xf8, 0x10, 0x00,
+                              0xc5, 0xf8, 0x11, 0x41, 0x18, 0x48, 0x8b, 0x41, 0x20, 0x8b, 0x51, 0x3c,
+                              0x48, 0x39, 0xd0, 0x75, -1,   0x44, 0x0f, 0xb6, 0x41, 0x39};
+    for (size_t i = 0; i < sizeof code; i++)
+        if (want[i] >= 0 && code[i] != want[i])
+            return false;
+    return true;
+}
+
+constexpr uint32_t name_hash(const char *text)
+{
+    uint32_t h = 5381;
+    for (; *text; text++)
+        h = h * 33 + uint8_t(*text);
+    return h;
+}
+
+// The number the game's name table (`names` holds its pointer) gives "body"; false where it cannot be read or has none.
+template <class Read> bool read_body_id(Read &read, uint64_t names, uint32_t &id)
+{
+    struct Entry {
+        uint32_t hash, pad;
+        uint64_t node;
+    };
+    struct Node {
+        uint64_t next;
+        uint32_t id;
+        char name[5];
+    };
+    uint64_t table = 0, begin = 0, end = 0;
+    if (!names || !ms::fetch(read, names, table) || !table || !ms::fetch(read, table + kNamesBegin, begin) ||
+        !ms::fetch(read, table + kNamesEnd, end) || !begin || end < begin || (end - begin) % sizeof(Entry) ||
+        (end - begin) / sizeof(Entry) > kMaxNames)
+        return false;
+    const uint64_t total = (end - begin) / sizeof(Entry);
+    Entry chunk[kNameChunk];
+    for (uint64_t first = 0; first < total; first += kNameChunk) {
+        const size_t n = size_t(total - first < kNameChunk ? total - first : kNameChunk);
+        if (!read(begin + first * sizeof(Entry), chunk, n * sizeof(Entry)))
+            return false;
+        for (size_t i = 0; i < n; i++) {
+            if (chunk[i].hash != name_hash("body"))
+                continue;
+            uint64_t at = chunk[i].node;
+            for (int step = 0; at && step < kNameChain; step++) {
+                Node node{};
+                if (!read(at, &node, offsetof(Node, name) + sizeof node.name))
+                    break;
+                if (!std::memcmp(node.name, "body", sizeof node.name)) {
+                    id = node.id;
+                    return true;
+                }
+                at = node.next;
+            }
+        }
+    }
+    return false;
+}
+
+// Whether the service's lookup of "body" gives an entry, as the game's does: a missing link in the chain is no.
+template <class Read> int read_body(Read &read, uint64_t service, uint32_t id)
+{
+    uint64_t at = 0;
+    for (uint64_t offset : {kServiceBodies, kBodiesOwner, kBodiesMap}) {
+        if (!ms::fetch(read, (offset == kServiceBodies ? service : at) + offset, at))
+            return -1;
+        if (!at)
+            return 0;
+    }
+    uint64_t begin = 0, end = 0;
+    if (!ms::fetch(read, at + kMapBegin, begin) || !ms::fetch(read, at + kMapInfo, end) || end < begin || (!begin && end) ||
+        (end - begin) % 8 || (end - begin) / 8 > kMaxBodies)
+        return -1;
+    for (uint64_t i = 0; i < (end - begin) / 8; i++) {
+        uint8_t used = 0;
+        uint64_t entry = 0, value = 0;
+        uint32_t key = 0;
+        if (!ms::fetch(read, end + i, used))
+            return -1;
+        if (!used)
+            continue;
+        if (!ms::fetch(read, begin + i * 8, entry) || !entry || !ms::fetch(read, entry, key))
+            return -1;
+        if (key != id)
+            continue;
+        return ms::fetch(read, entry + 8, value) ? value != 0 : -1;
+    }
+    return 0;
+}
+
+template <class Read> void read_live(Read &read, Job &j)
+{
+    struct {
+        uint32_t done, error;
+        uint64_t submission;
+    } result{};
+    uint64_t at = 0;
+    j.polled_read = ms::fetch(read, j.at + kJobPolled, j.polled);
+    j.live_read = ms::fetch(read, j.at + kJobResult, at) && at && ms::fetch(read, at, result);
+    if (j.live_read) {
+        j.live_done = result.done;
+        j.live_error = result.error;
+        j.live_submission = result.submission;
+    }
+}
 
 template <class Read> void read_ticket(Read &read, uint64_t component, Job &j)
 {
@@ -204,12 +386,15 @@ template <class Read> void read_job(Read &read, uint64_t component, Job &j)
              ms::fetch(read, j.at + kJobError, j.error);
 }
 
-template <class Read> void read_bake(Read &read, uint64_t service, bool job, Bake &b, bool ticket = false)
+template <class Read>
+void read_bake(Read &read, uint64_t service, bool job, Bake &b, bool ticket = false, size_t shown = kPolledPieces)
 {
     b = Bake{};
     uint64_t begin = 0, end = 0;
-    if (!ms::fetch(read, service + kServiceComponent, b.component) || !b.component ||
-        !ms::fetch(read, b.component + kComponentReady, b.ready) ||
+    if (!ms::fetch(read, service + kServiceComponent, b.component))
+        return;
+    b.found = b.component != 0;
+    if (!b.component || !ms::fetch(read, b.component + kComponentReady, b.ready) ||
         !ms::fetch(read, b.component + kComponentChanged, b.changed) || !ms::fetch(read, b.component + kPendingBegin, begin) ||
         !ms::fetch(read, b.component + kPendingBegin + 8, end) || end < begin || (end - begin) % kPendingStride ||
         (end - begin) / kPendingStride > kMaxPending)
@@ -220,7 +405,7 @@ template <class Read> void read_bake(Read &read, uint64_t service, bool job, Bak
     if (job && ticket)
         read_ticket(read, b.component, b.job);
     b.pending = size_t((end - begin) / kPendingStride);
-    for (size_t i = 0; i < b.pending && i < kShownPieces; i++) {
+    for (size_t i = 0; i < b.pending && i < shown; i++) {
         Piece &p = b.piece[i];
         const uint64_t at = begin + i * kPendingStride;
         p.read = ms::fetch(read, at + kPieceFlag, p.flag) && ms::fetch(read, at + kPieceObject, p.object);
@@ -248,8 +433,17 @@ void add_item(Read &read, const Copy &copy, Kind kind, bool single, size_t index
     th::read_car(read, at, copy.decals, c);
     Bake &b = l.bake[l.cars_got];
     b = Bake{};
-    if (copy.bake && c.decal.service_read && c.decal.state == kStateBake)
-        read_bake(read, c.decal.service, copy.job, b, copy.ticket);
+    if (copy.bake && c.decal.service_read && c.decal.state == kStateBake) {
+        read_bake(read, c.decal.service, copy.job, b, copy.ticket, l.report ? kShownPieces : kPolledPieces);
+        if (l.report && copy.live && b.job.read)
+            read_live(read, b.job);
+    } else if (l.report && copy.parts && c.decal.service_read && c.decal.state == kStatePart) {
+        read_bake(read, c.decal.service, false, b, false, kShownPieces);
+        if (l.body_name < 0)
+            l.body_name = read_body_id(read, copy.names, l.body_id) ? 1 : 0;
+        if (l.body_name == 1)
+            b.body = read_body(read, c.decal.service, l.body_id);
+    }
     item.car = int(l.cars_got++);
 }
 
@@ -300,9 +494,11 @@ template <class Read> void read_camera(Read &read, uint64_t manager, Look &l)
         l.camera = Camera::pending;
 }
 
-template <class Read> void read_look(Read &&read, uint64_t manager, const Copy &copy, Look &l)
+// `report` is set only for the look a report is written from: a poll makes none of the decal wait's extra reads.
+template <class Read> void read_look(Read &&read, uint64_t manager, const Copy &copy, Look &l, bool report = false)
 {
     l = Look{};
+    l.report = report;
     if (!copy.image.proven || !manager)
         return;
     th::Part main;
@@ -409,6 +605,76 @@ inline void job_detail(stall_order::Out &o, const Bake &b)
     if (b.skipped >= 0)
         o.put(", log lines since the game started: Bake skipped %lld, getLastError %lld", (long long)b.skipped,
               (long long)b.errors);
+}
+
+inline const char *yes_no(int v) { return v < 0 ? "not read" : v ? "yes" : "no"; }
+
+// A decal car's livery and decals, and in state 3 what that state still waits for.
+inline void decal_lines(stall_order::Out &o, const th::Car &c, const Bake &b)
+{
+    const sl::DecalWait &d = c.decal;
+    if (!d.service_read || d.state < kStatePreload || d.state > kStateBake)
+        return;
+    o.put("      livery id %u, decals as set:area:", unsigned(d.livery));
+    if (!d.list_read)
+        o.put(" not read");
+    else if (!d.total)
+        o.put(" none listed");
+    for (size_t i = 0; d.list_read && i < d.read; i++) {
+        if (!d.decal[i].read) {
+            o.put(" not read");
+            continue;
+        }
+        uint16_t set = 0;
+        uint32_t area = 0;
+        sl::decal_ids(d.decal[i], set, area);
+        if (set == sl::kNoDecalSet)
+            o.put(" none:%u", unsigned(area));
+        else
+            o.put(" %u:%u", unsigned(set), unsigned(area));
+    }
+    if (d.list_read && d.read < d.total)
+        o.put(" and %zu more", d.total - d.read);
+    o.put("\n");
+    if (d.state != kStatePart)
+        return;
+    o.put("      state 3 waits for: decal component found: %s; ready +0x1a9: %s; no pending piece or changed flag: ",
+          yes_no(b.found), yes_no(b.read ? b.ready != 0 : -1));
+    o.put("%s", yes_no(b.read ? !b.pending && !b.changed : -1));
+    o.put("; \"body\" entry resolves: %s\n", yes_no(b.body));
+}
+
+// Which of the car's own decals a pending piece's object is, where it is one of them.
+inline void piece_decal(stall_order::Out &o, const th::Car &c, uint64_t object)
+{
+    const sl::DecalWait &d = c.decal;
+    for (size_t i = 0; object && d.list_read && i < d.read; i++)
+        if (d.decal[i].read && d.decal[i].object == object) {
+            uint16_t set = 0;
+            uint32_t area = 0;
+            sl::decal_ids(d.decal[i], set, area);
+            if (set == sl::kNoDecalSet)
+                o.put(", decal #%zu (set:area none:%u)", i, unsigned(area));
+            else
+                o.put(", decal #%zu (set:area %u:%u)", i, unsigned(set), unsigned(area));
+            return;
+        }
+}
+
+inline void live_detail(stall_order::Out &o, const Job &j)
+{
+    if (!j.wanted || !j.read)
+        return;
+    o.put("      bake result now [job+0x10]: ");
+    if (j.live_read)
+        o.put("done %u, error 0x%x, submission %llu", j.live_done, j.live_error, (unsigned long long)j.live_submission);
+    else
+        o.put("not read");
+    o.put("; poll +0x39: ");
+    if (j.polled_read)
+        o.put("%u\n", unsigned(j.polled));
+    else
+        o.put("not read\n");
 }
 
 inline void item_name(stall_order::Out &o, const Item &item)
@@ -570,6 +836,8 @@ inline size_t text(const Look &l, const Copy &copy, char *out, size_t cap)
         item_wait(o, l, item);
         o.put("\n");
         const Bake *b = item.car >= 0 ? &l.bake[item.car] : nullptr;
+        if (b)
+            decal_lines(o, l.cars[item.car], *b);
         if (!b || !b->read)
             continue;
         o.put("      decal component 0x%llx: ready +0x1a9 %u, changed +0x1a8 %u, pending +0x190: %zu",
@@ -577,6 +845,7 @@ inline size_t text(const Look &l, const Copy &copy, char *out, size_t cap)
         job_detail(o, *b);
         ticket_detail(o, b->job, copy.image);
         o.put("\n");
+        live_detail(o, b->job);
         for (size_t k = 0; k < b->pending && k < kShownPieces; k++) {
             const Piece &p = b->piece[k];
             if (!p.read) {
@@ -586,6 +855,7 @@ inline size_t text(const Look &l, const Copy &copy, char *out, size_t cap)
             o.put("        piece #%zu: flag +0x18 %u, object 0x%llx", k, unsigned(p.flag), (unsigned long long)p.object);
             if (p.vtable >= copy.image.base && p.vtable - copy.image.base < copy.image.size)
                 o.put(", class F1_25.exe+0x%llx", (unsigned long long)(p.vtable - copy.image.base));
+            piece_decal(o, l.cars[item.car], p.object);
             o.put("\n");
         }
     }
@@ -682,11 +952,13 @@ public:
 
     uint64_t pending(uint64_t now) const { return since_ ? now - since_ : 0; }
 
-    size_t passed_line(char *out, size_t cap) const
+    // closed: the game was closing, which ends a change that never got through.
+    size_t passed_line(char *out, size_t cap, bool closed) const
     {
         stall_order::Out o(out, cap);
-        o.put("[stall] scene change got through after %llu s (%s); last not ready: %s", (unsigned long long)(passed_ms_ / 1000),
-              scene_, last_[0] ? last_ : "no object was seen");
+        o.put("[stall] scene change %s after %llu s%s (%s); last not ready: %s", closed ? "still waiting" : "got through",
+              (unsigned long long)(passed_ms_ / 1000), closed ? " when the game was closed" : "", scene_,
+              last_[0] ? last_ : "no object was seen");
         return o.size();
     }
 

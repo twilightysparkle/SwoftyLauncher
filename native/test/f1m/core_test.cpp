@@ -17,6 +17,7 @@
 #include "log.hpp"
 #include "net.hpp"
 #include "paths.hpp"
+#include "plugins.hpp"
 #include "queue.hpp"
 #include "sites.hpp"
 #include "status.hpp"
@@ -77,6 +78,11 @@ static void arm_files()
                "each addon is allowed only what it listed");
         expect(a->allows("swofty.mp", "game") && !a->allows("other", "game"), "game: allowed to an addon that listed anything");
     }
+    expect(a && a->backups.empty(), "an arm.json without a folder for career backups names none");
+    auto b = parse_arm("{\"schema\": 1, \"backups\": \"Z:\\\\career-backups\", " +
+                           arm_json("[]").substr(arm_json("[]").find("\"exe_sha256\"")),
+                       &why);
+    expect(b && b->backups == "Z:\\career-backups", "the folder for career backups is read from arm.json");
     expect(!parse_arm("{\"schema\": 2}", &why) && has(why, "schema"), "another schema does not parse");
     expect(!parse_arm("{\"schema\": 1, \"exe_sha256\": \"12\", \"capabilities\": []}", &why) && has(why, "exe_sha256"),
            "a short SHA-256 does not parse");
@@ -404,6 +410,96 @@ static void table()
     in.conflict = "F1M24OnlineNative";
     t.compute(in);
     expect(has(t.status("track.slots").reason, "conflicting mod"), "track.slots: a conflict first");
+}
+
+static void on_demand()
+{
+    using namespace f1m;
+    TableInputs in;
+    std::string why;
+    in.build = "Steam 1.11.0";
+    in.arm = *parse_arm(arm_json("[\"api\", \"track.guard\"]", "{}"), &why);
+    in.row_missing = [](const std::string &row) { return row == "race.sim_step" ? std::string("x") : std::string(); };
+    CapabilityTable t;
+    t.compute(in);
+    expect(has(t.offered("race.read").reason, "not armed"), "the api name alone changes nothing without on_demand");
+    in.on_demand = true;
+    t.compute(in);
+    expect(t.offered("race.read").ok() && t.offered("game").ok() && t.offered("career.flow").ok(),
+           "with the api every capability this build has is offered");
+    expect(!t.status("race.read").ok() && !t.status("game").ok() && t.status("track.guard").ok(),
+           "and only what the launcher armed is in use");
+    expect(t.offered("race.puppet").reason == "race.sim_step", "one whose row does not resolve is not offered");
+    for (const char *c :
+         {"career.looks", "race.rules", "race.rules.ers_limit", "track.ai_base", "track.slots", "heap.guard", "career.guard"})
+        expect(has(t.offered(c).reason, "not armed") && !demandable(c), "one that follows the launcher's files is not offered");
+    expect(has(t.json(), "\"race.read\":\"ok\""), "the hello tells what is offered");
+    expect(t.use("race.control.no_pause") && t.status("race.control").ok() && t.status("race.control.line_up").ok() &&
+               t.status("game").ok(),
+           "a use takes the capability, those that come with it, and game");
+    expect(!t.status("race.read").ok() && !t.use("race.control"), "and no other; a second use changes nothing");
+    expect(t.use("race.puppet") && t.status("race.puppet").reason == "race.sim_step",
+           "what is not offered stays off, and says why");
+    t.set_unavailable("race.read", "hook X: no");
+    expect(t.offered("race.read").reason == "hook X: no", "one a hook turned off is not offered again");
+    in.row_missing = [](const std::string &) { return std::string(); };
+    t.recheck(in);
+    expect(t.status("race.puppet").ok() && t.offered("race.puppet").ok(), "a row that resolves late brings it back, in use");
+    expect(t.offered("race.read").reason == "hook X: no", "and not one a hook turned off");
+    expect(capability_of_event("race.tick") == "race.read" && capability_of_event("day_advanced") == "career.flow" &&
+               capability_of_event("state_changed") == "game" && capability_of_event("swofty.mp.said").empty(),
+           "the events and the capabilities that send them");
+    expect(!needs_game(in.arm), "the api alone needs nothing of the game at the start");
+}
+
+static void plugin_files()
+{
+    using namespace f1m;
+    std::string why;
+    expect(!parse_plugins("{\"schema\": 2}", &why) && !parse_plugins("[", &why), "another schema or no JSON: no plugins");
+    expect(!parse_plugins("{\"schema\":1,\"plugins\":[{\"file\":\"../x.dll\",\"addon\":\"a\"}]}", &why),
+           "a plugin's file is a name, never a path");
+    auto f = parse_plugins("{\"schema\":1,\"plugins\":[{\"file\":\"000-a.b-0.dll\",\"addon\":\"a.b\",\"name\":\"A\",\"version\":"
+                           "\"1.0.0\",\"dir\":\"d\","
+                           "\"data\":\"e\",\"options\":{\"on\":true,\"n\":3,\"t\":\"x\"}}],\"tracks\":[{\"id\":31,\"enum\":"
+                           "\"Swofty31\",\"key\":\"a.b/q\","
+                           "\"addon\":\"a.b\",\"version\":\"1.0.0\",\"name\":\"Q\",\"hash\":\"00\"},{\"id\":30,\"enum\":"
+                           "\"Swofty30\",\"key\":\"a.b/p\"},"
+                           "{\"id\":40,\"enum\":\"Swofty40\",\"key\":\"a.b/r\"}]}",
+                           &why);
+    expect(f && f->plugins.size() == 1 && f->tracks.size() == 3, "plugins.json reads");
+    if (!f)
+        return;
+    check::TempDir dir{"plugins"};
+    f->plugins[0].data = utf8(dir.path / "data");
+    Plugins ps;
+    ps.set(std::move(*f), {{"Swofty31", 31}, {"Swofty30", 30}});
+    expect(ps.tracks().size() == 2 && ps.tracks()[0].id == 30 && !std::strcmp(ps.tracks()[1].key, "a.b/q"),
+           "the tracks are those the game took, by id");
+    const Plugin *p = ps.named("000-a.b-0.dll");
+    expect(p && !ps.named("other.dll"), "a DLL the launcher did not list has no entry");
+    if (!p)
+        return;
+    ps.loaded(p, 0x1000, 0x2000);
+    expect(ps.at(0x1000) == p && ps.at(0x1fff) == p && !ps.at(0x2000) && !ps.at(0xfff), "a call is told by its return address");
+    ps.unloaded(p);
+    expect(!ps.at(0x1000), "and not once the plugin is gone");
+
+    for (const char *bad : {"../x", "a/../../x", "/etc/x", "C:/x", "a\\b", "a/.. /x", "x.", "", "a//b"})
+        expect(storage_write(*p, bad, "1", 1, false).code == Code::refused, "a path outside the data folder is refused");
+    expect(storage_write(*p, "a/b.json", "one", 3, false).ok() && storage_write(*p, "a/b.json", "two", 3, false).ok() &&
+               storage_write(*p, "a/b.json", "!", 1, true).ok(),
+           "write replaces and append adds");
+    char buf[2];
+    size_t len = 0;
+    expect(storage_read(*p, "a/b.json", buf, sizeof buf, &len).ok() && len == 4 && buf[0] == 't' && buf[1] == 'w',
+           "read gives what fits and the whole size");
+    std::string names;
+    expect(storage_list(*p, "", &names).ok() && names == "a/\n" && storage_list(*p, "a", &names).ok() && names == "b.json\n",
+           "list names files, and folders with a slash");
+    expect(storage_remove(*p, "a/b.json").ok() && !storage_remove(*p, "a/b.json").ok() &&
+               !storage_read(*p, "a/b.json", buf, 2, &len).ok(),
+           "remove");
 }
 
 static void queue()
@@ -773,7 +869,7 @@ static void core_start()
         expect(a.status.code == Code::unavailable && a.status.reason == "ue.guobjectarray",
                "a call answers the capability's status first");
         a = {};
-        c.dispatch({4, "swofty.mp", "race.puppet", "begin", "null"}, catcher(a));
+        c.dispatch({4, ROOM_ADDON, "race.puppet", "begin", "null"}, catcher(a));
         expect(a.status.code == Code::unavailable, "an unarmed capability's call is unavailable");
 
         int user = 7;
@@ -902,9 +998,10 @@ static void relay()
 {
     using namespace f1m;
     using ws_client::json;
+    const std::string ID = ROOM_ADDON;
     Game g(STEAM);
     check::write(g.env.native_dir / "arm.json",
-                 arm_json("[\"race.control\"]", "{\"swofty.mp\": [\"race.control\"], \"swofty.hud\": [\"race.read\"]}"));
+                 arm_json("[\"race.control\"]", "{\"" + ID + "\": [\"race.control\"], \"swofty.hud\": [\"race.read\"]}"));
     check::write(g.env.native_dir / "session.json", grant_json(NOW - 5, NOW + 3600, "[\"race.control\"]"));
     uint16_t first = ws_client::base_port();
     expect(first != 0, "free loopback ports for the core's bridge");
@@ -923,13 +1020,13 @@ static void relay()
         return json(to.message());
     };
 
-    auto a = call(page, 2, "swofty.mp", "", "local_command", "{\"car\": 1, \"command\": \"pace\", \"args\": {\"value\": 2}}");
+    auto a = call(page, 2, ID, "", "local_command", "{\"car\": 1, \"command\": \"pace\", \"args\": {\"value\": 2}}");
     expect(a["status"].as_string() == "unavailable" && a["reason"].as_string() == "ue.guobjectarray",
            "local_command is a core method that answers race.control's status");
-    a = call(page, 2, "swofty.mp", "", "local_command",
+    a = call(page, 2, ID, "", "local_command",
              "{\"car\": null, \"command\": \"car_driver\", \"args\": {\"seat\": 1, \"driver\": 11}}");
     expect(a["status"].as_string() == "unavailable", "and so does the player's pick of a driver, which names a seat and no car");
-    a = call(page, 8, "swofty.mp", "race.control", "frame_limit", "{\"on\": true}");
+    a = call(page, 8, ID, "race.control", "frame_limit", "{\"on\": true}");
     expect(a["status"].as_string() == "unavailable", "frame_limit answers race.control's status");
     a = call(page, 2, "swofty.core", "", "screen", "{\"id\": \"hub\"}");
     expect(a["status"].as_string() == "ok", "the page tells which screen it shows");
@@ -942,15 +1039,22 @@ static void relay()
            "a service can't take a name whose events would pass for the core's");
     a = call(module, 3, "", "", "serve", "{\"name\": \"swofty.mp\", \"nonce\": \"" + NONCE + "\"}");
     expect(a["status"].as_string() == "ok" && a["result"]["name"].as_string() == "swofty.mp", "the module serves swofty.mp");
-    a = call(page, 3, "swofty.mp", "", "serve", "{\"name\": \"swofty.mp\", \"nonce\": \"" + NONCE + "\"}");
+    a = call(page, 3, ID, "", "serve", "{\"name\": \"swofty.mp\", \"nonce\": \"" + NONCE + "\"}");
     expect(a["status"].as_string() == "refused" && has(a["reason"].as_string(), "served already"), "a name is served once");
     int user = 1;
     expect(c.serve("swofty.mp", serve_echo, &user).code == Code::refused, "a plugin can't take a name a connection serves");
 
-    page.text("{\"id\": 4, \"addon\": \"swofty.hud\", \"capability\": \"plugin:swofty.mp\", \"method\": \"ready\", \"args\": "
+    a = call(page, 8, "swofty.hud", "plugin:swofty.mp", "ready", "null");
+    expect(a["status"].as_string() == "refused" && has(a["reason"].as_string(), "not in a room"),
+           "without the api too, what the room's launcher serves is for the room's addon only");
+    expect(c.may_load("by-hand.dll"), "without the api a DLL plugins.json does not list loads");
+    a = call(page, 9, ID, "plugin:swofty.none", "x", "null");
+    expect(a["status"].as_string() == "unavailable", "a name nobody serves is unavailable");
+    page.text("{\"id\": 4, \"addon\": \"" + ID +
+              "\", \"capability\": \"plugin:swofty.mp\", \"method\": \"ready\", \"args\": "
               "{\"ready\": true}}");
     auto fwd = json(module.message());
-    expect(fwd["call"]["addon"].as_string() == "swofty.hud" && fwd["call"]["method"].as_string() == "ready" &&
+    expect(fwd["call"]["addon"].as_string() == ID && fwd["call"]["method"].as_string() == "ready" &&
                fwd["call"]["args"]["ready"].as_bool(),
            "a page's call to plugin:swofty.mp goes to the module");
     module.text("{\"reply\": " + std::to_string(fwd["call"]["id"].as_int()) + ", \"status\": \"ok\", \"result\": {\"live\": 1}}");
@@ -971,12 +1075,12 @@ static void relay()
     a = call(module, 6, "", "", "emit", "{\"name\": \"other.svc\", \"event\": \"x\"}");
     expect(a["status"].as_string() == "refused" && has(a["reason"].as_string(), "does not serve other.svc"),
            "a connection emits only under a name it serves");
-    a = call(page, 5, "swofty.mp", "", "emit", "{\"event\": \"state\"}");
+    a = call(page, 5, ID, "", "emit", "{\"event\": \"state\"}");
     expect(a["status"].as_string() == "refused" && has(a["reason"].as_string(), "serves a name"),
            "a connection that serves nothing can't emit");
 
-    page.text(
-        "{\"id\": 6, \"addon\": \"swofty.hud\", \"capability\": \"plugin:swofty.mp\", \"method\": \"state\", \"args\": null}");
+    page.text("{\"id\": 6, \"addon\": \"" + ID +
+              "\", \"capability\": \"plugin:swofty.mp\", \"method\": \"state\", \"args\": null}");
     expect(json(module.message())["call"]["method"].as_string() == "state", "a second call waits on the module");
     net::close(module.h);
     module.h = net::INVALID;
@@ -987,11 +1091,41 @@ static void relay()
     auto log_path = g.env.saved_dir / "Swofty" / "native.log";
     expect(check::wait_for([&] { return has(check::read(log_path), "plugin:swofty.mp is no longer served"); }),
            "its name is no longer served once it closes");
-    a = call(page, 7, "swofty.hud", "plugin:swofty.mp", "state", "null");
+    a = call(page, 7, ID, "plugin:swofty.mp", "state", "null");
     expect(a["status"].as_string() == "unavailable" && has(a["reason"].as_string(), "no plugin serves swofty.mp"),
            "then a call to it is unavailable");
     expect(has(check::read(log_path), "bridge: connection ") && has(check::read(log_path), " serves plugin:swofty.mp"),
            "the log says which connection served the name");
+    c.stop();
+    f1m::log().close();
+}
+
+static void relay_in_a_room_with_the_api()
+{
+    using namespace f1m;
+    using ws_client::json;
+    Game g(STEAM);
+    check::write(g.env.native_dir / "arm.json", arm_json("[\"api\", \"race.control\"]"));
+    check::write(g.env.native_dir / "session.json", grant_json(NOW - 5, NOW + 3600, "[\"race.control\"]"));
+    uint16_t first = ws_client::base_port();
+    expect(first != 0, "free loopback ports for the core's bridge");
+    g.env.bridge = true;
+    g.env.first_port = first;
+    g.env.last_port = static_cast<uint16_t>(first + 2);
+    Core c;
+    c.start(g.env);
+    ws_client::Client page, module;
+    expect(page.open(first) && module.open(first), "a page and the launcher's module connect");
+    module.text("{\"id\": 1, \"addon\": \"\", \"capability\": \"\", \"method\": \"serve\", \"args\": "
+                "{\"name\": \"swofty.mp\", \"nonce\": \"" +
+                NONCE + "\"}}");
+    expect(json(module.message())["status"].as_string() == "ok", "the module serves swofty.mp");
+    page.text("{\"id\": 2, \"addon\": \"swofty.hud\", \"capability\": \"plugin:swofty.mp\", \"method\": \"ready\", "
+              "\"args\": {\"ready\": true}}");
+    auto a = json(page.message());
+    expect(a["status"].as_string() == "refused" && has(a["reason"].as_string(), "not in a room"),
+           "what the room's launcher serves is for the room's addon only");
+    expect(!c.may_load("by-hand.dll"), "with the api a DLL plugins.json does not list is not loaded");
     c.stop();
     f1m::log().close();
 }
@@ -1054,12 +1188,15 @@ int main()
     build_rows();
     rows();
     table();
+    on_demand();
+    plugin_files();
     queue();
     websocket();
     conflicts();
     order_events();
     core_start();
     relay();
+    relay_in_a_room_with_the_api();
     abi_tables();
     return check::done("f1m core");
 }

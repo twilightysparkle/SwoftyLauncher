@@ -130,26 +130,42 @@ pub(crate) fn image_format(bytes: &[u8]) -> Option<ImageFormat> {
 }
 
 pub(crate) fn image(dir: &Path, url: &str) -> Option<Arc<Image>> {
-    image_as(dir, url, None)
+    saved_image(dir, url, || {
+        image_bytes(swofty_core::updates::release::get(url, Some(TIMEOUT)).ok()?)
+    })
 }
 
-/// [`image`] downloaded as the signed-in `token`, for a picture the server shows only to some accounts.
-pub(crate) fn image_as(dir: &Path, url: &str, token: Option<&str>) -> Option<Arc<Image>> {
+/// [`image`] in a single try of at most `timeout`, for a caller that tries again by itself. It calls `answered` once
+/// the server answers. `token` is the signed-in account's, for a picture the server shows only to some accounts.
+pub(crate) fn image_once(
+    dir: &Path,
+    url: &str,
+    token: Option<&str>,
+    timeout: Duration,
+    answered: &dyn Fn(),
+) -> Option<Arc<Image>> {
+    saved_image(dir, url, || {
+        if token.is_some() {
+            return swofty_core::catalog::fetch_bytes_as(url, token, IMAGE_LIMIT).ok();
+        }
+        let body = swofty_core::updates::release::get_once(url, timeout).ok()?;
+        answered();
+        image_bytes(body)
+    })
+}
+
+fn image_bytes(mut body: ureq::Body) -> Option<Vec<u8>> {
+    body.with_config().limit(IMAGE_LIMIT).read_to_vec().ok()
+}
+
+fn saved_image(dir: &Path, url: &str, download: impl FnOnce() -> Option<Vec<u8>>) -> Option<Arc<Image>> {
     let mut hasher = DefaultHasher::new();
     url.hash(&mut hasher);
     let path = dir.join(format!("{:016x}", hasher.finish()));
     let bytes = match std::fs::read(&path) {
         Ok(bytes) => bytes,
         Err(_) => {
-            let bytes = match token {
-                Some(token) => swofty_core::catalog::fetch_bytes_as(url, Some(token), IMAGE_LIMIT).ok()?,
-                None => swofty_core::updates::release::get(url, Some(TIMEOUT))
-                    .ok()?
-                    .with_config()
-                    .limit(IMAGE_LIMIT)
-                    .read_to_vec()
-                    .ok()?,
-            };
+            let bytes = download()?;
             std::fs::create_dir_all(dir).ok();
             std::fs::write(&path, &bytes).ok();
             bytes

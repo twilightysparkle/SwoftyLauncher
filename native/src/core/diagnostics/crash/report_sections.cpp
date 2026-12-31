@@ -12,6 +12,7 @@
 #include "core/diagnostics/crash/dred_logic.hpp"
 #include "core/diagnostics/crash/constants.hpp"
 #include "core/diagnostics/crash/minidump.hpp"
+#include "core/diagnostics/crash/outer_frames_logic.hpp"
 #include "core/diagnostics/crash/process.hpp"
 #include "core/diagnostics/crash/report_text_logic.hpp"
 #include "core/diagnostics/crash/report_writer.hpp"
@@ -63,11 +64,24 @@ void section_stack(const EXCEPTION_RECORD *rec, const CONTEXT &ctx, uintptr_t lo
         report_writer.out.put("  %s\n", w);
         lost_code::details(found, lost_module, [](const char *text) { report_writer.out.put("  %s\n", text); });
     }
-    int frames = walk(walk_from(rec, ctx, lo, hi), lo, hi, REPORT_FRAMES, [&](int i, const CONTEXT &c) {
-        where_into(w, sizeof w, c.Rip, true);
-        report_writer.out.put("  #%-2d %016llx rsp=%016llx  %s\n", i, (unsigned long long)c.Rip, (unsigned long long)c.Rsp, w);
+    auto line = [&](int i, uint64_t rip, uint64_t rsp) {
+        where_into(w, sizeof w, rip, true);
+        report_writer.out.put("  #%-2d %016llx rsp=%016llx  %s\n", i, (unsigned long long)rip, (unsigned long long)rsp, w);
+    };
+    int max = rec && rec->ExceptionCode == EXCEPTION_STACK_OVERFLOW ? OVERFLOW_FRAMES : REPORT_FRAMES;
+    outer::Frames last;
+    int frames = walk(walk_from(rec, ctx, lo, hi), lo, hi, max, [&](int i, const CONTEXT &c) {
+        if (i < REPORT_FRAMES)
+            line(i, c.Rip, c.Rsp);
+        else
+            last.add(c.Rip, c.Rsp);
         return true;
     });
+    if (last.skipped())
+        report_writer.out.put("  ... %d frame(s) not shown\n", last.skipped());
+    last.each([&](int i, uint64_t rip, uint64_t rsp) { line(REPORT_FRAMES + i, rip, rsp); });
+    if (frames == OVERFLOW_FRAMES)
+        report_writer.out.put("  (the walk stopped at %d frames, short of the thread's first)\n", frames);
     if (frames <= 1 && !lost)
         report_writer.out.put("  (the unwind stopped at the first frame)\n");
     report_writer.out.put("\n== Return addresses found on the stack (rsp to +0x%zx)\n", STACK_SCAN);

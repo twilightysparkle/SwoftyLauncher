@@ -1,20 +1,160 @@
 ---
 title: Native capabilities
-description: Swofty Std native is the native half of Swofty Std in F1 Manager 2024. An addon lists the capabilities it needs in swofty.json's native; track.slots gives tracks ids past the game's own.
+description: std.native is the F1 Manager 2024 API to the game's own code. Every addon has all of it, from JavaScript or from its own DLL.
 ---
 
 # Native capabilities
 
-Some changes need native code in the game, not records or JavaScript. **Swofty Std native** makes them as **capabilities**, one shared implementation for every addon. An addon never patches the game itself, and most addons need no capability.
+::: warning Not switched on yet
+The released launcher doesn't have the interface on this page switched on yet. Today an addon reaches only the capabilities it lists in [`native`](/f1-manager-2024/addons/manifest#fields) in `swofty.json`. Its own DLL isn't placed, careers aren't backed up before an import or a load, and the [room rule](#in-a-multiplayer-room) doesn't apply. Don't release an addon that depends on any of this. One part of the room rule does apply today: in a room, addons can't call the room's own launcher part.
+:::
 
-An addon lists the capabilities it uses in `swofty.json`:
+Records and JavaScript can't reach everything: the live career in memory, the day advance, the race simulation. **Swofty Std native** does that work in the game process. It is split into **capabilities**, and every addon reaches all of them through `std.native`. An addon lists nothing and asks for no permission.
+
+```js [swofty/addons/yourname.mod/main.js]
+define(["require", "exports"], function (require, exports) {
+    "use strict";
+
+    exports.load = async function (std) {
+        if (!(await std.native.ready)) return;
+        if (std.native.status("race.read") !== "ok") return;
+        std.race.onTick((frame) => std.log.info(frame));
+    };
+});
+```
+
+The connection opens at the first use: `ready`, `call`, `on`, `release` or a typed wrapper. Await `ready` before you read `available`, `status` or `capabilities`.
+
+A status of `ok` means a capability is ready to use, not that it is in use. The first call or `on` that needs it puts in its hooks, and may take a moment.
+
+## std.native
+
+| Member | What it is |
+|---|---|
+| `ready` | A promise of `available` |
+| `available` | The view is connected to Swofty Std native |
+| `capabilities`, `status(name)` | What is ready to use in this game: `{ name: "ok" \| "unavailable: <reason>" }` |
+| `call(capability, method, args)` | A promise of `{ status, reason, result }`. It never rejects |
+| `on(event, fn)`, `off(event, fn)` | Events. `connection` gives `{ available, state, reason }` |
+| `release(capability)` | Gives back a [claim](#claims) |
+| `plugin(name)` | `{ call(method, args), on(event, fn) }` for [a DLL](#your-own-dll) |
+| `session`, `build`, `version` | The session grant (`{ state, capabilities }`), the game build, the native version |
+
+A capability can be unavailable on a player's game: another game build, a conflicting mod, no native files. Read the status before you rely on it.
+
+## Typed wrappers
+
+The wrappers are `call` with names. They resolve to the result. They reject with an `Error` that has `status` and `reason` when the answer isn't `ok`.
+
+```js
+try {
+    await std.flow.hold("choose a driver");
+} catch (e) {
+    if (e.status !== "busy") throw e;
+    std.log.info(e.reason);
+}
+```
+
+| Member | Capability |
+|---|---|
+| `std.career.export()`, `.import(bytes, mode)`, `.save(name)`, `.load(name)` | `career.live` |
+| `std.career.setHumanTeams(ids)`, `.humanTeams()`, `.onDeadline(fn)` | `career.humans` |
+| `std.flow.hold(reason)`, `.release()`, `.advanceTo(day)`, `.closeBlockers()`, `.onContinue(fn)`, `.onAdvanced(fn)` | `career.flow` |
+| `std.race.frame()`, `.onTick(fn)`, `.onPose(fn)` | `race.read` |
+| `std.race.command(car, command, args)`, `.setControllers(map)`, `.noPauseLayers(layers)`, `.onLocalCommand(fn)` | `race.control` |
+| `std.race.puppet.begin()`, `.end()`, `.apply(frame, poses)`, `.incidents(on)` | `race.puppet` |
+| `std.tracks.status`, `.added`, `.list`, `.allowed(id)` | [`track.slots`](#track-slots) |
+
+`career.export()` gives the live career as `{ size, bytes }` in base64, and `import` takes the same. `mode` is `"live"` or `"reload"`. `save` and `load` use slots of your addon's own, which no other addon reaches and which are never the player's saves. A `name` is up to 32 of a-z, 0-9, `_` and `-`, and doesn't begin with `mp-`.
+
+### The player's career is backed up first
+
+Before an import or a load puts another career in, Swofty Std native copies the running career to the launcher's data folder, in `$DATA/games/f1_manager_24/career-backups/`, as `<date>-<time>-before-addon-<first, career or again>-<addon id>.sav` with the time in UTC. If the player's autosave is of another career, it is copied too, because the game autosaves the new career over it. When a copy fails, for example on a full disk, nothing is replaced: the call answers `unavailable` or `failed` with the reason, and the player sees a message. No addon can turn this off.
+
+::: warning
+Not tested during a race weekend yet. Replace careers between weekends.
+:::
+
+The player gets a career back [from the copies](/f1-manager-2024/guide/db-editor#a-career-an-addon-replaced). The game goes on autosaving after an import, into the career you put in.
+
+`std.tracks.list` has one entry for each added track: `id`, `name`, and `key`, `addon`, `version` and `hash` where the game knows them. `key` names the track on every install. `id` can differ between two players.
+
+## Events
+
+| Events | Capability |
+|---|---|
+| `state_changed`, `career_loaded`, `career_unloaded`, `day_advanced`, `weekend_stage_changed`, `session_started`, `session_ended` | `game` |
+| `continue_pressed`, `advanced` | `career.flow` |
+| `deadline_handled` | `career.humans` |
+| `race.tick`, `race.pose` | `race.read` |
+| `race.local_command` | `race.control` |
+
+`race.local_command` is every race order the player gives in this game, as `{ car, command, args, event }`. `car` is the sim's car index, `null` for `playback_rate` and `pause`. `command` and `args` are what `std.race.command` takes. An order with no name of its own gives the game's arguments as `{ values }`.
+
+## Your own DLL
+
+An addon can ship native code. List it in `swofty.json`:
 
 ```json [swofty.json]
 {
-  "id": "yourname.tracks",
-  "native": ["track.slots"]
+  "id": "yourname.mod",
+  "operations": {
+    "native": [{ "dll": "native/mod.dll" }]
+  }
 }
 ```
+
+The DLL serves methods under the addon's id and sends events. See [Native plugins](/f1-manager-2024/std/plugins) for the C++ side.
+
+```js
+const reply = await std.native.call("plugin:yourname.mod", "ping", { n: 1 });
+
+const mod = std.native.plugin("yourname.mod");
+mod.on("lap", (data) => std.log.info(data));
+```
+
+`plugin("yourname.mod").on("lap", fn)` hears the event `yourname.mod.lap`. Another addon can call your DLL the same way.
+
+## Claims
+
+Two addons can't drive the same part of the game. The first addon to change the game through one of these holds it:
+
+| Capability | Claimed by |
+|---|---|
+| `career.live` | an import or a load |
+| `career.flow`, `career.humans`, `race.control`, `race.puppet` | a method that changes the game |
+
+Another addon's changing call answers `busy` with the reason `in use by <addon id>`. Reading never claims.
+
+The claim ends when the holder releases it or its connection closes. A [plugin DLL](/f1-manager-2024/std/plugins) has no connection: its claim lasts until it calls `release` or the game closes.
+
+```js
+await std.native.release("career.flow");
+```
+
+`std.flow.release()` lets a held Continue go. It doesn't give up the claim.
+
+## In a multiplayer room
+
+When the launcher starts the game for a room, the career, the days and the race belong to the room, for the host and for every guest. An addon can still:
+
+- call `std.race.frame()`
+- listen to events
+- apply the car looks and race rules of the season it brings
+
+Every other call answers `refused` with a reason that starts with `not in a room`, such as `std.career.export()`, `std.career.import()`, `std.career.load()`, `std.flow.hold()` and `std.flow.advance()`. This lasts until the game closes, even after the player leaves the room: start the game again to use the whole API. Read the status and let your addon carry on without the call.
+
+## Statuses
+
+| Status | Meaning |
+|---|---|
+| `ok` | Done |
+| `unavailable` | It can't run here: the game build, a conflicting mod, or no connection. `reason` says which |
+| `busy` | Not now: a day is advancing, a save or loading screen is up, or another addon holds it. Try again later |
+| `refused` | Not allowed: a bad argument, a room's rule, or an order the game would refuse |
+| `failed` | It ran and failed. `reason` has the detail |
+
+## Capabilities
 
 | Capability | What it does |
 |---|---|
@@ -31,9 +171,13 @@ An addon lists the capabilities it uses in `swofty.json`:
 | [`race.rules`](/f1-manager-2024/registries/race-rules) | Switches DRS and ERS off for every car while a career of a season runs, and puts them back after |
 | `career.guard` | Keeps the game from crashing when an email asks for a team the career database has no row for (`GetTeamData`): the Blueprint reads an empty team. Armed by Play on every modded copy |
 
-A name this launcher doesn't know is left out: `yourname.tracks asks for the native capability "race.read", which this launcher doesn't know; it is left out`.
+`career.looks`, `race.rules`, `track.slots` and the guards are set up by the launcher when the game starts. The others start with the first call or `on` that needs them. An event that can't fire is named in the log with the reason.
 
-<!-- TODO(docs): STD-native.md (std 1.1, accepted 2026-12-12) has seven more capabilities in the core's list (packages/core/src/games/f1_manager_24/native.rs CAPABILITIES): game, career.live, career.humans, career.flow, race.read, race.control, race.puppet, and std.native in the JS std. None has run in the game yet and std.native isn't in feat: one section each once proven. -->
+## Session start
+
+`std.gate` holds the race weekend's session start. See [the std lib's README](https://github.com/Swofty-Developments/SwoftyLauncher/blob/main/games/f1_manager_24/std/README.md) for its members.
+
+## race.control methods
 
 `race.control` `no_pause_layers` takes a list of the modal screens that stop pausing the race while set, by name or by the game's pause layer id: `pit_options` (8), `strategy` (7 and 19), `notifications` (3) and `car_modals` (17 and 18). A number from 0 to 255 is taken as it is; any other name is refused with its name in the reason. The list is emptied when the connection that gave it closes. Only give a list to a core whose `hello` has `race.control.no_pause` as `ok`: an older core can leave the race paused after a red flag.
 
@@ -59,12 +203,14 @@ The answer to a `car_setup` order for another player's car has `setup` with what
 
 ## At Play
 
-With an addon on that lists a capability, **Play** puts three files in the game's own folder, next to its exe in `F1Manager24/Binaries/Win64/`. They are the only files the launcher ever puts in the game folder:
+With an addon on that has JavaScript, ships a DLL or lists a capability, or with an added track, **Play** puts these files in the game's own folder, next to its exe in `F1Manager24/Binaries/Win64/`. They are the only files the launcher ever puts in the game folder:
 
 ```text
 version.dll                     Swofty Std native
 swofty/native/swofty_std.dll    Swofty Std native
-swofty/native/arm.json          the capabilities the addons on ask for, and the exe they are for
+swofty/native/arm.json          what the launcher turned on, and the exe it is for
+swofty/native/plugins.json      the addons' DLLs and the added tracks
+swofty/native/plugins/          the addons' DLLs
 ```
 
 ```text
@@ -74,7 +220,7 @@ native: track.slots adds Swofty31=31
 
 The launcher ships them in `native/f1_manager_24/` in its [install folder](/guide/installation#the-install-folder), next to `bin/`, on Linux and Windows. An update brings the new ones. `SWOFTY_F1M_NATIVE_DIR` points the launcher at another copy, and a source checkout has them in `native/dist-f1m/` after `native/f1m/build.sh`. Without them, Play warns `addons on ask for native capabilities, but Swofty Std native for F1 Manager 2024 is not installed with this launcher (native/f1_manager_24 is missing; set SWOFTY_F1M_NATIVE_DIR to its folder); they will answer unavailable`.
 
-With no addon asking, Play takes them out again, and so does [**Remove addon files**](/f1-manager-2024/guide/playing#remove-addon-files). Swofty Std native does nothing unless `arm.json` names the exe it runs in, so the files stay harmless between sessions, and the game started from Steam's library has the same capabilities.
+When nothing on needs them, Play takes them out again, and so does [**Remove addon files**](/f1-manager-2024/guide/playing#remove-addon-files). Swofty Std native does nothing unless `arm.json` names the exe it runs in, so the files stay harmless between sessions, and the game started from Steam's library has the same capabilities.
 
 - **Builds.** Swofty Std native knows each build of the game by its exe. A build is a store and a version, and each has its own capabilities, so an addon's capability is available on one build and not on another. On an exe it doesn't know, every capability is unavailable and the game starts as it is. Play never refuses a start for it, and says which:
 
@@ -82,7 +228,7 @@ With no addon asking, Play takes them out again, and so does [**Remove addon fil
 the game's exe (e1bee7f15ce2) is not a build Swofty Std native knows (Steam 1.11.0, Epic 1.10.0, Epic 1.11.0); every native capability will be unavailable: build
 native on Epic 1.10.0: race.read will answer unavailable, its rows aren't all found on this build yet
 ```
-- **Linux.** Proton and Wine load their own `version.dll` unless told otherwise. For a copy Steam installed, Play first sets the game's Steam launch option `WINEDLLOVERRIDES="version=n,b" %command%`. Steam restarts once if it is running. For a copy Heroic starts, Play adds `version=n,b` to the `WINEDLLOVERRIDES` environment variable in Heroic's settings for the game, `GamesConfig/<app name>.json` in `~/.config/heroic` or, for its Flatpak, `~/.var/app/com.heroicgameslauncher.hgl/config/heroic`. A value already there stays (`dxgi=n` becomes `dxgi=n;version=n,b`), and so does every other setting. Heroic reads a game's settings once and keeps them until it closes, so a change made while Heroic is open stops that start: `Heroic is open and keeps the game settings it read until it closes: quit Heroic, from its tray icon too, then press Play again`. A settings file the launcher can't read stays as it is, with a warning, and the game starts without the native layer.
+- **Linux.** Proton and Wine load their own `version.dll` unless told otherwise. For a copy Steam installed, Play first sets the game's Steam launch option `WINEDLLOVERRIDES="version=n,b" %command%`. Steam restarts once if it is running. For a copy Heroic starts, Play adds `version=n,b` to the `WINEDLLOVERRIDES` environment variable in Heroic's settings for the game, `GamesConfig/<app name>.json` in `~/.config/heroic` or, for its Flatpak, `~/.var/app/com.heroicgameslauncher.hgl/config/heroic`. A value already there stays (`dxgi=n` becomes `dxgi=n;version=n,b`), and so does every other setting. Heroic reads a game's settings once and keeps them until it closes, so a change made while Heroic is open stops that start: `Heroic is open and keeps the game settings it read until it closes: quit Heroic, from its tray icon too, then press Play again`. A settings file the launcher can't read stays as it is, with a warning, and the game starts without the native layer. The launcher changes these settings only when an addon on ships a DLL or lists a capability, or for a track with an id of its own. An addon that has only JavaScript and needs `std.native` on Linux lists what it uses in its manifest, such as `"native": ["race.read"]`. Without that its calls can answer `unavailable: Swofty Std native is not running`.
 
 ```text
 native: set WINEDLLOVERRIDES=version=n,b in Heroic's settings for F1 Manager 2024 (…/heroic/GamesConfig/<app name>.json), so Wine loads version.dll from the game folder
@@ -122,7 +268,7 @@ The game builds a circuit page for every track on the calendar when a career loa
 
 The same handler also answers a read, by any instruction of the game's own code, of a field of a missing entry that took the form null plus a small offset, through a base register or a base and an index register (a track's session times, cinematics or copy of its data, which read the miss as address 8 and then a field of it). The register it read through is pointed at an empty entry of that instruction's own and the read runs again. Each instruction has its own because the game writes through some of them: the pit stop results loaded at a race's end add a team's results to the array of an entry it did not find, and with one shared entry the next reader (the part design ratings, which sum each design stat's building and staff effects maps) walked those writes as a map and read past the entry, ending the game at `+1f0b4ae` reading `0x1004` or `0x1014`. At most 64 different instructions are answered per run, and each is logged once as `track.guard: the game read a missing entry's field at +<offset>`. Despite the name, the entry is not always a track's: any row or map entry the game did not find is answered the same way.
 
-Some answers feed a loop instead of ending one: a map lookup that walks a chain of elements and reads each through a small address (a cleared or freed map, element array at `0x66`) faults again with the very registers it just had, whatever entry stands in. After 256 faults in a row at one instruction with the same registers inside half a second, the guard stops answering it and leaves the fault to the game, which ends at that instruction with the real access violation, so the crash report and `crash-context.log` name the site. An earlier build then switched to an all-ones entry, which let the game run on with a made-up map entry and end seconds later in the garbage collector (`RemoveFromOuterMap NumRemoved = 0` on a Niagara curve). The last line in `native.log` is `track.guard: fatal at +<offset>: the game faulted here 256 times in a row with the same registers, reading 0x<address> (code <bytes>); no stand-in entry ends it, so the fault is left to the game and it ends here`, followed for a `cmp [base], reg` chain walk by `; the walk compares a map element against key <reg>=0x<value>`.
+Some answers feed a loop instead of ending one: a map lookup that walks a chain of elements and reads each through a small address (a cleared or freed map, element array at `0x66`) faults again with the very registers it just had, whatever entry stands in. After 256 faults in a row at one instruction with the same registers inside half a second, the guard stops answering it and leaves the fault to the game, which ends at that instruction with the real access violation, so the crash report and `crash-context.log` name the site. The last line in `native.log` is `track.guard: fatal at +<offset>: the game faulted here 256 times in a row with the same registers, reading 0x<address> (code <bytes>); no stand-in entry ends it, so the fault is left to the game and it ends here`, followed for a `cmp [base], reg` chain walk by `; the walk compares a map element against key <reg>=0x<value>`.
 
 ## heap.guard
 
@@ -172,7 +318,7 @@ On a build without `track.slots`, such as a game build the native loader doesn't
 tracks left out, not available on this game build: Jerez (pajko.f1m-jerez, id 36): track.slots isn't available on Steam 9.9.9 yet, and the game can't take a track id of its own without it
 ```
 
-At Play, without an addon on that lists `track.slots`: `tracks past the game's stock ids (Swofty31) need the native capability track.slots, which no addon on asks for; the game won't know them`. Two tracks with one id, or one name, leave the game's list stock: `track.slots is left stock: two tracks have the id 31`.
+An addon needn't list `track.slots`: the launcher arms it for any build that has such a track. Two tracks with one id, or one name, leave the game's list stock: `track.slots is left stock: two tracks have the id 31`.
 
 <!-- TODO(docs): track.slots is the re/mp lanes' native code (native/f1m, d83f73de5, the 29..=127 cap 3f7b9f48c) and the core's arm (Built.track_slots, track_slots_problem); the in-game gate is the uicore lane's std/tracks.js and core.js readTrackSlots (d5f1102c7). Proven in re's run 20261213-040524-re: id 29 raced 33 laps live at 16x with pit stops and a safety car (proof/re/armed-20261213-040524/). Id 27 has no proof of its own. The record example is made up in the port lanes' form (PORT.md ids 31-42). -->
 
@@ -190,4 +336,4 @@ The game builds a string variant by copying an `FString` (data pointer, then a s
 
 The guard that answers small reads of a missing entry now also covers an indexed read of an empty array (`[base+index*8+4]` with a null base and an index up to `0x3ff`, faulting below `0x1000`), which ended Epic 1.11.0 after a race in the Australian GP (`+1f6312e`, address `0xc64`). Not verified in game.
 
-The base register of such a read may itself be small but not null: a career saved mid-race closed Steam 1.11.0 at `+268002a` (`mov rdi,[rcx]`, `rcx` = `0x106`, an array element address built from a null array), past the old limit of `0xff` for the base. The base limit is now `0xfff`, the same as the fault limit. Not verified in game.
+The base register of such a read may itself be small but not null: a career saved mid-race closed Steam 1.11.0 at `+268002a` (`mov rdi,[rcx]`, `rcx` = `0x106`, an array element address built from a null array), so the base limit is `0xfff`, the same as the fault limit. Not verified in game.

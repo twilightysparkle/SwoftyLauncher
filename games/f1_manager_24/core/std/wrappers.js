@@ -88,6 +88,7 @@ define(["require", "exports", "./tracks", "./gate"], function (require, exports,
         return Object.freeze({
             get status() { return tracks.slotStatus() || "unavailable: not read in this view"; },
             get added() { return tracks.slotIds(); },
+            get list() { return tracks.slotList(); },
             allowed: (id) => tracks.allowed(id),
         });
     }

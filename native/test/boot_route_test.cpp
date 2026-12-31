@@ -615,14 +615,19 @@ static void test_small_buffer()
 static void test_left_line()
 {
     char b[512];
-    br::left_text(b, sizeof b, 12340, true, false, 3, nullptr);
-    CHECK(std::string(b) == "[stall] boot route: StateFTUE left after 12.3 s waiting on flow_boot's load job; flow_boot has a "
-                            "resource overlay (3 replaced resource(s) in the overlay)");
-    br::left_text(b, sizeof b, 0, true, true, 0, nullptr);
+    br::left_text(b, sizeof b, 12340, true, false, 3, nullptr, false);
+    CHECK(std::string(b) ==
+          "[stall] boot route: StateFTUE got through after 12.3 s of waiting on flow_boot's load job; flow_boot has a "
+          "resource overlay (3 replaced resource(s) in the overlay)");
+    br::left_text(b, sizeof b, 12340, false, false, 0, nullptr, true);
+    CHECK(std::string(b).starts_with("[stall] boot route: StateFTUE still waiting after 12.3 s when the game was closed, "
+                                     "waiting on flow_boot's load job;"));
+    CHECK(std::string(b).find("got through") == std::string::npos);
+    br::left_text(b, sizeof b, 0, true, true, 0, nullptr, false);
     CHECK(std::string(b).find("a resource overlay and a file replacement") != std::string::npos);
-    br::left_text(b, sizeof b, 0, false, true, 0, nullptr);
+    br::left_text(b, sizeof b, 0, false, true, 0, nullptr, false);
     CHECK(std::string(b).find("has a file replacement") != std::string::npos);
-    br::left_text(b, sizeof b, 0, false, false, 0, "direct start");
+    br::left_text(b, sizeof b, 0, false, false, 0, "direct start", false);
     CHECK(std::string(b).find("no resource overlay or file replacement") != std::string::npos);
     CHECK(std::string(b).ends_with("held it: direct start"));
 }

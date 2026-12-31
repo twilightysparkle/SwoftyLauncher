@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <sstream>
@@ -189,6 +190,39 @@ Status copy_out(Platform &p, const ByteArray &arr, const std::string &what, std:
     return Status::failed(what + " does not read");
 }
 
+// The game fills its save object from the database manager and frees the CareerID it is given, so it gets a copy.
+bool refresh_save(Platform &p, const CareerSites &s, uintptr_t save, uintptr_t dbm, const std::u16string &career_id)
+{
+    ByteArray id{};
+    uintptr_t ret = 0;
+    return game_string(p, s.malloc, s.free, career_id, &id) &&
+           p.call(s.save_refresh, save, dbm, reinterpret_cast<uintptr_t>(&id), &ret);
+}
+
+// The save object as the game writes it to a file, without the career's two older copies.
+Status write_save(Platform &p, const CareerSites &s, uintptr_t save, const std::string &what, std::string *file)
+{
+    uintptr_t ret = 0;
+    ByteArray out{};
+    std::array<int32_t, 2> backups{};
+    for (size_t i = 0; i < backups.size(); i++) {
+        p.get(save + career::SAVE_BACKUPS[i], &backups[i]);
+        p.put<int32_t>(save + career::SAVE_BACKUPS[i], 0);
+    }
+    Status st = Status::good();
+    if (!p.call(s.save_to_memory, save, reinterpret_cast<uintptr_t>(&out), 0, &ret) || !(ret & 0xff))
+        st = Status::failed("the game did not make a save file of " + what);
+    for (size_t i = 0; i < backups.size(); i++)
+        p.put<int32_t>(save + career::SAVE_BACKUPS[i], backups[i]);
+    if (st.ok())
+        st = copy_out(p, out, "the game's save file", file);
+    if (st.ok() && file->compare(0, 4, "GVAS") != 0)
+        st = Status::failed("the game's save file is not one");
+    if (out.data)
+        p.call(s.free, reinterpret_cast<uintptr_t>(out.data), 0, 0, &ret);
+    return st;
+}
+
 Status compare_running(Platform &p, const ByteArray *running, std::string_view received, TablesDiffer *changed)
 {
     ByteArray arr{};
@@ -356,7 +390,7 @@ Status career_to_save(Platform &p, const CareerSites &s, uintptr_t handler, cons
                       const std::string &career_id, bool *lost)
 {
     crash::Writing writing("career");
-    uintptr_t dbm = 0, save = 0, name = 0, ret = 0;
+    uintptr_t dbm = 0, save = 0, name = 0;
     if (Status st = check_image(bytes, size); !st.ok())
         return st;
     if (Status st = open_career(p, handler, &dbm); !st.ok())
@@ -370,35 +404,14 @@ Status career_to_save(Platform &p, const CareerSites &s, uintptr_t handler, cons
     if (st.ok() && !game_image(p, s, bytes, size, &image))
         st = Status::failed("the game's FMemory::Malloc did not give the image memory");
     if (st.ok()) {
-        // The game's function frees the string it is given, so each call gets a copy, as SaveSlot's does.
         std::u16string running;
         bool named = read_string(p, name + career::NAME_STRING, &running);
-        auto refresh = [&](const std::u16string &text) {
-            ByteArray id{};
-            if (!named || !game_string(p, s.malloc, s.free, text, &id))
-                return false;
-            return p.call(s.save_refresh, save, dbm, reinterpret_cast<uintptr_t>(&id), &ret);
-        };
-        ByteArray out{};
+        auto refresh = [&](const std::u16string &text) { return named && refresh_save(p, s, save, dbm, text); };
         st = load_image(p, s, dbm, image);
         if (st.ok() && !refresh(career_id.empty() ? running : widen(career_id)))
             st = Status::failed("the game's save of the received career faulted");
-        // The save's two backups are the running career's; none are written.
-        std::array<int32_t, 2> backups{};
-        for (size_t i = 0; i < backups.size(); i++) {
-            p.get(save + career::SAVE_BACKUPS[i], &backups[i]);
-            p.put<int32_t>(save + career::SAVE_BACKUPS[i], 0);
-        }
-        if (st.ok() && (!p.call(s.save_to_memory, save, reinterpret_cast<uintptr_t>(&out), 0, &ret) || !(ret & 0xff)))
-            st = Status::failed("the game did not make a save file of the received career");
-        for (size_t i = 0; i < backups.size(); i++)
-            p.put<int32_t>(save + career::SAVE_BACKUPS[i], backups[i]);
         if (st.ok())
-            st = copy_out(p, out, "the game's save file", file);
-        if (st.ok() && file->compare(0, 4, "GVAS") != 0)
-            st = Status::failed("the game's save file is not one");
-        if (out.data)
-            p.call(s.free, reinterpret_cast<uintptr_t>(out.data), 0, 0, &ret);
+            st = write_save(p, s, save, "the received career", file);
         // A good save file replaces the running career whether or not that one came back.
         Status back = st;
         put_back(p, s, handler, dbm, before, &back, lost);
@@ -408,6 +421,30 @@ Status career_to_save(Platform &p, const CareerSites &s, uintptr_t handler, cons
     }
     free_image(p, s, image);
     free_image(p, s, before);
+    p.unlock(handler + career::HANDLER_LOCK);
+    if (!st.ok())
+        file->clear();
+    return st;
+}
+
+Status running_to_save(Platform &p, const CareerSites &s, uintptr_t handler, std::string *file)
+{
+    crash::Writing writing("career");
+    uintptr_t dbm = 0, save = 0, name = 0;
+    std::u16string running;
+    file->clear();
+    if (Status st = open_career(p, handler, &dbm); !st.ok())
+        return st;
+    Status st = Status::good();
+    if (!p.get(handler + career::HANDLER_SAVE, &save) || !save || !p.get(handler + career::HANDLER_NAME, &name) || !name ||
+        !read_string(p, name + career::NAME_STRING, &running))
+        st = Status::busy("no career is loaded (the save handler has no save)");
+    if (st.ok())
+        st = run_save_step(p, handler);
+    if (st.ok() && !refresh_save(p, s, save, dbm, running))
+        st = Status::failed("the game's save of the running career faulted");
+    if (st.ok())
+        st = write_save(p, s, save, "the running career", file);
     p.unlock(handler + career::HANDLER_LOCK);
     if (!st.ok())
         file->clear();
@@ -819,6 +856,105 @@ Status AutosaveCopy::put_back(bool over, bool *changed) const
     return drop(note);
 }
 
+namespace {
+
+constexpr std::string_view BACKUP_MARK = "-before-addon-";
+constexpr size_t STAMP = 15;
+
+// Seconds since 1970 as the launcher names its own backups by, in UTC: 20261227-104530.
+std::string stamp(int64_t secs)
+{
+    using namespace std::chrono;
+    const sys_seconds at{seconds{secs}};
+    const auto day = floor<days>(at);
+    const year_month_day date{day};
+    const hh_mm_ss time{at - day};
+    char text[32];
+    std::snprintf(text, sizeof text, "%04d%02u%02u-%02d%02d%02d", static_cast<int>(date.year()),
+                  static_cast<unsigned>(date.month()), static_cast<unsigned>(date.day()), static_cast<int>(time.hours().count()),
+                  static_cast<int>(time.minutes().count()), static_cast<int>(time.seconds().count()));
+    return text;
+}
+
+// Whether `name` is one CareerBackups gives a copy of `kind`.
+bool backup_of(std::string_view name, std::string_view kind)
+{
+    if (name.size() < STAMP || name[8] != '-' || !name.ends_with(".sav"))
+        return false;
+    for (size_t i = 0; i < STAMP; i++)
+        if (i != 8 && (name[i] < '0' || name[i] > '9'))
+            return false;
+    return name.substr(STAMP).starts_with(std::string(BACKUP_MARK) + std::string(kind) + "-");
+}
+
+uint64_t free_space(const std::filesystem::path &dir)
+{
+    std::error_code ec;
+    const auto space = std::filesystem::space(dir, ec);
+    return ec ? UINT64_MAX : space.available;
+}
+
+} // namespace
+
+void CareerBackups::set(std::filesystem::path dir, std::function<uint64_t(const std::filesystem::path &)> space)
+{
+    dir_ = std::move(dir);
+    space_ = space ? std::move(space) : free_space;
+    first_.clear();
+    careers_.clear();
+    autosave_.reset();
+}
+
+Status CareerBackups::keep(const std::string &file, const std::string &career, const std::string &addon, int64_t now,
+                           std::string *name)
+{
+    if (dir_.empty())
+        return Status::unavailable("the launcher named no folder for backups");
+    std::error_code ec;
+    std::filesystem::create_directories(dir_, ec);
+    if (space_(dir_) < file.size() + SPARE)
+        return Status::failed("there is not enough free space on the disk");
+    const char *kind = first_.empty() ? FIRST : careers_.count(career) ? AGAIN : CAREER;
+    std::string by = addon.substr(0, 64);
+    for (char &c : by)
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '-' || c == '_'))
+            c = '_';
+    do
+        *name = stamp(now++) + std::string(BACKUP_MARK) + kind + "-" + by + ".sav";
+    while (std::filesystem::exists(dir_ / *name, ec));
+    if (Status st = write_whole(dir_ / *name, file, nullptr); !st.ok())
+        return st;
+    if (first_.empty())
+        first_ = *name;
+    careers_.insert(career);
+    prune(*name);
+    return Status::good();
+}
+
+void CareerBackups::prune(const std::string &written) const
+{
+    std::vector<std::string> firsts, careers, agains;
+    std::error_code ec;
+    for (std::filesystem::directory_iterator it(dir_, ec), end; !ec && it != end; it.increment(ec)) {
+        std::string name = utf8(it->path().filename());
+        if (backup_of(name, FIRST))
+            firsts.push_back(std::move(name));
+        else if (backup_of(name, CAREER))
+            careers.push_back(std::move(name));
+        else if (backup_of(name, AGAIN))
+            agains.push_back(std::move(name));
+    }
+    auto drop = [&](std::vector<std::string> &names, size_t most) {
+        std::sort(names.begin(), names.end());
+        for (size_t i = 0; i + most < names.size(); i++)
+            if (names[i] != written && names[i] != first_)
+                std::filesystem::remove(dir_ / names[i], ec);
+    };
+    drop(firsts, STARTS);
+    drop(careers, CAREERS);
+    drop(agains, AGAINS);
+}
+
 void remove_slot(const std::filesystem::path &saves, const std::string &slot)
 {
     std::error_code ec;
@@ -854,6 +990,22 @@ std::string slot_for(std::string_view name)
         if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-'))
             return {};
     return career::SLOT_PREFIX + std::string(name);
+}
+
+std::string slot_for(std::string_view name, const std::string &addon)
+{
+    if (name.starts_with(career::ROOM_SLOTS) || slot_for(name).empty())
+        return {};
+    // An id has dots, which a slot can't; the number keeps two ids apart that differ only there.
+    std::string by;
+    uint32_t hash = 2166136261u;
+    for (char c : addon.substr(0, 64)) {
+        hash = (hash ^ static_cast<uint8_t>(c)) * 16777619u;
+        by += (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' ? c : '_';
+    }
+    char number[9];
+    std::snprintf(number, sizeof number, "%08x", static_cast<unsigned>(hash));
+    return career::SLOT_PREFIX + by + "-" + number + "-" + std::string(name);
 }
 
 Saving saving(Platform &p, uintptr_t handler)

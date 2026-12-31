@@ -16,7 +16,8 @@ define(["require", "exports", "../lib/log"], function (require, exports, log) {
     const BAHRAIN = 2;
     const NIGHT_TRACKS = [BAHRAIN, 11, 15, 21, 25, 26];
     const bases = new Map();
-    let slots = { status: null, ids: new Set() };
+    const DETAILS = ["key", "addon", "version", "hash"];
+    let slots = { status: null, ids: new Set(), list: [] };
 
     function needsSlots(id) {
         const n = Number(id);
@@ -97,13 +98,30 @@ define(["require", "exports", "../lib/log"], function (require, exports, log) {
 
     function setSlots(status, list) {
         const ids = new Set();
+        const entries = [];
         if (status === "ok" && Array.isArray(list)) {
             for (const t of list) {
-                if (t && typeof t.id === "number" && t.id >= 29)
+                if (!t || typeof t.id !== "number")
+                    continue;
+                if (t.id >= 29)
                     ids.add(t.id);
+                entries.push(entryOf(t));
             }
         }
-        slots = { status: typeof status === "string" ? status : null, ids };
+        slots = { status: typeof status === "string" ? status : null, ids, list: entries };
+    }
+
+    // The hello's `name` is the enumerator where it also has a `title`.
+    function entryOf(t) {
+        const out = { id: t.id };
+        const name = typeof t.title === "string" ? t.title : t.name;
+        if (typeof name === "string")
+            out.name = name;
+        for (const key of DETAILS) {
+            if (typeof t[key] === "string")
+                out[key] = t[key];
+        }
+        return Object.freeze(out);
     }
 
     exports.needsSlots = needsSlots;
@@ -117,4 +135,5 @@ define(["require", "exports", "../lib/log"], function (require, exports, log) {
     exports.setSlots = setSlots;
     exports.slotStatus = () => slots.status;
     exports.slotIds = () => Array.from(slots.ids);
+    exports.slotList = () => slots.list.slice();
 });

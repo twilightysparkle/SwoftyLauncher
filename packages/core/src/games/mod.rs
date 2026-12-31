@@ -72,6 +72,12 @@ pub trait Build: Sync {
         Ok(())
     }
 
+    /// The section of a report's summary on the teams the last session left on a standard car, empty when there
+    /// are none.
+    fn stock_car_summary(&self, _root: &Path) -> String {
+        String::new()
+    }
+
     /// Builds what Play places for the copy in `game_dir` with the addons on in `root`, in the data folder, without
     /// changing the copy or starting the game; gives a line for each thing built or left out.
     fn build(&self, _root: &Path, _game_dir: &Path) -> crate::Result<Vec<String>> {
@@ -868,6 +874,8 @@ pub enum NotReady {
     NewTrackId(u32),
     /// A pak file set it holds can't be read or loaded any more, with why.
     Pak(String),
+    /// It ships a DLL for the game, which this launcher doesn't load yet.
+    NativePlugin,
 }
 
 /// An installed addon folder the store can't read, with why.
@@ -970,6 +978,10 @@ pub trait Addons: Sync {
     }
     /// The folder the addons are installed in.
     fn addons_dir(&self, root: &Path) -> PathBuf;
+    /// The home launcher addons run against, for a game that has them.
+    fn home(&self, _root: &Path) -> Option<std::sync::Arc<dyn crate::addons::home::Home>> {
+        None
+    }
     fn list(&self, root: &Path) -> Listing;
     /// Installs every addon the folder, zip or rar at `src` holds; each one installed comes back on.
     fn install(&self, root: &Path, src: &Path) -> Vec<crate::Result<Installed>>;

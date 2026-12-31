@@ -79,7 +79,9 @@ struct ReportWriter {
     volatile LONG claimed, writing, step_at, writer_faults;
     DWORD fault_code;
     uintptr_t fault_ip;
-    wchar_t report_path[MAX_PATH], dump_path[MAX_PATH];
+    wchar_t report_path[MAX_PATH], dump_path[MAX_PATH], part_path[MAX_PATH + 8];
+    // The open dump file is part_path, a smaller try beside a dump that is already whole.
+    bool writing_part;
     char report_name[64], report_where[MAX_PATH * 3], dump_note[256];
     std::wstring crash_dir;
     DumpMode dump_mode = DUMP_NORMAL;

@@ -27,7 +27,7 @@ pub(crate) fn text_in(v: &BagValue) -> Option<String> {
     (!s.is_empty()).then_some(s)
 }
 
-fn unsigned_of(b: &Bag, key: &str) -> Option<u64> {
+pub(crate) fn unsigned_of(b: &Bag, key: &str) -> Option<u64> {
     match b.get(key)? {
         BagValue::U8(v) => Some(u64::from(*v)),
         BagValue::U16(v) => Some(u64::from(*v)),

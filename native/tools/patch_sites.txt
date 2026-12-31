@@ -250,6 +250,7 @@ core/guards/session/splitscreen_finish_guard.cpp: const runtime::loader::Install
 core/guards/session/splitscreen_finish_guard.cpp: const runtime::loader::Installed r = runtime::loader::install(h_gesture, at, S_GESTURE.what, gesture); => mid sig S_GESTURE
 core/guards/session/race_event_car_guard.cpp: const swofty_core::guards::MidHookSpec filed_spec{ => mid sig S_FILED
 core/guards/session/race_event_car_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid sig S_WALK
+core/guards/career/contract_talks_guard.cpp: const runtime::loader::Installed r = runtime::loader::install(hook, at, what, fn); => mid sig S_TEAM_0 S_TEAM_1 S_TEAM_2 S_TEAM_3 S_TEAM_4 S_BUILT
 core/guards/career/driver_head_miss_guard.cpp: runtime::loader::Installed r = runtime::loader::install(h_lookup, at, S_HEAD_LOOKUP.what, head_lookup); => mid sig S_HEAD_LOOKUP
 core/guards/career/driver_head_miss_guard.cpp: runtime::loader::Installed r = runtime::loader::install(h_group, at, S_HEAD_GROUP.what, menu_group); => mid sig S_HEAD_GROUP
 core/guards/career/team_move_sort_guard.cpp: runtime::loader::Installed f = runtime::loader::install(h_first_key, first, S_FIRST_KEY.what, first_lookup); => mid sig S_FIRST_KEY

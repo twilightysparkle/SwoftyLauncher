@@ -10,6 +10,8 @@
 #include <atomic>
 #include <cstring>
 #include <ctime>
+#include <list>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <utility>
@@ -32,13 +34,16 @@
 #include "live.hpp"
 #include "looks_guard.hpp"
 #include "log.hpp"
+#include "mixin.hpp"
 #include "paths.hpp"
+#include "plugins.hpp"
+#include "ue_table.hpp"
 
 namespace {
 
 bool guarded_copy(void *to, const void *from, size_t n)
 {
-    return f1m::seh::run([&] { std::memcpy(to, from, n); });
+    return f1m::seh::run([&] { f1m::guard::copy_bytes(to, from, n); });
 }
 
 template <class F> bool into_game(uintptr_t fn, F body)
@@ -570,6 +575,42 @@ public:
         PROCESS_MEMORY_COUNTERS m{};
         return K32GetProcessMemoryInfo(GetCurrentProcess(), &m, sizeof m) ? m.PagefileUsage : 0;
     }
+    std::string attach(uintptr_t at, void *detour, void **original, bool thunk) override
+    {
+        auto h = safetyhook::InlineHook::create(reinterpret_cast<void *>(at), detour, safetyhook::InlineHook::StartDisabled);
+        if (!h)
+            return hook_error(h.error());
+        if (thunk && h->original_bytes().size() > 5)
+            return "no memory near the thunk for the trampoline";
+        *original = h->original<void *>();
+        // Never taken out: a thread may be anywhere in it.
+        static auto *kept = new std::list<safetyhook::InlineHook>;
+        static std::mutex m;
+        std::lock_guard<std::mutex> lock(m);
+        kept->push_back(std::move(*h));
+        if (auto on = kept->back().enable(); !on) {
+            kept->pop_back();
+            *original = nullptr;
+            return hook_error(on.error());
+        }
+        return {};
+    }
+    bool run_guarded(const std::function<void()> &body) override
+    {
+        return f1m::seh::run([&] { body(); });
+    }
+    std::vector<std::pair<uintptr_t, size_t>> code() override
+    {
+        std::vector<std::pair<uintptr_t, size_t>> out;
+        auto base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+        auto *dos = reinterpret_cast<const IMAGE_DOS_HEADER *>(base);
+        auto *nt = reinterpret_cast<const IMAGE_NT_HEADERS64 *>(base + dos->e_lfanew);
+        const IMAGE_SECTION_HEADER *s = IMAGE_FIRST_SECTION(nt);
+        for (WORD i = 0; i < nt->FileHeader.NumberOfSections; i++, s++)
+            if ((s->Characteristics & IMAGE_SCN_MEM_READ) && (s->Characteristics & IMAGE_SCN_MEM_EXECUTE))
+                out.emplace_back(base + s->VirtualAddress, s->Misc.VirtualSize);
+        return out;
+    }
     std::string hook(f1m::Hook which, uintptr_t at, uintptr_t target, bool) override
     {
         switch (which) {
@@ -823,7 +864,7 @@ SWOFTY_F1M_EXPORT int SwoftyF1mCoreStart(const SwoftyF1mBoot *boot)
          {std::pair{"SWOFTY_F1M_MESSAGES", &env.messages_env}, std::pair{"SWOFTY_F1M_REPLAYS", &env.replays_env},
           std::pair{"SWOFTY_F1M_ERS_LIMIT", &env.ers_limit_env}, std::pair{"SWOFTY_F1M_ERS_WEAR", &env.ers_wear_env},
           std::pair{"SWOFTY_F1M_RELEASE_CARDS", &env.release_cards_env},
-          std::pair{"SWOFTY_F1M_ROOM_START_FUEL", &env.start_fuel_env}}) {
+          std::pair{"SWOFTY_F1M_ROOM_START_FUEL", &env.start_fuel_env}, std::pair{"SWOFTY_F1M_API", &env.api_env}}) {
         char value[16] = {};
         if (GetEnvironmentVariableA(name, value, sizeof value) < sizeof value)
             *into = value;
@@ -866,6 +907,12 @@ SWOFTY_F1M_EXPORT int SwoftyF1mCoreLoadPlugin(const wchar_t *path)
         return 1;
     std::filesystem::path p(path);
     std::string name = f1m::utf8(p.filename());
+    const f1m::Plugin *entry = f1m::plugins().named(name);
+    if (!f1m::core().may_load(name)) {
+        f1m::log().line("plugin %s: not in plugins.json, so it is not loaded; the launcher puts an addon's plugin there",
+                        name.c_str());
+        return 1;
+    }
     HMODULE m = LoadLibraryW(path);
     if (!m) {
         f1m::log().line("plugin %s: did not load (error %lu)", name.c_str(), GetLastError());
@@ -878,6 +925,16 @@ SWOFTY_F1M_EXPORT int SwoftyF1mCoreLoadPlugin(const wchar_t *path)
         FreeLibrary(m);
         return 1;
     }
+    if (entry) {
+        MODULEINFO image = {};
+        if (!GetModuleInformation(GetCurrentProcess(), m, &image, sizeof image)) {
+            f1m::log().line("plugin %s: its image does not read (error %lu); unloaded", name.c_str(), GetLastError());
+            FreeLibrary(m);
+            return 1;
+        }
+        const auto begin = reinterpret_cast<uintptr_t>(image.lpBaseOfDll);
+        f1m::plugins().loaded(entry, begin, begin + image.SizeOfImage);
+    }
     DWORD fault = 0;
     int rc = guarded_load(load, f1m::host_for(name.c_str()), &fault);
     if (fault) {
@@ -885,7 +942,8 @@ SWOFTY_F1M_EXPORT int SwoftyF1mCoreLoadPlugin(const wchar_t *path)
     } else if (rc != 0) {
         f1m::log().line("plugin %s: swofty_f1m_plugin_load returned %d; unloaded", name.c_str(), rc);
     } else {
-        f1m::log().line("plugin %s: loaded", name.c_str());
+        f1m::log().line("plugin %s: loaded%s", name.c_str(),
+                        entry ? (" (" + entry->addon + " " + entry->version + ")").c_str() : "");
         return 0;
     }
     size_t dropped = f1m::core().unserve_where([m](void *fn) {
@@ -895,14 +953,25 @@ SWOFTY_F1M_EXPORT int SwoftyF1mCoreLoadPlugin(const wchar_t *path)
                owner == m;
     });
     if (dropped)
-        f1m::log().line("plugin %s: dropped the %zu services it served", name.c_str(), dropped);
+        f1m::log().line("plugin %s: dropped its %zu services and subscriptions", name.c_str(), dropped);
+    // Out of the game before its unload frees what they use, and again for any its unload put in.
+    f1m::ue_drop(entry);
+    f1m::mixin_drop(entry);
     if (unload) {
         DWORD ufault = 0;
         guarded_unload(unload, &ufault);
         if (ufault)
             f1m::log().line("plugin %s: faulted in swofty_f1m_plugin_unload too (0x%08lx)", name.c_str(), ufault);
     }
-    FreeLibrary(m);
+    if (!entry) {
+        FreeLibrary(m);
+        return 1;
+    }
+    f1m::core().release({}, entry->addon);
+    f1m::plugins().unloaded(entry);
+    f1m::ue_drop(entry);
+    f1m::mixin_drop(entry);
+    // Its image stays in memory, unused: a call it queued or an event on its way may still reach its code.
     return 1;
 }
 

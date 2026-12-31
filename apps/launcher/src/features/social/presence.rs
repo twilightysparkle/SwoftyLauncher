@@ -38,6 +38,10 @@ pub(crate) fn activity(
         text,
         room_code: room.map(|r| r.code.clone()),
         game: Some(game.id().to_owned()),
+        // A room's activity stays as it is.
+        addon: (room.is_none() && kind != ActivityKind::Launcher)
+            .then(|| swofty_core::launcher_api::current().and_then(|a| a.activity(game.id())))
+            .flatten(),
     };
     let f1 = playing == Some(GameId::F1_25);
     match (playing, room) {

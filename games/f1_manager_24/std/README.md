@@ -352,49 +352,51 @@ component renders inside the panel, so it should be rows and text rather than a 
 ### Native capabilities: `std.native`, `std.career`, `std.flow`, `std.tracks` (std 1.1)
 
 A few things need the game's own code: the live career in memory, the day advance, the race simulation. Swofty Std
-native does them in the game process (STD-native.md has the contract). An addon asks for each capability it uses
-in `swofty.json`, and the launcher shows the list on the addon page as a permission:
+native does them in the game process (STD-native.md has the contract).
 
-```json
-{ "compat": { "game": "f1_manager_24", "std": "^1.1" }, "native": ["career.flow", "race.read"] }
-```
+The wider API is **not switched on yet**. It is on only when the launcher runs with `SWOFTY_F1M_API=1`. Without it an
+addon reaches only the capabilities its manifest's `native` list names (`game` and plugins for an addon that lists any),
+DLLs in `operations.native` are not loaded, `conflicts` and `load_after` are not read and a track keeps the id it
+declares. The rest of this section, and every part of this document about DLLs and given track ids, is what it does
+switched on.
 
-The capabilities are `game` (state and events, for any addon that lists one besides `track.slots`),
-`career.live`, `career.humans`, `career.flow`, `career.looks` (a season career's car look: class defaults of the car data and material assets, and soft paths inside game objects such as the pit crew kits, put back at unload), `race.read`, `race.control`, `race.puppet` and `track.slots`. An addon
-reaches only the ones it lists; `career.live`, `career.humans`, `race.control` and `race.puppet` also need the session
-the launcher grants when it starts the game for a multiplayer room. Each one can be unavailable on a player's game
-(another game build, a site the core didn't find, no Swofty Std native at all), so read the status before relying on
-it.
+Switched on, every addon has all of `std.native`: it lists
+nothing, and a manifest's `native` list changes nothing in what it reaches.
 
-`track.slots` is a boot capability: the native adds the ids at the game's start and the core reads them from the
-hello. An addon whose list is only `track.slots` never opens the std lib's socket: its `ready` resolves to `false`
-(unless another addon opened it), `on()` and plugin calls stay off, and `allows("game")` is `false`.
+The capabilities are `game` (state and events), `career.live`, `career.humans`, `career.flow`, `career.looks` (a season
+career's car look: class defaults of the car data and material assets, and soft paths inside game objects such as the pit
+crew kits, put back at unload), `race.read`, `race.control`, `race.puppet` and `track.slots`. In a multiplayer room the
+capabilities the launcher's session grant covers belong to the room. Each one can be unavailable on a player's game
+(another game build, a site the core didn't find, no Swofty Std native at all), so read the status before relying on it.
+
+The one socket opens at the first use by any addon (`ready`, `call`, `on`, `release` or a typed member), or at the view's
+boot when an addon's `native` list asks for more than `track.slots`.
 
 | Member | What it is |
 |---|---|
 | `std.native.available` | The view is connected to Swofty Std native |
-| `std.native.ready` | A promise of `available` once the first connection try is over |
-| `std.native.capabilities`, `std.native.status(name)` | `{ name: "ok" \| "unavailable: <reason>" }`; a capability the addon didn't list reads `unavailable: <addon> did not list <name> ...` |
-| `std.native.session`, `std.native.build`, `std.native.version`, `std.native.permissions` | The session grant (`{ state, capabilities }`), the game build, the native version, the addon's own list |
+| `std.native.ready` | Opens the socket; a promise of `available` once the connection try is over |
+| `std.native.capabilities`, `std.native.status(name)` | `{ name: "ok" \| "unavailable: <reason>" }`; `ok` is ready to use, not in use: the first call or `on` puts in its hooks and may take a moment |
+| `std.native.session`, `std.native.build`, `std.native.version` | The session grant (`{ state, capabilities }`), the game build, the native version |
 | `std.native.call(capability, method, args)` | A promise of `{ status, reason, result }`; `status` is `ok`, `unavailable`, `busy` (retry later), `refused` or `failed`. It never rejects |
 | `std.native.on(event, fn)`, `std.native.off(event, fn)` | Native events (below). `connection` (`{ available, state, reason }`) is the std lib's own |
+| `std.native.release(capability)` | Gives back what this addon holds of `career.live`, `career.flow`, `career.humans`, `race.control` or `race.puppet`; another addon's changing call answers `busy` "in use by <addon>" until then |
 | `std.native.plugin(name)` | `{ call(method, args), on(event, fn) }` for a native plugin or service; its events are `<name>.<event>` |
-| `std.career.export()`, `.import(bytes, mode)`, `.save(name)`, `.load(name)` | `career.live`: the live career as `{ size, bytes }` (base64); `import` takes the same, `mode` `"live"` or `"reload"`; save and load go to std-owned slots, never the player's saves (`name`: a-z, 0-9, `_`, `-`, up to 32) |
+| `std.career.export()`, `.import(bytes, mode)`, `.save(name)`, `.load(name)` | `career.live`: the live career as `{ size, bytes }` (base64); `import` takes the same, `mode` `"live"` or `"reload"`; save and load go to slots of the addon's own, never the player's saves (`name`: a-z, 0-9, `_`, `-`, up to 32, not beginning with `mp-`). An import or a load backs up the running career first, and answers `unavailable` or `failed` without replacing it when that fails |
 | `std.career.id`, `.addon`, `.key`, `.name`, `.year`, `.stock`, `.pending`, `.types`; `.newCareer({ type, team, settings, show })`, `.loadGame(slot, { show, wanted })` | the career type the player is in (a season addon's `careers` record, or stock) and the driver that starts and loads careers without the picker. `newCareer` resolves to `{ slot }`: `type` is a career type id (omit for the stock career), `team` the stock TeamID (1 to 10), `settings` any of `firstName`, `lastName`, `guidance` (boolean), `carDevelopment` and `raceAI` (`"veryEasy"`, `"easy"`, `"medium"`, `"hard"`, `"veryHard"`), `show: false` draws no picker or overlay. `loadGame(slot)` loads a save by slot name (no slot continues the latest; `wanted` is a function asked right before the game is told to load, and `false` gives the load up), switching the season's car look first (`career.looks`) and putting it back for a stock career. Distinct from the native `.load(name)` above, which loads a std-owned slot into the live career. |
 | `std.career.setHumanTeams(ids)`, `.humanTeams()`, `.onDeadline(fn)` | `career.humans`: teams the game's AI doesn't manage, and `deadline_handled` |
 | `std.flow.hold(reason)`, `.release()`, `.advanceTo(day)`, `.closeBlockers()`, `.onContinue(fn)`, `.onAdvanced(fn)` | `career.flow`: while held, Continue is reported (`continue_pressed`) instead of advancing; `advanceTo` resolves to `{ day, target, stopped_by }` |
 | `std.race.frame()`, `.onTick(fn)`, `.onPose(fn)` | `race.read`: a full frame, once per sim second, and car poses |
 | `std.race.command(car, command, args)`, `.setControllers({ car: "player" \| "ai" \| "remote" })`, `.noPauseLayers(layers)`, `.onLocalCommand(fn)` | `race.control`: `layers` are names (`"pit_options"`, `"strategy"`, `"notifications"`, `"car_modals"`) or the game's pause layer ids; a screen on a listed layer no longer pauses the sim |
 | `std.race.puppet.begin()`, `.end()`, `.apply(frame, poses)`, `.incidents(on)` | `race.puppet`: `frame` is a `std.race.frame()` result, `poses` `[{ car, at, position: [x, y, z], orientation: [x, y, z, w] }]` (cm, `at` in ms of the sender's session clock); `incidents(false)` stops local race control's own incidents |
-| `std.tracks.status`, `std.tracks.added`, `std.tracks.allowed(id)` | `track.slots`: its status, the ids from 29 up it added, and whether an id is on |
+| `std.tracks.status`, `.added`, `.list`, `.allowed(id)` | `track.slots`: its status, the ids from 29 up it added, one entry a track (`id`, `name`, `key`, `addon`, `version`, `hash`), and whether an id is on |
 
 The typed members resolve to the result and reject with an `Error` carrying `status` and `reason` when the answer
 isn't `ok`.
 
 Events: `state_changed`, `career_loaded`, `career_unloaded`, `day_advanced`, `weekend_stage_changed`,
 `session_started`, `session_ended` (`game`); `continue_pressed`, `advanced` (`career.flow`); `deadline_handled`
-(`career.humans`); `race.tick`, `race.pose` (`race.read`); `race.local_command` (`race.control`). An event of a
-capability the addon didn't list never fires for it (the log says so).
+(`career.humans`); `race.tick`, `race.pose` (`race.read`); `race.local_command` (`race.control`).
 
 `race.local_command` is every race order the player gives in this game, as `{ car, command, args, event }`: `car` is
 the sim's car index, `command` the name `race.command` takes (`pace`, `ers`, `lift_coast`, `clear_air`, `kerbs`,
@@ -408,13 +410,12 @@ the sim's car index, `command` the name `race.command` takes (`pace`, `ers`, `li
 pause the same connection ordered, which also ends when that connection closes. The result is `{ paused, own }`: whether the session
 is paused, and whether by that order);
 any other order (`setup_update`, for now) gives the game's own arguments as `{ values }`. The std lib also sends each
-one to Swofty Std native on behalf of the first addon that lists `race.control`, which passes it to its other
+one to Swofty Std native on behalf of the first addon that uses `race.control`, which passes it to its other
 connections (a launcher module, say) as the same event.
 
 ### The session start: `std.gate` (std 1.1)
 
-`std.gate` holds the race weekend's session start on the JS side, until Swofty Std native can hold one itself. It
-needs `race.control` in the manifest's `native` list (without it every member is refused and its events never fire).
+`std.gate` holds the race weekend's session start on the JS side, until Swofty Std native can hold one itself.
 While held, the pre-session screen's Continue (the engine event `PreSessionClosed`) is kept from the game and reported
 once as `start_pressed`; further presses are dropped while one is kept. A flow that skips the pre-session screen
 isn't held. While a start is kept, the game runs at no more than 60 frames a second (`race.control` `frame_limit`); the
@@ -429,7 +430,7 @@ limit from before is back once the start goes out or is dropped.
 | `std.gate.onStartPressed(fn)` | `{ session_type, stage }`: the kept press, with `Weekend.currentStage` and its `EWeekendStage` name |
 | `std.gate.onAlone(fn)` | the hold ended by itself: a press was kept and no launcher had been connected for a minute |
 | `std.gate.onPreSession(fn)` | `{ needs: [{ car, player_car, part, why }] }` in the race weekend view: first what it asks for now, then each change. `car` is the sim's car index (`Weekend.PlayerDrivers.Driver<n>.driverSimID`, else `n`), `player_car` 1 or 2, `part` the `EPartType` name in snake case (`engine`, `ers`, `gearbox`, `body`, `front_wing`, ...), `why` `missing` (the car misses parts and has no item of that type fitted) or `destroyed` (a powertrain part fitted with `damageState` Destroyed). `needs` is `[]` when the screen asks for nothing or isn't open |
-| `std.gate.page(event, fn)` | Keeps the event a page after a session or a film leaves with: `SkipCinematics`, `SkipCarReleaseCinematics`, `AdvanceToNextStage`, `PostRaceSummaryClosed` or `PostRacePitStopSummaryClosed`. `fn()` runs at each press, and only `true` keeps it from the game. Gives a handle: `kept`, `send()` (the kept press, or one the player didn't make), `drop()` (forget it) and `remove()`, which gives the game what is still kept. The newest `page` of an event counts; throws without `race.control` |
+| `std.gate.page(event, fn)` | Keeps the event a page after a session or a film leaves with: `SkipCinematics`, `SkipCarReleaseCinematics`, `AdvanceToNextStage`, `PostRaceSummaryClosed` or `PostRacePitStopSummaryClosed`. `fn()` runs at each press, and only `true` keeps it from the game. Gives a handle: `kept`, `send()` (the kept press, or one the player didn't make), `drop()` (forget it) and `remove()`, which gives the game what is still kept. The newest `page` of an event counts |
 
 `hold` resolves to `{ held: true, hooked }` (`hooked`: whether `engine.trigger` is wrapped yet; std keeps trying for
 a minute), `release` to `{ held: false, dropped }`, `start` to `{ started: true, session_type, stage }` and `drop` to

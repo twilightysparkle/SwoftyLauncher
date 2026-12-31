@@ -69,7 +69,7 @@ pub(super) use swofty_core::time::now_secs;
 /// Whether a room or game invite ran out at `now`.
 pub(super) fn expired(n: &Notification, now: i64) -> bool {
     let runs_out = match n.kind {
-        NotificationKind::RoomInvite | NotificationKind::GameInvite => true,
+        NotificationKind::RoomInvite | NotificationKind::GameInvite | NotificationKind::AddonInvite => true,
         NotificationKind::CopublishInvite => answerable(n),
         _ => false,
     };
@@ -160,6 +160,18 @@ pub(super) fn words(n: &Notification) -> Option<Words> {
                 None,
             )
         }
+        NotificationKind::AddonInvite => {
+            let game = invited_game(n)?;
+            (
+                trf!(
+                    "{name} invited you to {addon} in {game}",
+                    name = actor,
+                    addon = n.data["addon"]["name"].as_str().unwrap_or_default(),
+                    game = game.info().name
+                ),
+                None,
+            )
+        }
         NotificationKind::CopublishInvite => (
             trf!(
                 "{name} invited you to publish {addon} with them",
@@ -216,7 +228,7 @@ pub(super) fn acts(kind: NotificationKind) -> &'static [Act] {
     match kind {
         NotificationKind::FriendRequest | NotificationKind::CopublishInvite => &[Act::Accept, Act::Decline],
         NotificationKind::RoomInvite => &[Act::Join, Act::DeclineInvite],
-        NotificationKind::GameInvite => &[Act::Play, Act::DeclineInvite],
+        NotificationKind::GameInvite | NotificationKind::AddonInvite => &[Act::Play, Act::DeclineInvite],
         NotificationKind::FriendAccepted => &[Act::Message],
         NotificationKind::CommentOnAddon
         | NotificationKind::CommentReply

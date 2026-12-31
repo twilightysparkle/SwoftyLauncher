@@ -624,6 +624,8 @@ inline constexpr address<"Car_Tyre_MagicFormula"> Car_Tyre_MagicFormula{}; // L2
 using Car_Tyre_SetWearFactor_t = void(void *tyre_component, bool apply_set, uint16_t force);
 inline constexpr fn<"Car_Tyre_SetWearFactor", Car_Tyre_SetWearFactor_t> Car_Tyre_SetWearFactor{}; // L2 experimental
 inline constexpr address<"Car_Tyre_Step"> Car_Tyre_Step{}; // L2 experimental
+using Car_Tyre_UpdateTemperature_t = void(void *tyre_state, void *wheel, float dt);
+inline constexpr fn<"Car_Tyre_UpdateTemperature", Car_Tyre_UpdateTemperature_t> Car_Tyre_UpdateTemperature{}; // L2 experimental
 inline constexpr address<"Car_Tyre_UpdateWear"> Car_Tyre_UpdateWear{}; // L2 experimental
 inline constexpr address<"Car_TyresPitstopComplete_ForCarPair"> Car_TyresPitstopComplete_ForCarPair{}; // L2 experimental
 inline constexpr address<"Car_Tyres_ApplySetToCar"> Car_Tyres_ApplySetToCar{}; // L2 experimental
@@ -668,6 +670,8 @@ inline constexpr site<"site_Car_TerminalDamage_MessageCheck"> site_Car_TerminalD
 inline constexpr site<"site_Car_TerminalDamage_RecordAppend"> site_Car_TerminalDamage_RecordAppend{}; // L2 experimental
 inline constexpr site<"site_Car_TerminalDamage_SystemReady"> site_Car_TerminalDamage_SystemReady{}; // L2 experimental
 inline constexpr site<"site_Car_TerminalDamage_SystemSize"> site_Car_TerminalDamage_SystemSize{}; // L2 experimental
+inline constexpr site<"site_Car_TyreTemp64_AiClampBranch"> site_Car_TyreTemp64_AiClampBranch{}; // L2 experimental
+inline constexpr site<"site_Car_TyreTemp68_AiClampBranch"> site_Car_TyreTemp68_AiClampBranch{}; // L2 experimental
 inline constexpr site<"site_Car_UpgradeSectionApplyCall"> site_Car_UpgradeSectionApplyCall{}; // L2 experimental
 inline constexpr site<"site_Car_VehicleTableRemove"> site_Car_VehicleTableRemove{}; // L3 stable
 inline constexpr vtable<"vt_Car_SystemsContainer", 1> vt_Car_SystemsContainer{}; // L2 experimental

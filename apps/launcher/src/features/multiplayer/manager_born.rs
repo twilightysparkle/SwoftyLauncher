@@ -440,6 +440,7 @@ impl Shell {
                     match client.launch_outcome()? {
                         LaunchOutcome::Created { slot } => {
                             let saves = super::manager::saves_folder()?;
+                            swofty_core::games::f1_manager_24::tracks::ids::settle(&ask.root);
                             let here = Here::read(&ask.root, &saves, ask.copy.as_deref());
                             let slot = slot_file(&saves, &slot);
                             let made = start::repair_before_share(&ask.root, &slot)

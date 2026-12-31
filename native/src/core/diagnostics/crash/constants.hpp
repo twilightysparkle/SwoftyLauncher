@@ -15,6 +15,8 @@ constexpr LONG MAX_REPORTS = 16;
 constexpr int MAX_FRAMES = 32;
 constexpr LONG MAX_SEEN = 256;
 constexpr int REPORT_FRAMES = 64;
+// How far a stack overflow's walk goes to reach the frames the thread started with.
+constexpr int OVERFLOW_FRAMES = 1 << 15;
 constexpr int THREAD_FRAMES = 8;
 constexpr int SCAN_FRAMES = 48;
 constexpr size_t STACK_SCAN = 0x8000;
@@ -25,6 +27,8 @@ constexpr ULONGLONG PRIOR_MS = 60000;
 constexpr ULONGLONG EXIT_AFTER_FATAL_MS = 10000;
 constexpr unsigned EXIT_WRITER_WAIT_MS = 2000;
 constexpr uint64_t DUMP_STACKS = uint64_t(48) << 20;
+// The most Send Logs takes of one file (RELAY_ENTRY_CAP in packages/core/src/diagnostics/send_logs/mod.rs).
+constexpr uint64_t DUMP_SEND_LIMIT = uint64_t(12) << 20;
 constexpr int KEEP_REPORTS = 8, KEEP_DUMPS = 3, KEEP_EARLY = 3;
 // How long a thread that jumped to an address without code waits for the early report before its fault is passed on.
 constexpr DWORD EARLY_WAIT_MS = 2000;

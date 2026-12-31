@@ -3,6 +3,7 @@ use std::path::Path;
 use swofty_core::install::Game;
 use swofty_core::profile::VANILLA;
 use swofty_core::saves::launcher as launcher_saves;
+use swofty_core::saves::team_carry;
 use swofty_core::saves::vault::career_names;
 use swofty_core::saves::vault::careers::{self};
 use swofty_core::saves::vault::{self, Location, Vault};
@@ -75,6 +76,11 @@ pub(super) fn build_saves_untimed(
         )
     };
     let plain = loc.as_ref().and_then(|l| build_plain(&root, &l.source, &given));
+    let broken = loc
+        .as_ref()
+        .filter(|_| own_store && !game_running && team_carry::enabled())
+        .map(|l| team_carry::broken(&root, &l.source, team_carry::enabled()))
+        .unwrap_or_default();
     let snaps = vault.as_ref().and_then(|v| v.list().ok()).unwrap_or_default();
     let has_save = loc.as_ref().is_some_and(launcher_saves::has_files);
     let imported = (has_save && entries.is_empty() && (vanilla || own_store)).then(|| match vanilla {
@@ -145,6 +151,7 @@ pub(super) fn build_saves_untimed(
         loc,
         entries,
         plain,
+        broken,
         imported,
         has_save,
         others,

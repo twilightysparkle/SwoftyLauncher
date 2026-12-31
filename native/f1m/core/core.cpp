@@ -12,6 +12,7 @@
 #include "crash.hpp"
 #include "live.hpp"
 #include "log.hpp"
+#include "plugins.hpp"
 #include "paths.hpp"
 #include "queue.hpp"
 #include "ws.hpp"
@@ -23,6 +24,8 @@ namespace f1m {
 namespace {
 
 constexpr size_t SMALL_FILE = 1u << 16;
+// The page's own core, as its calls name it (core/std/native.js).
+constexpr std::string_view PAGE_CORE = "swofty.core";
 
 struct Pending {
     Reply reply;
@@ -156,6 +159,7 @@ int Core::start(const Env &env)
     }
     if (arm) {
         arm_ = std::move(*arm);
+        live().set_backups(from_utf8(arm_.backups));
         std::string caps;
         for (const auto &c : arm_.capabilities)
             caps += (caps.empty() ? "" : ", ") + c;
@@ -176,6 +180,15 @@ int Core::start(const Env &env)
             log().line("  granted %s for this session", c.c_str());
     log().line("log: %s", log().path().empty() ? "(no file: neither the session folder nor the Saved folder opened)"
                                                : utf8(log().path()).c_str());
+
+    {
+        std::string bad;
+        auto text = read_file(env.native_dir / "plugins.json", SMALL_FILE);
+        auto listed = text ? parse_plugins(*text, &bad) : std::nullopt;
+        if (text && !listed)
+            log().line("plugins.json: %s; no plugin is loaded", bad.c_str());
+        plugins().set(listed ? std::move(*listed) : PluginsFile{}, env.track_slot_list);
+    }
 
     conflict_ = find_conflict(env.exe.parent_path(), env.paks_dir, env.port_answers, community_port());
     if (!conflict_.name.empty())
@@ -265,6 +278,9 @@ int Core::start(const Env &env)
         log().line("race.puppet: messages of the host's race are off: SWOFTY_F1M_MESSAGES");
     if (env.track_slots)
         in.loader["track.slots"] = *env.track_slots;
+    in.on_demand = arm_.armed(ON_DEMAND) && !off(env.api_env);
+    if (off(env.api_env))
+        log().line("api: off, SWOFTY_F1M_API; an addon has only what arm.json lists for it");
     in.row_missing = [this](const std::string &row) -> std::string {
         std::lock_guard<std::mutex> lock(rows_m_);
         auto it = rows_.find(row);
@@ -274,10 +290,9 @@ int Core::start(const Env &env)
     if (arm_.armed("track.ai_base") && arm_.track_bases.empty())
         table_.set_unavailable("track.ai_base", "no track_slots entry names a base track");
     live().set_track_bases(arm_.track_bases);
-    if (table_.status(SWOFTY_F1M_CAP_CAREER_IMPORT_FILE).ok() && env.saved_dir.empty())
-        table_.set_unavailable(SWOFTY_F1M_CAP_CAREER_IMPORT_FILE, "the game's save folder is not known");
-    if (table_.status(SWOFTY_F1M_CAP_CAREER_IMPORT_IN_PLACE).ok() && env.saved_dir.empty())
-        table_.set_unavailable(SWOFTY_F1M_CAP_CAREER_IMPORT_IN_PLACE, "the game's save folder is not known");
+    if (env.saved_dir.empty())
+        for (const char *c : {SWOFTY_F1M_CAP_CAREER_IMPORT_FILE, SWOFTY_F1M_CAP_CAREER_IMPORT_IN_PLACE})
+            table_.set_unavailable(c, "the game's save folder is not known");
     if (arm_.armed("career.looks")) {
         auto guard = std::make_unique<LooksGuard>(env.saved_dir.empty() ? std::filesystem::path() : env.saved_dir / "Swofty", [] {
             return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
@@ -300,6 +315,10 @@ int Core::start(const Env &env)
         if (!s.ok() && row != rows_.end() && !row->second.why.empty())
             log().line("  refused on %s: %s: %s", build_.c_str(), s.reason.c_str(), row->second.why.c_str());
     }
+    if (in.on_demand)
+        for (const auto &[name, s] : table_.all_offered())
+            if (s.ok() && !table_.status(name).ok())
+                log().line("capability %s: ready, its hooks go in at the first call", name.c_str());
     if (game_queue().available())
         log().line("game thread queue: on (drained on UGameEngine::Tick)");
     else
@@ -447,6 +466,14 @@ std::string Core::track_slots_json() const
             swofty::json::Object o;
             o["name"] = t.name;
             o["id"] = t.id;
+            for (const auto &a : plugins().tracks())
+                if (a.id == t.id) {
+                    o["key"] = std::string(a.key);
+                    o["title"] = std::string(a.name);
+                    o["addon"] = std::string(a.addon);
+                    o["version"] = std::string(a.version);
+                    o["hash"] = std::string(a.hash);
+                }
             list.emplace_back(std::move(o));
         }
     return swofty::json::dump(swofty::json::Value(std::move(list)));
@@ -478,7 +505,7 @@ std::string Core::hello_json() const
     import_args.emplace_back(std::string("own"));
     o["import_args"] = std::move(import_args);
     // What career.flow advance and advance_to take on this build.
-    if (table_.status(SWOFTY_F1M_CAP_CAREER_FLOW_AFTER_SAVE).ok()) {
+    if (table_.offered(SWOFTY_F1M_CAP_CAREER_FLOW_AFTER_SAVE).ok()) {
         swofty::json::Array advance_args;
         advance_args.emplace_back(std::string("after_save"));
         o["advance_args"] = std::move(advance_args);
@@ -488,9 +515,81 @@ std::string Core::hello_json() const
     return swofty::json::dump(swofty::json::Value(std::move(o)));
 }
 
-Status Core::check_plugin_call(std::string_view capability, std::string_view method) const
+Status Core::take(std::string_view capability)
 {
-    return table_.check_call(capability, method, arm_, nullptr, grant());
+    if (Status now = table_.status(capability); now.ok() || !inputs_.on_demand)
+        return now;
+    if (Status s = table_.offered(capability); !s.ok())
+        return s;
+    std::lock_guard<std::mutex> lock(use_m_);
+    if (table_.use(capability)) {
+        live().capabilities_changed();
+        log().line("capability %s: in use: %s", std::string(capability).c_str(), text(table_.status(capability)).c_str());
+    }
+    return table_.status(capability);
+}
+
+bool Core::may_load(std::string_view name) const { return !api_on() || plugins().named(name); }
+
+Status Core::room_allows(std::string_view capability, std::string_view method, std::string_view addon) const
+{
+    if (!inputs_.on_demand || !in_room() || addon == ROOM_ADDON)
+        return Status::good();
+    const RoomCall who = room_call(capability, method);
+    if (who == RoomCall::open || (who == RoomCall::listed && arm_.allows(addon, capability)) ||
+        (who == RoomCall::page && addon == PAGE_CORE))
+        return Status::good();
+    return Status::refused("not in a room: " + std::string(capability) + (capability.empty() ? "" : ".") + std::string(method) +
+                           " belongs to the multiplayer room this game was started for");
+}
+
+Status Core::admit(std::string_view capability, std::string_view method, const std::string &addon, uint64_t conn, bool plugin)
+{
+    if (Status s = room_allows(capability, method, addon); !s.ok())
+        return s;
+    if (!inputs_.on_demand)
+        return table_.check_call(capability, method, arm_, plugin ? nullptr : &addon, grant());
+    if (Status s = table_.offered(capability); !s.ok() && !table_.status(capability).ok())
+        return s;
+    const auto *def = capability_def(capability);
+    const bool changes = claims(capability, method) || (def && def->needs_grant(method));
+    if (changes && addon.empty())
+        return Status::refused("the call names no addon");
+    if (changes && in_room() && !arm_.allows(addon, held_with(capability)))
+        return Status::refused(addon + " did not list " + std::string(capability) + " in its native permissions");
+    if (Status s = take(capability); !s.ok())
+        return s;
+    if (Status s = table_.check_ready(capability, method); !s.ok() || in_room() || shared_method(method))
+        return s;
+    // Lifting another addon's hold is no less a change; without one there is nothing to have.
+    const bool lifts = capability == SWOFTY_F1M_CAP_CAREER_FLOW && method == "release";
+    if (!changes && !lifts)
+        return Status::good();
+    std::lock_guard<std::mutex> lock(hold_m_);
+    const std::string held(armed_with(held_with(capability)));
+    if (lifts && !held_.count(held))
+        return Status::good();
+    Holder &h = held_[held];
+    if (!h.addon.empty() && h.addon != addon)
+        return Status::busy("in use by " + h.addon);
+    if (lifts)
+        return Status::good();
+    if (h.addon.empty())
+        log().line("%s has %s", addon.c_str(), held.c_str());
+    h.addon = addon;
+    h.conns.insert(conn);
+    return Status::good();
+}
+
+void Core::release(std::string_view capability, const std::string &addon)
+{
+    std::lock_guard<std::mutex> lock(hold_m_);
+    std::erase_if(held_, [&](const auto &e) {
+        const bool gone = e.second.addon == addon && (capability.empty() || e.first == armed_with(held_with(capability)));
+        if (gone)
+            log().line("%s gave %s back", addon.c_str(), e.first.c_str());
+        return gone;
+    });
 }
 
 void Core::dispatch(const Call &call, Reply reply)
@@ -512,6 +611,12 @@ void Core::dispatch(const Call &call, Reply reply)
             if (r != relayed_.end())
                 relay = r->second;
         }
+        if (relay && in_room() && call.addon != ROOM_ADDON) {
+            reply(Status::refused("not in a room: " + call.capability +
+                                  " belongs to the multiplayer room this game was started for"),
+                  {});
+            return;
+        }
         if (relay && bridge_) {
             bridge_->forward(*relay, call, std::move(reply));
             return;
@@ -523,7 +628,7 @@ void Core::dispatch(const Call &call, Reply reply)
         served.first(call.method.c_str(), call.args.c_str(), done_from_plugin, new Pending{std::move(reply)}, served.second);
         return;
     }
-    Status s = table_.check_call(call.capability, call.method, arm_, &call.addon, grant());
+    Status s = admit(call.capability, call.method, call.addon, call.conn);
     if (!s.ok()) {
         reply(s, {});
         return;
@@ -540,6 +645,10 @@ std::string order_event(int64_t car, const char *command, const std::string &arg
 void Core::core_method(const Call &call, Reply reply)
 {
     const std::string &m = call.method;
+    if (Status s = room_allows({}, m, call.addon); !s.ok()) {
+        reply(s, {});
+        return;
+    }
     if (m == "hello" || m == "capabilities") {
         reply(Status::good(), hello_json());
         return;
@@ -547,7 +656,12 @@ void Core::core_method(const Call &call, Reply reply)
     swofty::json::Error err;
     const swofty::json::Value args = swofty::json::parse(call.args, &err);
     if (m == "local_command") {
-        Status s = table_.check_call(SWOFTY_F1M_CAP_RACE_CONTROL, m, arm_, &call.addon, grant());
+        // Orders are told to whoever drives cars for others; with race.control not in use nobody does.
+        if (inputs_.on_demand && !table_.status(SWOFTY_F1M_CAP_RACE_CONTROL).ok()) {
+            reply(Status::good(), {});
+            return;
+        }
+        Status s = admit(SWOFTY_F1M_CAP_RACE_CONTROL, m, call.addon, call.conn);
         const auto *car = args.find("car");
         if (s.ok() && (!args["command"].is_string() || !car || !(car->is_int() || car->is_null())))
             s = Status::refused("local_command takes {\"car\": n | null, \"command\": \"<name>\", \"args\": ...}");
@@ -589,6 +703,24 @@ void Core::core_method(const Call &call, Reply reply)
                 ? live().setup_changed(n, name == "setup_submit", order("car_setup"))
                 : emit("race.local_command", call.args, call.conn);
         reply(s, {});
+        return;
+    }
+    if (m == "listen") {
+        if (!args["event"].is_string()) {
+            reply(Status::refused("listen takes {\"event\": \"<name>\"}"), {});
+            return;
+        }
+        const std::string_view cap = inputs_.on_demand ? capability_of_event(args["event"].as_string()) : std::string_view();
+        reply(cap.empty() ? Status::good() : take(cap), {});
+        return;
+    }
+    if (m == "release") {
+        if (!args["capability"].is_string()) {
+            reply(Status::refused("release takes {\"capability\": \"<name>\"}"), {});
+            return;
+        }
+        release(args["capability"].as_string(), call.addon);
+        reply(Status::good(), {});
         return;
     }
     if (m == "screen") {
@@ -668,6 +800,10 @@ void Core::core_method(const Call &call, Reply reply)
 void Core::closed(uint64_t conn)
 {
     live().closed(conn);
+    {
+        std::lock_guard<std::mutex> lock(hold_m_);
+        std::erase_if(held_, [&](auto &e) { return e.second.conns.erase(conn) != 0 && e.second.conns.empty(); });
+    }
     std::lock_guard<std::mutex> lock(serve_m_);
     const bool served = !relayed_.empty();
     for (auto it = relayed_.begin(); it != relayed_.end();) {
@@ -951,7 +1087,7 @@ void Core::run(const Call &call, Reply reply)
                 o["weekend"] = swofty::json::parse(weekend, &bad);
             reply(st, swofty::json::dump(swofty::json::Value(std::move(o))));
         };
-        s = live().career_export(exported, stage);
+        s = live().career_export(exported, stage, career_caller(call.addon));
         if (s.ok())
             return;
     } else if (cap == SWOFTY_F1M_CAP_CAREER_LIVE && (m == "save_slot" || m == "load_slot")) {
@@ -959,8 +1095,8 @@ void Core::run(const Call &call, Reply reply)
             reply(Status::refused(m + " takes {\"name\": \"<slot>\"}"), {});
             return;
         }
-        s = m == "save_slot" ? live().save_slot(args["name"].as_string(), queued)
-                             : live().load_slot(args["name"].as_string(), queued, call.conn);
+        s = m == "save_slot" ? live().save_slot(args["name"].as_string(), queued, career_caller(call.addon))
+                             : live().load_slot(args["name"].as_string(), queued, call.conn, career_caller(call.addon));
         if (s.ok())
             return;
     } else if (cap == SWOFTY_F1M_CAP_CAREER_IMPORT_FILE && m == "import") {
@@ -970,6 +1106,7 @@ void Core::run(const Call &call, Reply reply)
             reply(st, {});
             return;
         }
+        as.backup_for = career_caller(call.addon);
         if (!ws::unbase64(args["bytes"].as_string(), &bytes) || bytes.empty()) {
             reply(Status::refused("import takes {\"bytes\": \"<base64>\"}"), {});
             return;
@@ -985,11 +1122,13 @@ void Core::run(const Call &call, Reply reply)
             reply(st, {});
             return;
         }
+        as.backup_for = career_caller(call.addon);
         if (!ws::unbase64(args["bytes"].as_string(), &bytes) || bytes.empty()) {
             reply(Status::refused("import takes {\"bytes\": \"<base64>\", \"mode\": \"live\" | \"reload\" | \"in_place\"}"), {});
             return;
         }
         if (mode == "in_place") {
+            as.by = career_caller(call.addon);
             s = live().import_in_place(std::move(bytes), queued, std::move(as), std::string(args["from"].as_string()), call.conn);
             if (!s.ok())
                 reply(s, {});
@@ -1037,6 +1176,8 @@ size_t Core::unserve_where(const std::function<bool(void *fn)> &owned)
             ++it;
         }
     }
+    std::lock_guard<std::mutex> subs(subs_m_);
+    dropped += std::erase_if(subs_, [&](const auto &e) { return owned(reinterpret_cast<void *>(e.second.fn)); });
     return dropped;
 }
 

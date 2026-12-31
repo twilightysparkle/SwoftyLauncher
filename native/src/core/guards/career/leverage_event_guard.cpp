@@ -14,18 +14,17 @@
 // KB build).
 //
 // Career_LeverageComponent_ProcessEntries (+0xf71530) hands each leverage entry whose mask matches to this handler, which
-// asks the game mode's sub-object (+0x1030, vtable +0x1c8) for the season's list of calendar events and looks the entry's
-// current event up in it: the event key is the dword at [[this+8]+0x10], the low byte compared with the byte at +0x50 of
-// each list item and the high 16 bits with the word at +0x52. The walk is a do-while with no end test. A season whose list
-// does not hold the event, such as a My Team career resumed at the start of a new season before its race weekends exist
-// (the season index not ready, 0 race weekends, "custom_track_list loaded ... 16 stored entries" with no weekends on the
-// career calendar), runs past the last pointer into stale memory and faults on a non-canonical item pointer reading
-// 0xffffffffffffffff at F1_25.exe+0xf77667, right after Advance on the my_team_season_transition_track_select screen
-// (Career_MyTeamSetup_AdvanceFadeOut > the game modes' event advance > the leverage listeners).
+// asks the game mode's sub-object (+0x1030, vtable +0x1c8) for the list of the career's entrants (its drivers) and looks a
+// driver up in it: the key is the dword at [[this+8]+0x10], the low byte compared with the byte at +0x50 of each entrant and
+// the high 16 bits with the word at +0x52. The walk is a do-while with no end test. A list that does not hold the driver runs
+// past the last pointer into stale memory and faults on a non-canonical item pointer reading 0xffffffffffffffff at
+// F1_25.exe+0xf77667, seen right after Advance on the my_team_season_transition_track_select screen
+// (Career_MyTeamSetup_AdvanceFadeOut > the game modes' event advance > the leverage listeners). Why the driver was not on
+// the list there is not known.
 //
 // At the first item's key test (the key already split into r8b and r9w) core walks the list the same way with every item
 // pointer and every item's key bytes read through checked reads, and stops at the first pointer that does not read. A list
-// that holds the event runs the game's code unchanged. A list that does not sends the handler to the code that releases the
+// that holds the driver runs the game's code unchanged. A list that does not sends the handler to the code that releases the
 // list object and returns (+0x76 from the site), which leaves the entry's weight as it was, so Advance goes on. The first
 // skips are logged.
 //
@@ -92,7 +91,7 @@ const swofty_core::guards::MidHookSpec spec{
     .site = site,
     .destination = key_test,
     .hook = h_key,
-    .armed = "a leverage entry whose event is not on the season's calendar list is skipped instead of walking off the list",
+    .armed = "a leverage entry whose driver is not among the career's entrants is skipped instead of walking off the list",
 };
 
 }

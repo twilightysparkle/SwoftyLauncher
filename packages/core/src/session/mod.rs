@@ -141,6 +141,9 @@ pub struct Config {
     /// The same record for the seasons Play anyway was chosen for, kept apart from the dismissed notice.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub career_play_accepted: BTreeMap<String, BTreeMap<String, bool>>,
+    /// The teams on a standard car the player was last told of, as `<addon>/<team>`, by profile.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub stock_cars_told: BTreeMap<String, BTreeSet<String>>,
     /// The saves needing add-on tracks that Start anyway was chosen for, as file name and career id, by
     /// `<game>/<profile>`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -200,6 +203,9 @@ pub struct Config {
     /// The folders the player added by hand for each game other than F1 25 (whose are `games.added`), by game id.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub game_folders: BTreeMap<String, Vec<PathBuf>>,
+    /// The add-ons known to use the player's friends, with whether their Friends switch is on.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub addon_friends: BTreeMap<String, bool>,
     /// Which social popups show (Settings › Notifications).
     #[serde(default, skip_serializing_if = "SocialPopups::is_default")]
     pub social_popups: SocialPopups,

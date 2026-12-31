@@ -5,7 +5,7 @@
 //! the last ones, marked "as of your last session", and nothing depends on
 //! them. Every field is optional and an unknown one is ignored.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
@@ -234,6 +234,54 @@ pub struct IdLeftOut {
     pub lists: u64,
 }
 
+/// The teams `report` names, when it was written by a session of the build now in the game folder.
+pub fn stock_cars_of_build<'a>(
+    report: &'a Conflicts,
+    game: &Path,
+) -> Option<&'a BTreeMap<String, Vec<String>>> {
+    let index = std::fs::read(game.join(crate::install::LOADER_DIR).join("registry/index.json")).ok()?;
+    let build = format!("{:016x}", swofty_formats::hash::fnv1a64(&index));
+    (report.stock_cars_build.as_deref() == Some(build.as_str())).then_some(&report.stock_cars)
+}
+
+pub fn stock_car_summary(root: &Path) -> String {
+    let cars = Conflicts::read(root, None)
+        .map(|c| c.stock_cars)
+        .unwrap_or_default();
+    let mut s = String::new();
+    if !cars.is_empty() {
+        s.push_str("\nTeams on a standard car for want of a car package id (last session)\n");
+        for (addon, teams) in &cars {
+            s.push_str(&format!("  {addon}: {}\n", teams.join(", ")));
+        }
+    }
+    s
+}
+
+/// The add-on of each team whose car keeps another package for want of an id, when that set is not the one
+/// `told` holds, which it then replaces; only add-ons still in `order` count. Empty when there is nothing new
+/// to say.
+pub fn stock_car_news(
+    cars: &BTreeMap<String, Vec<String>>,
+    order: &[String],
+    told: &mut BTreeSet<String>,
+) -> Vec<(String, Vec<String>)> {
+    let cars: Vec<(String, Vec<String>)> = cars
+        .iter()
+        .filter(|(id, teams)| order.contains(id) && !teams.is_empty())
+        .map(|(id, teams)| (id.clone(), teams.clone()))
+        .collect();
+    let now: BTreeSet<String> = cars
+        .iter()
+        .flat_map(|(id, teams)| teams.iter().map(move |t| format!("{id}/{t}")))
+        .collect();
+    if now == *told {
+        return Vec::new();
+    }
+    *told = now;
+    cars
+}
+
 pub const LEFT_OUT_WARNING: &str = "Left out for want of a free id: ";
 
 /// The one Play warning for the seasons the core left out at boot (`left_out`, by addon id, from the last
@@ -277,6 +325,10 @@ pub fn left_out_warning(
 pub struct Conflicts {
     pub registry: Vec<Conflict>,
     pub left_out: BTreeMap<String, IdLeftOut>,
+    /// The teams whose car package got no id, by add-on (`"stock_cars": { "<id>": ["<team>"] }`).
+    pub stock_cars: BTreeMap<String, Vec<String>>,
+    /// The hash of the registry index of the build whose session named them (`"stock_cars_build"`).
+    pub stock_cars_build: Option<String>,
     /// The core's own status lines by addon, when it writes them (`"status": { "<id>": ["..."] }`).
     pub status: BTreeMap<String, Vec<String>>,
 }
@@ -314,9 +366,19 @@ impl Conflicts {
             .get("left_out")
             .and_then(|l| serde_json::from_value(l.clone()).ok())
             .unwrap_or_default();
+        let stock_cars = v
+            .get("stock_cars")
+            .and_then(|l| serde_json::from_value(l.clone()).ok())
+            .unwrap_or_default();
+        let stock_cars_build = v
+            .get("stock_cars_build")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
         Some(Self {
             registry,
             left_out,
+            stock_cars,
+            stock_cars_build,
             status,
         })
     }
@@ -781,5 +843,42 @@ mod tests {
         assert!(u.is_for("p1", &[]));
         assert!(!u.is_for("p2", &[]));
         assert!(Room::parse("nope").is_none());
+    }
+
+    #[test]
+    fn a_team_on_a_standard_car_is_told_once_for_each_set() {
+        let cars = Conflicts::parse(r#"{"stock_cars":{"a.gp":["Super","Nova"],"b.off":["Gone"]}}"#)
+            .unwrap()
+            .stock_cars;
+        let order = ["a.gp".to_owned()];
+        let mut told = BTreeSet::new();
+        let news = stock_car_news(&cars, &order, &mut told);
+        assert_eq!(
+            news,
+            [("a.gp".to_owned(), vec!["Super".to_owned(), "Nova".to_owned()])]
+        );
+        assert!(stock_car_news(&cars, &order, &mut told).is_empty());
+        let both = ["a.gp".to_owned(), "b.off".to_owned()];
+        assert_eq!(stock_car_news(&cars, &both, &mut told).len(), 2);
+        assert!(stock_car_news(&BTreeMap::new(), &both, &mut told).is_empty());
+        assert!(told.is_empty());
+    }
+
+    #[test]
+    fn teams_are_named_only_for_the_build_whose_session_found_them() {
+        let game = std::env::temp_dir().join(format!("swofty-stock-build-{}", std::process::id()));
+        let index = game.join(crate::install::LOADER_DIR).join("registry/index.json");
+        std::fs::create_dir_all(index.parent().unwrap()).unwrap();
+        std::fs::write(&index, r#"{"profile":"a"}"#).unwrap();
+        let build = format!("{:016x}", swofty_formats::hash::fnv1a64(br#"{"profile":"a"}"#));
+        let report = Conflicts::parse(&format!(
+            r#"{{"stock_cars":{{"a.gp":["Super"]}},"stock_cars_build":"{build}"}}"#
+        ))
+        .unwrap();
+        assert_eq!(stock_cars_of_build(&report, &game), Some(&report.stock_cars));
+        std::fs::write(&index, r#"{"profile":"b"}"#).unwrap();
+        assert_eq!(stock_cars_of_build(&report, &game), None);
+        std::fs::remove_dir_all(&game).ok();
+        assert_eq!(stock_cars_of_build(&report, &game), None);
     }
 }

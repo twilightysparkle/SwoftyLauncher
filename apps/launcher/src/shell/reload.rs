@@ -53,7 +53,7 @@ impl Shell {
         self.prefs.vr_profiles = config.vr_profiles;
         self.prefs.launch = config.launch;
         self.prefs.update_check = config.updates.check;
-        if matches!(self.navigation.page, Page::Section(i) if i >= self.library.sections.len()) {
+        if matches!(self.navigation.page, Page::Section(i) if i >= self.lib().sections.len()) {
             self.navigation.page = Page::Addons;
         }
         if self.navigation.page == Page::Careers {

@@ -68,12 +68,12 @@ int main()
         season.item(LIST, i, ENTRY + i * 0x100, 0x00010000 + static_cast<uint32_t>(i));
     season.q[LIST + 16 * 8] = 0x2950f61bb27b93e8ull;
     le::Search none = le::find(season, LIST, KEY);
-    CHECK(!none.found && none.read == 16, "an event the calendar list does not hold is not found after its 16 items");
+    CHECK(!none.found && none.read == 16, "a driver the entrant list does not hold is not found after its 16 items");
 
     le::Search first = le::find(season, LIST, 0x00010000);
-    CHECK(first.found && first.read == 1, "an event at the first item is found at once");
+    CHECK(first.found && first.read == 1, "a driver at the first item is found at once");
     le::Search last = le::find(season, LIST, 0x0001000f);
-    CHECK(last.found && last.read == 16, "an event at the last item is found");
+    CHECK(last.found && last.read == 16, "a driver at the last item is found");
 
     Fake close = season;
     close.b[ENTRY + 5 * 0x100 + le::ENTRY_LOW] = 0x05;
@@ -109,8 +109,8 @@ int main()
     CHECK(!le::resume_matches(other), "any other bytes at the resume point are refused");
 
     std::string line = le::skipped(KEY, 16);
-    CHECK(line.find("event 00230005") != std::string::npos && line.find("16 round(s)") != std::string::npos,
-          "the skip line names the event and the list length");
+    CHECK(line.find("driver 00230005") != std::string::npos && line.find("16 entrant(s)") != std::string::npos,
+          "the skip line names the driver and the list length");
 
     le::Tally tally;
     int logged = 0;

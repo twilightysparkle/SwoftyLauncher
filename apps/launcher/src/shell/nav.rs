@@ -132,7 +132,7 @@ impl Shell {
     }
 
     pub(super) fn section_loaded(&self, i: usize) -> bool {
-        self.library
+        self.lib()
             .sections
             .get(i)
             .is_some_and(|s| self.addon_views.loaded(s))

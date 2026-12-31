@@ -10,12 +10,23 @@ use gpui_kit::component::{Disableable, Icon, Side as MenuSide, Sizable, h_flex, 
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use swofty_core::game::StoreId;
+use swofty_core::game_folder::busy::Count;
+use swofty_core::games::f1_manager_24::tracks::READING;
 use swofty_i18n::{tr, trf, trn};
 
 use super::{badge, launch_failed, link, status_row};
 use crate::shell::Shell;
 use crate::shell::games::{Side, SideState, store_label};
 use crate::ui::theme::Palette;
+
+/// How far the first Play with new track files has read them.
+fn reading_line(c: Count) -> String {
+    trf!(
+        "Checking the track files, only once: {done} of {total} MB",
+        done = c.done,
+        total = c.total
+    )
+}
 
 fn store_colour(store: Option<StoreId>, p: Palette) -> Hsla {
     match store {
@@ -195,7 +206,8 @@ impl Shell {
             }
             SideState::Stopping => line(row, p.warning, tr("Closing the game…").to_owned()),
             SideState::Starting => {
-                let text = match side.stage() {
+                let reading = swofty_core::counted().filter(|c| c.what == READING && c.total > 0);
+                let text = match reading.map(reading_line).or_else(|| side.stage()) {
                     Some(stage) => stage,
                     None if self.prefs.use_profiles => {
                         trf!("Starting with profile {name}…", name = side.library.profile.name)

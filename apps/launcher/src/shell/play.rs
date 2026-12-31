@@ -147,6 +147,16 @@ impl Launching {
         play_checks::fresh_left_out_db(last.as_ref(), launch.at)
     }
 
+    /// The teams newly on a standard car, once the game shows up.
+    pub(crate) fn stock_cars_warning(&mut self, store: &Store, game: &std::path::Path) -> Option<String> {
+        let launch = self
+            .launch
+            .as_mut()
+            .filter(|l| l.saw_game && !l.stock_cars_checked)?;
+        launch.stock_cars_checked = true;
+        play_checks::stock_cars_note(store, &launch.profile, game)
+    }
+
     /// The missing entrants of the build a room's start made, once the game shows up, unless the Play press already
     /// showed them.
     pub(crate) fn missing_entrants_warning(&mut self, store: &Store) -> Option<String> {

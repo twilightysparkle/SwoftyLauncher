@@ -1,0 +1,63 @@
+{
+ "schema": 1,
+ "name": "site_Career_ContractCards_Built",
+ "table": "globals",
+ "author": "Swofty-Developments",
+ "row": {
+  "addr": "0x142340b55",
+  "type": "code",
+  "level": "L1",
+  "subsystem": "career",
+  "evidence": "pat:after-the-fifth-card-store;xref:0x142340b4b",
+  "notes": "mov r12,[rsp+0x38] in Vm_ContractEntries_BuildCardsAndPostMessages (0x142340090), right after the last of the five 0x30-byte cards at rbx is written and before any is copied. A card's +0x00 is the driver key, +0x10 the team key; a card for a record type the career lacks holds 0x3fff0000 in both."
+ },
+ "signature": {
+  "id": "career.contract_cards_built",
+  "section": ".xtls",
+  "pattern": "4C 8B 64 24 38 49 8B 84 24 C0 08 00 00",
+  "match": "0x142340b55",
+  "anchor": "0x0",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x142340b55",
+  "kind": "mid",
+  "expect": "4C 8B 64 24 38",
+  "names": [
+   "site_Career_ContractCards_Built"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-31",
+    "by": "Swofty-Developments",
+    "how": "static"
+   }
+  ],
+  "used_by": [
+   "native/src/core/guards/career/contract_talks_guard.cpp"
+  ]
+ },
+ "verify": [],
+ "proofs": [
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x142340b55",
+    "target": "0x142340b55"
+   },
+   "sigcheck": "passed",
+   "digest": "b8e4e6a0e110ba9472b83be0fc8fce00b011648b81a017e099ca92850151bedc"
+  }
+ ]
+}

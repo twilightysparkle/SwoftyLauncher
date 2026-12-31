@@ -11,6 +11,7 @@
 #include <safetyhook.hpp>
 
 #include "crash.hpp"
+#include "crash_room.hpp"
 #include "exit_exception.hpp"
 #include "exit_record.hpp"
 
@@ -18,6 +19,8 @@ namespace {
 
 constexpr size_t STACK_SHOWN = 8;
 constexpr ULONG THREAD_NAME_INFORMATION = 38;
+// The stack a note may take.
+constexpr uint64_t NOTE_ROOM = 4096;
 
 using QueryThread = LONG(NTAPI *)(HANDLE, ULONG, void *, ULONG, ULONG *);
 
@@ -33,6 +36,7 @@ PVOID g_noting = nullptr;
 QueryThread g_query_thread = nullptr;
 std::atomic<bool> g_done{false};
 std::atomic<bool> g_began{false};
+thread_local bool t_noting = false;
 uintptr_t g_exe = 0, g_exe_size = 0;
 // Never destroyed: a static destructor would take the hooks out before the exit they are there to record.
 safetyhook::InlineHook &g_exit = *new safetyhook::InlineHook, &g_terminate = *new safetyhook::InlineHook,
@@ -146,16 +150,14 @@ void cpp_exception(const EXCEPTION_RECORD *r, f1m::exit_record::Raised *out)
     }
 }
 
-// Sees every exception first and only notes it: the search always goes on.
-LONG CALLBACK on_raised(EXCEPTION_POINTERS *info)
+__attribute__((noinline)) LONG CALLBACK note_raised(EXCEPTION_POINTERS *info)
 {
-    if (!info || !info->ExceptionRecord)
-        return EXCEPTION_CONTINUE_SEARCH;
     const EXCEPTION_RECORD *r = info->ExceptionRecord;
     const uint32_t code = r->ExceptionCode;
     const uint32_t thread = GetCurrentThreadId();
-    if (f1m::exit_record::noise(code) || f1m::crash::guarded(thread))
+    if (f1m::crash::guarded(thread))
         return EXCEPTION_CONTINUE_SEARCH;
+    t_noting = true;
     const DWORD last_error = GetLastError();
     const uint64_t now = GetTickCount64();
     if (code == 0x40010006 || code == 0x4001000A) {
@@ -180,7 +182,18 @@ LONG CALLBACK on_raised(EXCEPTION_POINTERS *info)
         g_raised.raised(thread, what);
     }
     SetLastError(last_error);
+    t_noting = false;
     return EXCEPTION_CONTINUE_SEARCH;
+}
+
+// Sees every exception first and only notes it: the search always goes on. It only decides, without taking stack, as the
+// crash record's handler does, and passes on a fault raised while this thread is noting one.
+LONG CALLBACK on_raised(EXCEPTION_POINTERS *info)
+{
+    if (!info || !info->ExceptionRecord || t_noting || f1m::exit_record::noise(info->ExceptionRecord->ExceptionCode) ||
+        f1m::crash::stack_room() < NOTE_ROOM)
+        return EXCEPTION_CONTINUE_SEARCH;
+    [[clang::musttail]] return note_raised(info);
 }
 
 void record(const char *how, bool has_code, UINT code, void *return_slot)

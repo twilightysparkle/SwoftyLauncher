@@ -48,8 +48,8 @@ inline std::string skipped(uint32_t key, size_t read)
 {
     char out[256];
     snprintf(out, sizeof out,
-             "leverage: event %08x is not among the %zu round(s) the season's calendar list holds; the leverage pass skips "
-             "it instead of reading past the list's end",
+             "leverage: driver %08x is not among the %zu entrant(s) the career's list holds; the leverage pass skips the "
+             "entry instead of reading past the list's end",
              key, read);
     return out;
 }

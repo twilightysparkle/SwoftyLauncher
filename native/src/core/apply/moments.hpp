@@ -22,6 +22,8 @@ void boot_without_database(room::Report report);
 void write_room(const room::Report &report);
 void status(const std::string &addon, const std::string &line);
 void left_out(const std::string &addon, int teams, int vehicles, int lists);
+// The teams of `addon` whose car package got no id, reported as conflicts.json "stock_cars".
+void stock_cars(const std::string &addon, const std::vector<std::string> &teams);
 
 // online: the career is an online career (facts mode online_career).
 void career_loaded(const char *key, unsigned mode, bool online = false);

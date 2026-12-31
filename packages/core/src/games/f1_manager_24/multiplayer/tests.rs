@@ -10,7 +10,7 @@ use super::{
     AddonAt, Career, Got, Here, Keep, LastDays, Link, Listed, ListedCareer, Live, Look, MissingAddon, NotGot,
     OpenSeat, REPLACED, Refusal, Room, RoomAddons, RoomCareer, START_GRACE, SUMMARY_MAX, SaveAt, Standing,
     choose_args, edit_summary, get_room_addon, get_room_addon_from, missing_room_addons, off_in_room,
-    play_own, play_room_set, session_set, stated_addons,
+    own_track_ids, play_own, play_room_set, session_set, stated_addons,
 };
 use crate::games::f1_manager_24::addons::{OPTIONS_FILE, Store};
 use crate::games::f1_manager_24::career::Db;
@@ -1044,6 +1044,28 @@ fn a_host_plays_its_room_without_addons_and_keeps_its_own_for_later() {
     let kept = [at("a.track", "0.1.4")];
     let asked = || -> Option<Vec<AddonAt>> { panic!("the room's set is known") };
     assert_eq!(session_set(&kept, true, asked).unwrap(), kept);
+}
+
+#[test]
+fn lent_track_ids_are_used_for_the_rooms_addons_only() {
+    crate::games::f1_manager_24::native::switch_api_on_for_test();
+    use crate::games::f1_manager_24::tracks::ids;
+    let (data, _) = with_own_addons("mp-room-lent-ids");
+    let lent = data.join("games/f1_manager_24").join(ids::LENT_FILE);
+    play_room_set(&data, &[], 1000).unwrap();
+    ids::lend(&data, &[("a.track/fuji".to_owned(), 71u8)].into()).unwrap();
+    own_track_ids(&data).unwrap();
+    assert!(lent.is_file(), "the room's own start keeps them");
+
+    play_own(&data, true, 1001);
+    assert!(!lent.exists());
+    // The session's end could not remove them, or was never seen.
+    ids::lend(&data, &[("a.track/fuji".to_owned(), 71u8)].into()).unwrap();
+    own_track_ids(&data).unwrap();
+    assert!(!lent.exists(), "any other start takes them back first");
+
+    std::fs::create_dir_all(lent.join("in the way")).unwrap();
+    assert!(own_track_ids(&data).is_err(), "or it is refused");
 }
 
 #[test]

@@ -75,8 +75,11 @@ template <size_t I> void view_on(safetyhook::Context &ctx)
 template <size_t I> void view_off(safetyhook::Context &ctx)
 {
     uint64_t ms = 0;
-    if (open_views[I].off(ctx.rcx, GetTickCount64(), ms))
-        swofty::log("[screen] %s off after %.1f s", WHAT[I], double(ms) / 1000);
+    if (open_views[I].off(ctx.rcx, GetTickCount64(), ms)) {
+        char line[160];
+        rw::off_text(line, sizeof line, WHAT[I], ms, runtime::game_closing());
+        swofty::log("%s", line);
+    }
 }
 
 // Both or neither: an on without its off would read as a screen that never closes.

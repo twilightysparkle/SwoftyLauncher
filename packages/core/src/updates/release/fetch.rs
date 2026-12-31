@@ -153,6 +153,14 @@ pub fn get(url: &str, timeout: Option<Duration>) -> Result<ureq::Body> {
     Ok(request(url, false, timeout)?.into_body())
 }
 
+/// [`get`] in a single try, for a caller that tries again by itself.
+pub fn get_once(url: &str, timeout: Duration) -> Result<ureq::Body> {
+    let response = builder(url, false, Some(timeout))
+        .call()
+        .map_err(|e| Error::Other(format!("{url}: {e}")))?;
+    Ok(answered(url, response)?.into_body())
+}
+
 pub fn get_text(url: &str, timeout: Duration) -> Result<String> {
     get(url, Some(timeout))?
         .read_to_string()

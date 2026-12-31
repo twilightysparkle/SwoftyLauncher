@@ -2,8 +2,8 @@
 # Runs the F1 Manager 2024 native tests on the programs native/test/manifest.py builds for them into the folder given
 # as $1: the loader's gate and track.slots, the core and its bridge on the host, and a check that
 # native/f1m/core/sites.h and native/f1m/common/loader_rows.h are what native/f1m/re/db makes. The manifest also links
-# swofty_std.dll for Windows, so the core's Windows side compiles. Run it as native/test/run_tests.sh f1m, which builds
-# them first.
+# swofty_std.dll for Windows, so the core's Windows side compiles, and the plugin of templates/f1m-native-addon. Run it
+# as native/test/run_tests.sh f1m, which builds them first.
 set -euo pipefail
 SELF=$(readlink -f "$0")
 cd "$(dirname "$SELF")/.."
@@ -41,5 +41,7 @@ python3 -I test/f1m/database_images.py "$OUT/f1m-databases"
 "$OUT/f1m_looks_test"
 "$OUT/f1m_race_rules_test"
 "$OUT/f1m_frame_limit_test"
+"$OUT/f1m_ue_table_test"
+"$OUT/f1m_mixin_test"
 "$OUT/f1m_guard_test"
 "$OUT/f1m_crash_test"

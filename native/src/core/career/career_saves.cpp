@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include <swofty/game.hpp>
 #include <swofty/mem.hpp>
 #include <swofty/mixin.hpp>
 
@@ -20,6 +21,7 @@
 #include "core/career/calendar_needs_logic.hpp"
 #include "core/career/career_entity.hpp"
 #include "core/career/career_saves_logic.hpp"
+#include "core/career/sponsor_codes_logic.hpp"
 #include "core/hooks/core_events.hpp"
 #include "core/hooks/hooks.hpp"
 #include "core/registry/table.hpp"
@@ -244,6 +246,40 @@ CalendarOwners calendar_owners()
     return out;
 }
 
+// The sponsors of the career just loaded, one log line either way. False leaves the career's list as it was.
+bool loaded_sponsors(career::sponsor_codes::Codes &out)
+{
+    namespace sc = career::sponsor_codes;
+    namespace g = swofty::game;
+    static_assert(offsetof(g::CareerSponsorsComponent, teams_begin) == sc::TEAMS &&
+                  sizeof(g::SponsorTeamRecord) == sc::TEAM_SIZE && offsetof(g::SponsorTeamRecord, team) == sc::TEAM_KEY &&
+                  offsetof(g::SponsorTeamRecord, sponsors_begin) == sc::RECORDS && sizeof(g::SponsorEntry) == sc::RECORD_SIZE &&
+                  offsetof(g::SponsorEntry, name) == sc::RECORD_CODE);
+    static const bool off = [] {
+        char v[8] = {};
+        DWORD n = GetEnvironmentVariableA("SWOFTY_CAREER_SPONSOR_NEEDS", v, sizeof v);
+        return n == 1 && v[0] == '0';
+    }();
+    if (off) {
+        swofty::log("[saves] career sponsors not read: SWOFTY_CAREER_SPONSOR_NEEDS=0");
+        return false;
+    }
+    const sc::Entrants entrants{offsetof(g::CareerEntity, entrants_begin), offsetof(g::CareerEntity, entrants_end),
+                                sizeof(g::EntrantRecord), offsetof(g::EntrantRecord, ordinal_flags),
+                                offsetof(g::EntrantRecord, team_stat_id)};
+    const SwoftyCareer *api = runtime::career_table();
+    uintptr_t component = api && api->component ? reinterpret_cast<uintptr_t>(api->component("CareerSponsorsComponent")) : 0;
+    uintptr_t entity = api && api->entity ? reinterpret_cast<uintptr_t>(api->entity()) : 0;
+    const char *why =
+        sc::walk(entity, component, entrants, [](uintptr_t at, auto &v) { return runtime::guarded_copy(at, v); }, out);
+    if (why)
+        swofty::log("[saves] career sponsors not read: %s", why);
+    else
+        swofty::log("[saves] career sponsors: the team has %zu of the %zu the game defines", out.recorded.size(),
+                    out.defined.size());
+    return !why;
+}
+
 void calendar_needs_locked(const CalendarOwners &c)
 {
     if (current_id.empty())
@@ -312,11 +348,15 @@ int on_loaded(void *, SwoftyHookCall *)
     if (!f || !f->career || f->career->id.empty())
         return 0;
     CalendarOwners owners = calendar_owners();
+    career::sponsor_codes::Codes codes;
+    const bool sponsors = loaded_sponsors(codes);
     std::lock_guard<std::mutex> g(mu);
     if (current_id != f->career->id)
         name_locked(f->career->id);
     refresh_locked(*f);
     calendar_needs_locked(owners);
+    if (sponsors)
+        index_.sponsors(current_id, codes.recorded, codes.defined);
     if (flush_locked())
         swofty::log("[saves] career %s is in the career index (%zu career(s))", current_id.c_str(), index_.size());
     return 0;

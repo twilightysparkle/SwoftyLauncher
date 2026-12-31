@@ -38,7 +38,7 @@ if [[ $NATIVE == 0 ]]; then
     timeout 300 wineboot -i >/dev/null 2>&1
 fi
 status=0
-for c in fine av_plain av_locals throw_plain throw_locals msvc_code sdk_av sdk_throw sdk_service_throw sdk_blamed blamed copy_fault copy_fault_sizes step_fine step_av step_throw leave_fine leave_av leave_throw; do
+for c in fine av_plain av_locals throw_plain throw_locals msvc_code sdk_av sdk_throw sdk_service_throw sdk_blamed blamed copy_fault copy_fault_sizes copy_fault_ranges copy_fault_real copy_unwind step_fine step_av step_throw leave_fine leave_av leave_throw; do
     out=$(timeout 120 "${PIN[@]}" "${RUN[@]}" "$OUT/guard_test.exe" "$c" 2>/dev/null)
     r=$?
     echo "$out"

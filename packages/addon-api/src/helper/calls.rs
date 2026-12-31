@@ -44,6 +44,9 @@ pub struct Hello {
     pub data_dir: PathBuf,
     pub cache_dir: PathBuf,
     pub profile: ProfileInfo,
+    /// The game the session is for; launchers without the field are F1 25's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub game: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub launcher: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

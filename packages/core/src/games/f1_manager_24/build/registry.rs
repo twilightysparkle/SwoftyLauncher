@@ -29,6 +29,9 @@ pub struct Registry {
     /// The Steam build of the copy it was built for, when known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub game_build: Option<String>,
+    /// Every addon has the whole native API in the game ([`super::super::native::API_ENV`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub api: bool,
     pub addons: Vec<Entry>,
     /// The runtime registries' records that won, by registry, each list in load order.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -192,6 +195,7 @@ impl Registry {
             })
             .collect();
         Self {
+            api: false,
             schema: SCHEMA,
             launcher: versions.launcher,
             std: versions.std,

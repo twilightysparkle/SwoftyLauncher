@@ -65,6 +65,10 @@
 // class. A load or save of another root gets no kept containers, no career events and no plain store generation, and leaves
 // the kept store as it is (sp::ProfileRoot).
 //
+// A mid-session save is read into the profile's root itself. Its file has no options container (sp::other_saves_file), and such
+// a load changes nothing either: the career list, the kept store, the slot managers and the plain store's plan stay as the
+// profile's load left them.
+//
 // SWOFTY_SAVE_SPLICE=0 turns it off.
 
 namespace career::save_data {
@@ -189,6 +193,23 @@ bool profile_load(uintptr_t self)
                     "leave it alone",
                     sp::PROFILE_CHILD);
     return profile;
+}
+
+bool profile_file(void *bag)
+{
+    std::vector<uint8_t> bytes;
+    std::string why = "its bag has no game allocator";
+    if (!career::save_data::bag_object(bag) || !encode(bag, bytes, why)) {
+        swofty::log("[saves] could not tell which save the loading file is: %s; it counts as the profile", why.c_str());
+        return true;
+    }
+    if (!sp::other_saves_file(bytes.data(), bytes.size()))
+        return true;
+    // It starts as a profile load's lines do: the known problem for tyres after a mid-session load reads that start.
+    swofty::log("[saves] profile load skipped: the file loading into the profile's root has no %s, as a mid-session save "
+                "has none; the career list, the kept save containers and the plain store stay as they are",
+                sp::PROFILE_CHILD);
+    return false;
 }
 
 bool profile_save(uintptr_t self, bool names_ok, const std::vector<std::string> &registered)
@@ -775,7 +796,8 @@ void log_child_failure(void *self, const int *result)
 
 int *deserialise_entry(void *self, int *result, void *bag, uint8_t reset_on_error, uint64_t groups)
 {
-    bool root = is_root(reinterpret_cast<uintptr_t>(self)) && profile_load(reinterpret_cast<uintptr_t>(self));
+    bool root =
+        is_root(reinterpret_cast<uintptr_t>(self)) && profile_load(reinterpret_cast<uintptr_t>(self)) && profile_file(bag);
     int depth = ++load_depth;
     if (root) {
         std::lock_guard<std::mutex> g(hooks.lock);

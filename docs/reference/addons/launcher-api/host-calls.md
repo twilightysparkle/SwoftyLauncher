@@ -76,6 +76,7 @@ install_addon            { path }         the addon it installed
 set_addon_enabled        { id, on }       null, or an error on the vanilla profile
 remove_addon             { id }           null
 move_addon        1.3.0  { id, delta }    null, or an error on the vanilla profile
+friends, invite, …                        friends, presence and invites                         Launcher API
 ```
 
 Send a call with an `id` when you expect a reply. `progress`, `tasks` and `invalidate` go without one; `progress` with an `id` gets the error reply `progress takes no id`.
@@ -302,6 +303,10 @@ Reply when signed out:
 - Returns read-only public profile details of the account signed in to the launcher: `name`, optional `id` (Discord user id for Discord sign-ins, or server id for email accounts; omitted when an older saved session has not yet refreshed), and optional `avatar_url`.
 - Never includes session tokens, email addresses, or other secrets.
 - A Rust helper on [`run_helper`](./protocol#the-rust-side) reads it with `cx.user()?` (`Option<LauncherUser>`), which returns `Ok(None)` when signed out or on an older launcher that does not list `"user"` in `host_calls`.
+
+## Launcher API {#launcher-api}
+
+`friends`, `player`, `set_activity`, `clear_activity`, `invite`, `invites`, `answer_invite`, `open` and `launcher`. Send them only when `hello.params.host_calls` lists `"launcher_api"`. See [Friends and invites](./friends).
 
 ## Managing addons {#managing-addons}
 

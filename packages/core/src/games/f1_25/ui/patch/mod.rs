@@ -19,7 +19,9 @@ pub use f1_world::{
 };
 pub use home::{OFFLINE_TEXT, OFFLINE_TEXT_PATH, Popup, fe_home, hide_panel, offline_panel, popup_seen};
 pub use leaderboard::{FRIENDS_TAB_LABEL, FRIENDS_TAB_TEXT, leaderboard_glyphs};
-pub use messages::{CONFIRM_ID, MESSAGE_ID, TOAST_PREFIX, TOAST_SECONDS, hud_messages, messages};
+pub use messages::{
+    CONFIRM_ID, MESSAGE_ID, TEXT_ENTRY_ID, TOAST_PREFIX, TOAST_SECONDS, hud_messages, messages,
+};
 pub use pause::{PAUSE_LABEL, PAUSE_UI, pause_menu};
 pub use persistent::persistent_gate;
 pub use resume::{ENTRY_GROUPS, RESUME_CONTINUE_SCREEN, ResumeRoutes, resume_route_group, resume_routes};

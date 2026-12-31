@@ -52,6 +52,8 @@ pub struct Out {
     pub standins: Vec<StandIn>,
     /// The stand-ins the tracks applier gave entries to, as `track_slots` lists its names: name, id, base.
     pub standin_slots: Vec<(String, u32, u32)>,
+    /// The tracks built past the game's stock ids, for `plugins.json`.
+    pub added: Vec<crate::games::f1_manager_24::plugins::AddedTrack>,
 }
 
 /// An own track id the game has to know although no addon on builds it: an installed addon's track while the addon is

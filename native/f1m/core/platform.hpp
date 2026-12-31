@@ -3,7 +3,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <functional>
 #include <string>
+#include <utility>
+#include <vector>
 
 // What the core needs of the running game beyond reading its image: memory reads and writes and calls into the game
 // under a fault guard, the save handler's lock, and its hooks. win.cpp has the game's (SEH, safetyhook); the host
@@ -146,6 +149,18 @@ public:
     // Puts a hook in at `at` (a function, or for controller_for, ai_team_filter, team_data_build, team_row_copy and car_da_load the instruction's site with
     // `target` the function it reaches, or for track_guard the instruction it guards); "" once it is in, else why not.
     virtual std::string hook(Hook which, uintptr_t at, uintptr_t target, bool thunk) = 0;
+    // For the ue and mixin tables: points the function at `at` to `detour` for the rest of the process. `*original` is what
+    // calls the game's own; it is set before the hook goes in. A thunk is refused when more than its jmp would be moved.
+    // "" once it is in, else why not.
+    virtual std::string attach(uintptr_t, void *, void **, bool) { return "no game to hook"; }
+    // Runs `body`; false when it faulted, which ended it there.
+    virtual bool run_guarded(const std::function<void()> &body)
+    {
+        body();
+        return true;
+    }
+    // The exe's executable sections, each its start and size.
+    virtual std::vector<std::pair<uintptr_t, size_t>> code() { return {}; }
 
     template <class T> bool get(uintptr_t at, T *out) { return read(at, out, sizeof(T)); }
     template <class T> bool put(uintptr_t at, const T &v) { return write(at, &v, sizeof(T)); }

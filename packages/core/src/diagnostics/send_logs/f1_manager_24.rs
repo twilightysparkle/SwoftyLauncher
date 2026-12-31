@@ -425,11 +425,54 @@ impl F1Manager24 {
     }
 }
 
+/// `crash-context.log` and the run before's `crash-context.1.log`.
+fn is_crash_context(log: &Path) -> bool {
+    file_name(log).starts_with("crash-context")
+}
+
 impl Collector {
+    /// What says why the game crashed, taken before anything large can fill the bundle: Swofty Std native's crash
+    /// context, and the newest crash report's text files (`CrashContext.runtime-xml`, `.log`, `.txt`) with its
+    /// minidump when that is small.
+    pub(super) fn f1_manager_24_crash(&mut self, f1m: &F1Manager24) {
+        if !f1m.used() {
+            return;
+        }
+        for log in f1m.native_logs().iter().filter(|l| is_crash_context(l)) {
+            self.file_capped(
+                format!("{DIR}/native/{}", file_name(log)),
+                log,
+                None,
+                NATIVE_LOG_CAP,
+            );
+        }
+        if let Some(crash) = f1m.newest_crash() {
+            let name = file_name(&crash);
+            for (rel, file) in files_under(&crash, 1) {
+                let to = format!("{DIR}/crash/{name}/{rel}");
+                let lower = rel.to_ascii_lowercase();
+                if lower.ends_with(".log") {
+                    self.file_with_head(to, &file, CRASH_CAP, UE_LOG_HEAD);
+                } else if CRASH_TEXT.iter().any(|e| lower.ends_with(e)) {
+                    self.file_capped(to, &file, None, CRASH_CAP);
+                } else if lower.ends_with(".dmp") {
+                    let len = std::fs::metadata(&file).map_or(u64::MAX, |m| m.len());
+                    if len < DUMP_CAP && len <= self.budget() {
+                        self.file_capped(to, &file, None, DUMP_CAP);
+                    } else {
+                        self.skipped
+                            .push(format!("{to}: a minidump of {len} bytes, left out"));
+                    }
+                } else {
+                    self.skipped
+                        .push(format!("{to}: not a text file of the report, left out"));
+                }
+            }
+        }
+    }
+
     /// The `f1_manager_24/` part: the addons, the record of the files Play keeps, every file of the newest sessions,
-    /// the game's newest Unreal logs cut to their start and end, if there are any, Swofty Std native's logs, and the
-    /// newest crash report's text files (`CrashContext.runtime-xml`, `.log`, `.txt`) with its minidump when that is
-    /// small.
+    /// the game's newest Unreal logs cut to their start and end, if there are any, and Swofty Std native's other logs.
     pub(super) fn f1_manager_24(&mut self, f1m: &F1Manager24) {
         if !f1m.used() {
             return;
@@ -486,10 +529,10 @@ impl Collector {
                 UE_LOG_HEAD,
             );
         }
-        for log in f1m.native_logs() {
+        for log in f1m.native_logs().iter().filter(|l| !is_crash_context(l)) {
             self.file_capped(
-                format!("{DIR}/native/{}", file_name(&log)),
-                &log,
+                format!("{DIR}/native/{}", file_name(log)),
+                log,
                 None,
                 NATIVE_LOG_CAP,
             );
@@ -511,29 +554,6 @@ impl Collector {
                 game::native::win64_listing(&dir).into_bytes(),
                 None,
             );
-        }
-        if let Some(crash) = f1m.newest_crash() {
-            let name = file_name(&crash);
-            for (rel, file) in files_under(&crash, 1) {
-                let to = format!("{DIR}/crash/{name}/{rel}");
-                let lower = rel.to_ascii_lowercase();
-                if lower.ends_with(".log") {
-                    self.file_with_head(to, &file, CRASH_CAP, UE_LOG_HEAD);
-                } else if CRASH_TEXT.iter().any(|e| lower.ends_with(e)) {
-                    self.file_capped(to, &file, None, CRASH_CAP);
-                } else if lower.ends_with(".dmp") {
-                    let len = std::fs::metadata(&file).map_or(u64::MAX, |m| m.len());
-                    if len < DUMP_CAP && len <= self.budget() {
-                        self.file_capped(to, &file, None, DUMP_CAP);
-                    } else {
-                        self.skipped
-                            .push(format!("{to}: a minidump of {len} bytes, left out"));
-                    }
-                } else {
-                    self.skipped
-                        .push(format!("{to}: not a text file of the report, left out"));
-                }
-            }
         }
     }
 

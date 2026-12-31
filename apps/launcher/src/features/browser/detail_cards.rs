@@ -3,6 +3,7 @@ use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use swofty_core::catalog::Addon;
+use swofty_core::game::GameId;
 use swofty_core::updates::release::current_version;
 use swofty_i18n::{tr, trf, trn};
 
@@ -19,19 +20,20 @@ use crate::ui::theme::Palette;
 use crate::ui::{Callout, ProgressBar};
 
 pub(super) fn detail_about(a: &Addon, mono: &SharedString, p: Palette) -> Div {
-    let description = if a.description.trim().is_empty() {
+    let text = if a.description.trim().is_empty() {
+        &a.summary
+    } else {
+        &a.description
+    };
+    let description = if text.trim().is_empty() {
         vec![
             div()
                 .text_color(p.text.opacity(0.84))
-                .child(if a.summary.is_empty() {
-                    tr("No description yet.").to_owned()
-                } else {
-                    a.summary.clone()
-                })
+                .child(tr("No description yet."))
                 .into_any_element(),
         ]
     } else {
-        crate::features::news::render_markdown(&format!("browser-{}", a.id), &a.description, p, mono)
+        crate::features::news::render_markdown(&format!("browser-{}", a.id), text, p, mono)
     };
     v_flex()
         .px(px(28.))
@@ -114,6 +116,18 @@ impl Shell {
                 div()
                     .pt(px(6.))
                     .children(self.tags(a, "browser-detail-native".into(), p)),
+            )
+            .when(
+                self.browser.game == GameId::F1Manager24 && a.native(&current_version()),
+                |d| {
+                    d.child(
+                        div()
+                            .pt(px(6.))
+                            .text_size(font_px(13.))
+                            .text_color(p.text_muted)
+                            .child(tr("Brings its own program code, which runs on your computer.")),
+                    )
+                },
             )
             .when(homepage.is_some() || source_code.is_some(), |d| {
                 d.child(

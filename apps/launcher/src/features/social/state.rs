@@ -123,6 +123,8 @@ impl Conversation {
 pub(crate) struct Data {
     pub(crate) me: Option<Profile>,
     pub(crate) unread: Unread,
+    /// What the server can do beyond the first social API.
+    pub(crate) features: Vec<String>,
     pub(crate) friends: Vec<Friend>,
     pub(crate) incoming: Vec<FriendRequest>,
     pub(crate) outgoing: Vec<FriendRequest>,
@@ -172,6 +174,7 @@ impl Data {
     pub(crate) fn took_me(&mut self, me: Me) {
         self.me = Some(me.profile);
         self.unread = me.unread;
+        self.features = me.features;
     }
 
     pub(crate) fn took_friends(&mut self, friends: Friends) {

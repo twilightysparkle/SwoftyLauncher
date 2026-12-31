@@ -14,8 +14,8 @@
 // SAVE_TEMP_ALLOC).
 //
 // All of them ask the heap for its largest free block and take exactly that much. When Windows is short of memory the guard
-// tries whether the whole block and some room fit; only when they do not it answers a smaller size that does, never less than
-// the heap has in the game's own files. The heap, the pool and their memory stay the game's.
+// tries whether the whole block commits; only when it does not it answers a smaller size that does with some room besides,
+// never less than the heap has in the game's own files. The heap, the pool and their memory stay the game's.
 //
 // A smaller pool can be full sooner. Then the pool reports heap error 0xc and the game ends before it writes the file or uses
 // what it read, except where the save step or a load built the pool without its fatal flag (a mid-race save): there the game
@@ -24,7 +24,7 @@
 // A PC with next to nothing left still ends in the game's own error. SAVE_TEMP_ALLOC_HUGE, which most loads use, keeps the
 // game's size and is left alone.
 //
-// It hasn't run in the game yet, so only SWOFTY_SAVE_POOL_FIT=1 turns it on; without it none of the four hooks goes in.
+// SWOFTY_SAVE_POOL_FIT=0 turns it off, and none of the four hooks goes in.
 
 namespace {
 
@@ -61,7 +61,6 @@ guards::SiteGuard guard{guards::CoreSetId::save_pool,
                             .set = MIXIN,
                             .name = "[saves] temp pool guard",
                             .env = "SWOFTY_SAVE_POOL_FIT",
-                            .off_by_default = true,
                             .keeps = {{LARGEST, &largest_at}},
                             .needs = {LARGEST, SAVE_READY, LOAD_READY_A, LOAD_READY_B},
                             .mixins = {{LARGEST, SWOFTY_MIXIN_WRAP, 100, (void *)&largest, (void **)&orig_largest},

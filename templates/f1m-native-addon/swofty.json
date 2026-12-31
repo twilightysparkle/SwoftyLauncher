@@ -1,0 +1,23 @@
+{
+  "id": "example.pit-wall",
+  "name": "Pit Wall",
+  "version": "0.1.0",
+  "author": "Your Name",
+  "description": "A starting point for an F1 Manager 2024 addon with native code: a plugin that follows the race leader, and a page that asks it who leads.",
+  "license": "MIT",
+  "kind": [
+    "ui"
+  ],
+  "compat": {
+    "game": "f1_manager_24",
+    "std": "^1"
+  },
+  "operations": {
+    "native": [
+      {
+        "dll": "native/pit_wall.dll"
+      }
+    ]
+  },
+  "entry": "swofty/addons/example.pit-wall/main.js"
+}

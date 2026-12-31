@@ -4,6 +4,7 @@ use std::path::Path;
 use swofty_formats::gvdb::{Gvdb, Record};
 
 use super::inputs::Inputs;
+use super::package_ids::record_database_ids;
 use super::run::Run;
 use super::tracks::Tracks;
 use super::{Built, GVDB, Pipeline};
@@ -50,6 +51,8 @@ pub(super) struct DbEdits {
     pub id_aliases: crate::row_ids::IdAliases,
     /// A check gave row ids it did not keep, so its build must not be saved for a later one to reuse.
     pub row_ids_unsaved: bool,
+    /// Kept row ids the core may give a vehicle package when its pool is full.
+    pub spare_ids: Vec<i64>,
 }
 
 /// What placing the added tracks' files takes from the game database.
@@ -191,6 +194,7 @@ impl Pipeline<'_, '_> {
             crate::diagnostics::phases::time_part("build.database.read", || Database::read(&inputs.db_src))?;
         let row_ids_lock = crate::row_ids::lock(&store.root)?;
         let mut row_ids = self.row_ids(inputs)?;
+        let spare_ids = self.spare_ids(&row_ids, inputs);
         let tracks = crate::diagnostics::phases::time_part("build.database.tracks", || {
             self.add_tracks(&mut db.db, inputs, &ui_lists, &mut row_ids)
         })?;
@@ -233,9 +237,13 @@ impl Pipeline<'_, '_> {
         edits.missing_entrants = missing_entrants;
         edits.id_aliases = applied.id_aliases;
         edits.row_ids_unsaved = applied.row_ids_unsaved;
+        edits.spare_ids = spare_ids;
         let recorded = crate::diagnostics::phases::time_part("build.database.record", || {
             self.record_rows(&mut db, &applied.added, &tracks, inputs, &mut edits)
         });
+        if !self.run.checking {
+            record_database_ids(&store.root, &db.db);
+        }
         let grid = grid_size(&db.db);
         let worlds = layer_worlds(&db.db);
         crate::diagnostics::phases::time_part("build.database.write", || {
@@ -374,6 +382,12 @@ impl Pipeline<'_, '_> {
             }
         }
         Ok(rows)
+    }
+
+    fn spare_ids(&self, row_ids: &crate::row_ids::Store, inputs: &Inputs) -> Vec<i64> {
+        let run = self.run;
+        let installed = run.store.addons().ok().map(|a| a.into_keys().collect());
+        row_ids.spare_ids_for_build(&run.store.root, run.profile, installed, inputs.lent_ids.is_some())
     }
 
     /// Applies the addons' database ops over the tracks' rows, and keeps the row ids they were given.
@@ -632,6 +646,8 @@ impl Pipeline<'_, '_> {
             .warnings
             .extend(season_limits(&db.db, &db.shipped_db, &copies, planner, run));
         built.row_ids = added_row_ids(&db.db, &copies);
+        built.sponsors = added_sponsors(&db.db, &copies);
+        built.decal_sets = Some(added_decal_sets(&db.db, &db.shipped_db, &copies));
         for (addon, n) in inputs
             .lent_ids
             .iter()
@@ -800,6 +816,45 @@ fn season_limits(
     out
 }
 
+// The code of each sponsor an addon adds, with that addon.
+fn added_sponsors(db: &Gvdb, copies: &[crate::dbedit::deps::Copy]) -> BTreeMap<String, String> {
+    copies
+        .iter()
+        .filter(|c| c.addon != CORE_ID && c.row.starts_with("sponsors.sponsors.sponsor_"))
+        .filter_map(|c| {
+            let code = db.get_text(&format!("{}._metadata_", c.row))?;
+            Some((code, c.addon.clone()))
+        })
+        .collect()
+}
+
+// A line for each decal set the game's own database lacks, by the id a car's decals name it by.
+fn added_decal_sets(db: &Gvdb, shipped: &Gvdb, copies: &[crate::dbedit::deps::Copy]) -> Vec<String> {
+    const TABLE: &str = "customisation.custom_decal_sets.decal_sets";
+    let sets = |d: &Gvdb| -> BTreeMap<i64, String> {
+        (0..d.instance_count(TABLE, "DecalSet").unwrap_or(0))
+            .filter_map(|i| {
+                let row = format!("{TABLE}.DecalSet_{i}");
+                let id = d.get_text(&format!("{row}.id"))?.trim().parse().ok()?;
+                Some((id, row))
+            })
+            .collect()
+    };
+    let stock = sets(shipped);
+    sets(db)
+        .into_iter()
+        .filter(|(id, _)| !stock.contains_key(id))
+        .map(|(id, row)| {
+            let label = db.get_text(&format!("{row}._metadata_")).unwrap_or_default();
+            let by = copies
+                .iter()
+                .find(|c| c.row == row)
+                .map_or("an addon", |c| c.addon.as_str());
+            format!("decal set {id} ({label}) is added by {by}")
+        })
+        .collect()
+}
+
 // Each addon's added rows of top-level tables with a stat id, as `<table>.<row>/<label>` to its id.
 pub(super) fn added_row_ids(
     db: &Gvdb,
@@ -884,4 +939,34 @@ fn track_ui_lists(run: Run, fitted: &Tracks) -> Result<Lists> {
         return Ok(Lists::default());
     }
     Ok(plan_lists(&ui_maps, &|rel: &str| run.original(rel))?.0)
+}
+
+#[cfg(test)]
+mod added_sponsor_tests {
+    use super::*;
+    use swofty_formats::gvdb::Record;
+
+    #[test]
+    fn the_sponsors_addons_add_are_named_by_code() {
+        let db = Gvdb::new(vec![
+            Record::new("sponsors.sponsors.sponsor_1._metadata_", 2, "stock"),
+            Record::new("sponsors.sponsors.sponsor_2._metadata_", 2, "acme"),
+            Record::new("sponsors.sponsors.sponsor_3._metadata_", 2, "own"),
+        ]);
+        let copy = |addon: &str, row: &str| crate::dbedit::deps::Copy {
+            addon: addon.into(),
+            row: row.into(),
+            ..Default::default()
+        };
+        let copies = [
+            copy("a.sponsors", "sponsors.sponsors.sponsor_2"),
+            copy(CORE_ID, "sponsors.sponsors.sponsor_3"),
+            copy("a.other", "entrants.teams.team_1"),
+            copy("a.gone", "sponsors.sponsors.sponsor_9"),
+        ];
+        assert_eq!(
+            added_sponsors(&db, &copies),
+            BTreeMap::from([("acme".to_owned(), "a.sponsors".to_owned())])
+        );
+    }
 }

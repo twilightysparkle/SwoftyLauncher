@@ -45,7 +45,41 @@ struct TableInputs {
     std::map<std::string, std::string> loader;
     // Capabilities that stay off whatever the build has, each with why.
     std::map<std::string, std::string> held;
+    // Whether an addon may take a capability into use while the game runs (ON_DEMAND in arm.json).
+    bool on_demand = false;
 };
+
+// The name in arm.json's capabilities that gives every addon the whole API: a capability with code to run on it goes in
+// at the first call that needs it.
+inline constexpr const char *ON_DEMAND = "api";
+// The capability an addon asks for to have this one: itself, or for one that is only reported (race.puppet.laps) the one
+// it comes with.
+std::string_view armed_with(std::string_view capability);
+// The capability whose holder has this one too: career.live for every other way to put a career in, else itself.
+std::string_view held_with(std::string_view capability);
+// Who may make a call in a multiplayer room besides the room's own addon.
+enum class RoomCall {
+    refused,
+    // Every addon.
+    open,
+    // An addon that arm.json lists for the capability.
+    listed,
+    // The page's own core.
+    page,
+};
+// The rule of a room: a call is refused unless it is named here, so a new one is too. Without a capability the method is
+// one of the core's.
+RoomCall room_call(std::string_view capability, std::string_view method);
+// A method outside the grant that drives the career for one addon at a time: the career.flow orders.
+bool claims(std::string_view capability, std::string_view method);
+// A capability that a call can take into use. The others follow the launcher's files: the guards, the track slots and
+// their AI tables, the car looks and the race rules.
+bool demandable(std::string_view capability);
+// A method that needs the room's grant in a room and that several addons can use side by side without one: the start gate,
+// the frame limit and the page's own orders.
+bool shared_method(std::string_view method);
+// The capability whose code sends `event`, empty for one that needs nothing more than a running core.
+std::string_view capability_of_event(std::string_view event);
 
 // A capability the loader applies before the game starts rather than the core (track.slots).
 bool loader_applied(std::string_view capability);
@@ -70,9 +104,15 @@ public:
     // does (row_missing says so); one a hook, the arm, the build or the conflict turned off stays off. Answers the
     // capabilities it looked at again, whatever they are now.
     std::vector<std::string> recheck(const TableInputs &in);
+    // Whether the capability is in use on this run, or why not.
     Status status(std::string_view name) const;
     std::vector<std::pair<std::string, Status>> all() const;
-    // {"<name>": "ok" | "unavailable: <reason>", ...}
+    // Whether a call may have the capability: in use, or ready to go in at the first call.
+    Status offered(std::string_view name) const;
+    std::vector<std::pair<std::string, Status>> all_offered() const;
+    // Takes an offered capability and those that come with it into use. Answers whether anything changed.
+    bool use(std::string_view name);
+    // offered() of each: {"<name>": "ok" | "unavailable: <reason>", ...}
     std::string json() const;
     // Turns a capability off on this run, when a hook it needs did not go in.
     void set_unavailable(std::string_view name, const std::string &reason);
@@ -85,13 +125,15 @@ public:
     // the session grant covers it.
     Status check_call(std::string_view capability, std::string_view method, const Arm &arm, const std::string *addon,
                       const Grant *grant) const;
+    // The same without who calls: the status and the method's rows.
+    Status check_ready(std::string_view capability, std::string_view method) const;
 
 private:
-    static Status compute_one(const CapabilityDef &d, const TableInputs &in);
-    Status status_locked(std::string_view name) const;
+    static Status compute_one(const CapabilityDef &d, const TableInputs &in, bool offer);
+    static const Status *find(const std::vector<std::pair<std::string, Status>> &in, std::string_view name);
 
     mutable std::mutex m_;
-    std::vector<std::pair<std::string, Status>> statuses_;
+    std::vector<std::pair<std::string, Status>> statuses_, offered_;
     std::vector<CapabilityDef> defs_;
     std::function<std::string(const std::string &row)> row_missing_;
 };

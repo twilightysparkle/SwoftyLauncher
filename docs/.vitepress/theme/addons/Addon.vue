@@ -11,12 +11,15 @@ import { Markdown, Trend } from "../publish/parts.js";
 import Note from "../tt/Note.vue";
 import { date } from "../tt/format.js";
 import { CATEGORIES, categoryOf, fileSize, GAMES, number, subcategoriesOf, tintOf } from "./data";
+import { vHideBroken } from "./hideBroken.js";
+import { shortSummary } from "./summary.js";
 
 const place = usePlace();
 const { to } = useLinks();
 const id = place.query.addon;
 const state = useLoad(() => read(`/v1/addons/${seg(id)}`), () => id);
 const a = computed(() => state.data);
+const summary = computed(() => shortSummary(a.value?.summary, a.value?.description));
 const game = computed(() => GAMES.find((g) => g.id === a.value?.game));
 const category = computed(() => CATEGORIES.find((c) => c.id === categoryOf(a.value))!);
 const mine = computed(() => a.value?.publishers?.some((p: any) => p.id === me.value?.user.id));
@@ -35,7 +38,7 @@ const shot = computed(() => a.value?.media?.[at.value]);
   <Note :state="state" what="Addon" />
   <template v-if="a">
     <header class="tt-hero ab-hero" :style="{ '--tint': tintOf(a) }">
-      <img :src="a.icon" alt="" width="132" height="132" />
+      <img v-hide-broken :src="a.icon" alt="" width="132" height="132" />
       <div>
         <h1 class="tt-title">{{ a.name }}</h1>
         <p class="ab-by">
@@ -46,7 +49,7 @@ const shot = computed(() => a.value?.media?.[at.value]);
             <a v-for="s in subcategoriesOf(a)" :key="s.id" class="ab-subcat" :href="place.link({ game: a.game === 'f1_25' ? null : a.game, category: 'cars', sub: s.id })">{{ s.name }}</a>
           </template>
         </p>
-        <p class="ab-summary">{{ a.summary }}</p>
+        <p v-if="summary" class="ab-summary">{{ summary }}</p>
       </div>
     </header>
     <div class="ab-page">

@@ -1,12 +1,15 @@
 // Swofty Std native (STD-native.md, std 1.1): the game's native half, reached over ONE WebSocket per view. The
 // socket is the one lib/native.js's connect() finds (the port probe, each port's opening a job of the core's loopback
 // queue) and hands over with the hello already answered as call 1; it stays open and carries every call and event, so
-// orders and live notices never wait behind a loopback XHR. When it closes, calls in flight answer unavailable and
+// orders and live notices never wait behind a loopback XHR. It opens at the first use by any addon (ready, call, on or a
+// wrapper), or at the view's boot for a manifest with a `native` list.
+// With the API switched off (setOpen), an addon reaches only the capabilities its manifest lists (`game` and plugins
+// for any addon that lists one), and the rest of this about every addon does not hold. When it closes, calls in flight answer unavailable and
 // connect() looks again, then again with a backoff while nothing answers; a call waits for a look in progress and
-// otherwise answers unavailable at once. Calls carry the calling addon's id, and an addon reaches only the
-// capabilities its manifest lists (`game` and plugins for any addon that lists one). Orders the player gives in the
-// race weekend (the game's engine.trigger) are reported as race.local_command, to the addons that listen and to the
-// core for its other connections, on behalf of an addon that lists race.control.
+// otherwise answers unavailable at once. Calls carry the calling addon's id. Every addon reaches all of it, and the
+// native side answers what it can't do. Orders the player gives in the race weekend (the game's engine.trigger) are
+// reported as race.local_command, to the addons that listen and to the core for its other connections, on behalf of the
+// first addon that uses race.control.
 define(["require", "exports", "../lib/native", "../lib/log", "../lib/trigger"], function (require, exports, probe, log, trigger) {
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
@@ -76,9 +79,10 @@ define(["require", "exports", "../lib/native", "../lib/log", "../lib/trigger"], 
     // The game names the seat (1 or 2) of the driver its player picks, and the core finds the car.
     const NO_CAR = ["SetPlaybackRate", "SimPauseChange", "CarDriverLoadoutUpdated"];
 
+    let open = false;
     let wanted = false;
     let state = "idle";
-    let why = "Swofty Std native is not asked for in this view";
+    let why = "Swofty Std native is not looked for yet";
     let hello = null;
     let port = 0;
     let socket = null;
@@ -94,6 +98,8 @@ define(["require", "exports", "../lib/native", "../lib/log", "../lib/trigger"], 
     let reportLocal = true;
     let reporter = null;
     let ordersWatch = null;
+    const firstUse = [];
+    const announced = new Set();
 
     function setState(next, reason) {
         const changed = next !== state || (reason || "") !== why;
@@ -138,6 +144,28 @@ define(["require", "exports", "../lib/native", "../lib/log", "../lib/trigger"], 
         };
     }
 
+    // The core puts in an event's hooks only once it hears that someone listens, once a name on each connection.
+    function announce(event, addon) {
+        if (!open || !socket || event === CONNECTION || announced.has(event))
+            return;
+        announced.add(event);
+        const ws = socket;
+        new Promise((resolve) => waiting.unshift({ addon, capability: "", method: "listen", args: { event }, urgent: true, resolve })).then((r) => {
+            if (socket !== ws || r.status === "ok" || (r.status === "refused" && String(r.reason).indexOf("unknown core method") >= 0))
+                return;
+            log.scoped(addon).warn("native event " + event + " doesn't fire: " + r.status + (r.reason ? " (" + r.reason + ")" : ""));
+        });
+    }
+
+    function announceAll() {
+        announced.clear();
+        for (const [event, list] of listeners) {
+            const first = list.find((l) => l.owner !== CORE_ADDON);
+            if (first)
+                announce(event, first.owner);
+        }
+    }
+
     function failed() {
         discovery = null;
         attempts++;
@@ -171,6 +199,7 @@ define(["require", "exports", "../lib/native", "../lib/log", "../lib/trigger"], 
             port = found.port;
             hello = found.hello;
             attach(found.socket);
+            announceAll();
             setState("open", "");
             firstDone(true);
             flush();
@@ -274,18 +303,42 @@ define(["require", "exports", "../lib/native", "../lib/log", "../lib/trigger"], 
     }
 
     function want() {
-        wanted = true;
+        if (!wanted) {
+            wanted = true;
+            for (const fn of firstUse.splice(0))
+                fn();
+        }
         return discover();
     }
 
+    function onFirstUse(fn) {
+        if (wanted)
+            fn();
+        else
+            firstUse.push(fn);
+    }
+
+    function uses(addon, capability) {
+        if (!open || capability !== "race.control" || reporter)
+            return;
+        reporter = addon;
+        hookOrders();
+    }
+
+    function setOpen(value) {
+        open = value === true;
+    }
+
     function allows(list, capability) {
+        if (open)
+            return !!capability;
         if (capability === "game" || capability.indexOf("plugin:") === 0)
             return wantsSocket(list);
         return list.indexOf(capability) >= 0;
     }
 
     function eventAllowed(list, event) {
-        if (event === CONNECTION)
+        if (open || event === CONNECTION)
             return true;
         const cap = EVENTS[event];
         return cap ? allows(list, cap) : wantsSocket(list);
@@ -310,12 +363,14 @@ define(["require", "exports", "../lib/native", "../lib/log", "../lib/trigger"], 
     function forAddon(addon, native, own) {
         const list = Array.isArray(native) ? native.filter((n) => typeof n === "string") : [];
         const keep = (handle) => (typeof own === "function" ? own(handle) : handle);
+        const refused = (reason) => Promise.resolve({ status: "refused", reason, result: null });
         const call = (capability, method, args) => {
             const cap = String(capability || "");
             if (!cap)
-                return Promise.resolve({ status: "refused", reason: "a call names its capability", result: null });
+                return refused("a call names its capability");
             if (!allows(list, cap))
-                return Promise.resolve({ status: "refused", reason: cap.indexOf("plugin:") === 0 ? addon + " lists no native permissions, so it can't call native plugins" : refusal(addon, cap), result: null });
+                return refused(cap.indexOf("plugin:") === 0 ? addon + " lists no native permissions, so it can't call native plugins" : refusal(addon, cap));
+            uses(addon, cap);
             return enqueue(addon, cap, String(method || ""), args);
         };
         const on = (event, fn) => {
@@ -326,9 +381,14 @@ define(["require", "exports", "../lib/native", "../lib/log", "../lib/trigger"], 
                 log.scoped(addon).warn("native event " + name + " needs " + (EVENTS[name] || "a native permission") + " in the manifest's native list: it never fires for " + addon);
                 return { remove() { } };
             }
-            if (wantsSocket(list) && name !== CONNECTION && !wanted)
+            if (!wanted && (open || (wantsSocket(list) && name !== CONNECTION)))
                 want();
-            return keep(listen(name, fn, addon));
+            if (name === LOCAL_COMMAND)
+                uses(addon, "race.control");
+            const handle = keep(listen(name, fn, addon));
+            announce(name, addon);
+            flush();
+            return handle;
         };
         return Object.freeze({
             get available() { return available(); },
@@ -338,11 +398,17 @@ define(["require", "exports", "../lib/native", "../lib/log", "../lib/trigger"], 
             get session() { return hello && hello.session ? JSON.parse(JSON.stringify(hello.session)) : { state: "none", capabilities: [] }; },
             get build() { return hello ? hello.build || null : null; },
             get version() { return hello ? hello.version || null : null; },
-            get permissions() { return list.slice(); },
-            get ready() { return wantsSocket(list) ? want().then(() => available()) : (wanted ? first : Promise.resolve(false)); },
+            get permissions() { return (open ? CAPABILITIES : list).slice(); },
+            get ready() { return open || wantsSocket(list) ? want().then(() => available()) : (wanted ? first : Promise.resolve(false)); },
             status(capability) { return capabilityMap(list, addon)[capability] || "unavailable: no capability " + capability; },
             allows(capability) { return allows(list, String(capability || "")); },
             call,
+            release(capability) {
+                const cap = String(capability || "");
+                if (!cap)
+                    return refused("a release names its capability");
+                return open || wantsSocket(list) ? enqueue(addon, "", "release", { capability: cap }) : refused(refusal(addon, cap));
+            },
             on,
             off(event, fn) {
                 const l = listeners.get(String(event || ""));
@@ -449,17 +515,20 @@ define(["require", "exports", "../lib/native", "../lib/log", "../lib/trigger"], 
     exports.CAPABILITIES = CAPABILITIES;
     exports.wantsSocket = wantsSocket;
     exports.EVENTS = EVENTS;
+    exports.setOpen = setOpen;
+    exports.isOpen = () => open;
     exports.ORDERS = ORDERS;
     exports.start = start;
     exports.hello = readHello;
     exports.bePatient = probe.bePatient;
     exports.first = first;
+    exports.onFirstUse = onFirstUse;
     exports.forAddon = forAddon;
     exports.available = available;
     exports.hookOrders = hookOrders;
-    // A call the std lib itself makes on behalf of `addon`, whose permission the caller has checked.
+    // A call the std lib itself makes on behalf of `addon`.
     exports.callFor = enqueue;
-    // For the core itself: it opens no socket, so it hears only what an addon's socket brings.
+    // For the core itself: it opens no socket, so it hears only what an addon's use of it brings.
     exports.listen = (event, fn) => listen(event, fn, CORE_ADDON);
     exports.onConnection = (fn) => listen(CONNECTION, fn, CORE_ADDON);
     // The core's own word to the native side, which a view without a connection keeps to itself.

@@ -3,16 +3,23 @@ use std::path::Path;
 
 use super::Diagnosis;
 
-/// The stat ids of `vehicle_packages` rows, as `ids.json` and `row-ids.json` in the data folder hold them.
+/// The ids the last built game database holds, in the data folder's `registry/`.
+pub(crate) const DATABASE_FILE: &str = "package-ids.json";
+
+/// The stat ids of `vehicle_packages` rows, as the data folder's files hold them.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PackageIds {
     /// Every id held, by the addon that holds it.
     pub held: BTreeMap<i64, String>,
+    /// The ids of them a record of the core's registry holds.
+    pub records: BTreeSet<i64>,
+    /// The ids the rows of the last built database hold, when a build wrote them.
+    pub database: Option<BTreeSet<i64>>,
 }
 
 pub const PACKAGE_ID_MAX: i64 = 254;
 
-pub(super) const PACKAGE_TABLE: &str = "entrants.vehicles.vehicle_packages.vehicle_package";
+pub(crate) const PACKAGE_TABLE: &str = "entrants.vehicles.vehicle_packages.vehicle_package";
 
 pub(super) const PACKAGE_LOW: i64 = 8;
 
@@ -64,15 +71,40 @@ impl PackageIds {
             }
         }
         held.retain(|id, _| (1..=PACKAGE_ID_MAX).contains(id));
-        Some(Self { held })
+        let mut records: BTreeSet<i64> = ids
+            .iter()
+            .filter_map(|doc| doc["ids"]["vehicle.package"].as_object())
+            .flat_map(|map| map.values())
+            .filter_map(|e| e.as_i64().or_else(|| e["id"].as_i64()))
+            .collect();
+        records.retain(|id| (1..=PACKAGE_ID_MAX).contains(id));
+        let database = load(DATABASE_FILE).and_then(|doc| {
+            let list = doc["database"].as_array()?;
+            Some(
+                list.iter()
+                    .filter_map(serde_json::Value::as_i64)
+                    .filter(|id| (1..=PACKAGE_ID_MAX).contains(id))
+                    .collect(),
+            )
+        });
+        Some(Self {
+            held,
+            records,
+            database,
+        })
+    }
+
+    fn taken(&self) -> BTreeSet<i64> {
+        let database = self.database.iter().flatten();
+        self.held.keys().chain(database).copied().collect()
     }
 
     pub fn used(&self) -> usize {
-        self.held.len()
+        self.taken().len()
     }
 
     pub fn highest(&self) -> Option<i64> {
-        self.held.keys().next_back().copied()
+        self.taken().last().copied()
     }
 
     pub fn free(&self) -> usize {
@@ -90,8 +122,24 @@ impl PackageIds {
 
     pub fn summary(&self, installed: &BTreeSet<String>) -> String {
         let orphans: usize = self.orphaned(installed).values().sum();
+        let split = match &self.database {
+            Some(database) => {
+                let kept = self
+                    .held
+                    .keys()
+                    .filter(|id| !self.records.contains(id) && !database.contains(id))
+                    .count();
+                let own = database.difference(&self.records).count();
+                format!(
+                    "{} add-on packages, {kept} kept for add-on rows not in the database, {own} in the database, {} free",
+                    self.records.len(),
+                    self.free()
+                )
+            }
+            None => "the database's own ids not counted".to_owned(),
+        };
         format!(
-            "{} of {PACKAGE_ID_MAX} used, highest {}, {orphans} held by addons not installed",
+            "{} of {PACKAGE_ID_MAX} used, highest {}, {orphans} held by addons not installed ({split})",
             self.used(),
             self.highest().unwrap_or(0)
         )
@@ -166,6 +214,26 @@ mod tests {
             d.what
                 .contains("251 of 254 used, highest 254, 250 held by addons not installed")
         );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn the_count_takes_the_databases_own_ids() {
+        let dir = data(
+            "database",
+            r#"{"ids":{"vehicle.package":{"a/p":{"id":100}}}}"#,
+            r#"{"rows":{"b/entrants.vehicles.vehicle_packages.vehicle_package/x":{"id":101,"from":"next"},"c/entrants.vehicles.vehicle_packages.vehicle_package/y":{"id":102,"from":"next"}}}"#,
+        );
+        std::fs::write(
+            dir.join("registry/package-ids.json"),
+            r#"{"database":[1,2,3,101]}"#,
+        )
+        .unwrap();
+        let held = PackageIds::read(&dir).unwrap();
+        assert_eq!((held.used(), held.free(), held.highest()), (6, 248, Some(102)));
+        assert!(held.summary(&BTreeSet::new()).contains(
+            "1 add-on packages, 1 kept for add-on rows not in the database, 4 in the database, 248 free"
+        ));
         std::fs::remove_dir_all(&dir).ok();
     }
 

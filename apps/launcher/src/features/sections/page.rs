@@ -30,7 +30,7 @@ pub(super) struct RowAt<'a> {
 
 impl Shell {
     pub(crate) fn section_page(&mut self, index: usize, p: Palette, cx: &mut Context<Self>) -> AnyElement {
-        let Some(section) = self.library.sections.get(index) else {
+        let Some(section) = self.lib().sections.get(index) else {
             return div().into_any_element();
         };
         let (addon, id, title) = (
@@ -601,11 +601,11 @@ impl Shell {
         let click = Event::Click { id: id.clone() };
         match &b.kind {
             ButtonKind::Selection(spec) => {
-                let Some(entry) = self.library.registry.get(&addon) else {
+                let Some(entry) = self.lib().registry.get(&addon) else {
                     return;
                 };
                 let origin = entry.addon.clone();
-                let profile = self.library.profile.name.clone();
+                let profile = self.lib().profile.name.clone();
                 let shell = cx.entity().downgrade();
                 let spec = spec.clone();
                 let result = crate::dialogs::selection::open(
@@ -613,10 +613,10 @@ impl Shell {
                     b.style == Style::Danger,
                     std::rc::Rc::new(move |values, window, cx| {
                         shell.update(cx, |this, cx| {
-                            let same_addon = this.library.registry.get(&addon)
+                            let same_addon = this.lib().registry.get(&addon)
                                 .is_some_and(|entry| std::sync::Arc::ptr_eq(&entry.addon, &origin));
-                            let same_section = this.library.sections.iter().any(|s| s.addon == addon && s.spec.id == section);
-                            if this.library.profile.name != profile || !same_addon || !same_section {
+                            let same_section = this.lib().sections.iter().any(|s| s.addon == addon && s.spec.id == section);
+                            if this.lib().profile.name != profile || !same_addon || !same_section {
                                 window.notify(crate::shell::notices::Notification::error(tr("The profile or addon changed. Close this dialog and open it again.")), cx);
                                 return false;
                             }

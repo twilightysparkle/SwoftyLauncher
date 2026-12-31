@@ -14,6 +14,7 @@
 #include <string>
 
 #include "crash.hpp"
+#include "crash_room.hpp"
 #include "exit_record.hpp"
 
 __attribute__((noinline)) static char touch(const volatile char *at) { return *at; }
@@ -147,6 +148,70 @@ static DWORD WINAPI overflow(void *)
     return static_cast<DWORD>(leads_to_it(1));
 }
 
+// A read of null that catches that and nothing else: a fault in a handler on the way there goes unhandled.
+__attribute__((noinline)) static int read_null()
+{
+    __try {
+        touch(nullptr);
+    } __except (GetExceptionCode() == EXCEPTION_ACCESS_VIOLATION &&
+                        GetExceptionInformation()->ExceptionRecord->ExceptionInformation[1] == 0
+                    ? EXCEPTION_EXECUTE_HANDLER
+                    : EXCEPTION_CONTINUE_SEARCH) {
+        return 0;
+    }
+    return 1;
+}
+
+// Takes the thread's stack down to g_left bytes and meets a fault it handles.
+static uint64_t g_left = 0;
+
+// The whole stack is committed first, its guard pages too: probing down to the depth would otherwise raise the overflow
+// Windows raises near the end of a stack, long before the depths this is about.
+static DWORD WINAPI reads_low(void *)
+{
+    const uint64_t lowest = __readgsqword(0x1478) + 0x1000, limit = __readgsqword(0x10);
+    DWORD was = 0;
+    if (!VirtualAlloc(reinterpret_cast<void *>(lowest), limit - lowest, MEM_COMMIT, PAGE_READWRITE) ||
+        !VirtualProtect(reinterpret_cast<void *>(lowest), limit - lowest, PAGE_READWRITE, &was))
+        return 87;
+    __writegsqword(0x10, lowest);
+    const uint64_t room = f1m::crash::stack_room();
+    if (room <= g_left)
+        return 89;
+    auto pad = static_cast<volatile char *>(__builtin_alloca(room - g_left));
+    pad[0] = 1;
+    return static_cast<DWORD>(read_null() + pad[0] - 1);
+}
+
+// Runs before the core's handlers, from the frame ntdll calls them from, and leaves them g_left bytes by the TEB's word.
+static uint64_t g_bottom = 0;
+
+static LONG CALLBACK spends(EXCEPTION_POINTERS *)
+{
+    if (g_left)
+        __writegsqword(0x1478, reinterpret_cast<uint64_t>(_AddressOfReturnAddress()) - 0x1000 - g_left);
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
+static bool faulting_exempt(uint64_t, uint64_t)
+{
+    RaiseException(EXCEPTION_ILLEGAL_INSTRUCTION, 0, 0, nullptr);
+    return false;
+}
+
+static DWORD WINAPI reads_null_unhandled(void *) { return static_cast<DWORD>(touch(nullptr)); }
+
+static int run(LPTHREAD_START_ROUTINE start, size_t reserve)
+{
+    HANDLE t = CreateThread(nullptr, reserve, start, nullptr, STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr);
+    if (!t)
+        return 93;
+    DWORD code = 88;
+    WaitForSingleObject(t, INFINITE);
+    GetExitCodeThread(t, &code);
+    return static_cast<int>(code);
+}
+
 int wmain(int argc, wchar_t **argv)
 {
     if (argc < 3)
@@ -182,6 +247,16 @@ int wmain(int argc, wchar_t **argv)
     if (h == INVALID_HANDLE_VALUE)
         return 91;
     CloseHandle(h);
+    // "bare-left": the same fault at the same depth with handlers that take nothing, to compare with.
+    if (wcsstr(argv[1], L"left")) {
+        g_left = g_reserve;
+        g_reserve = 0;
+        if (wcsstr(argv[1], L"bare")) {
+            AddVectoredExceptionHandler(1, passes);
+            AddVectoredExceptionHandler(1, passes);
+            return run(reads_low, 1 << 20);
+        }
+    }
     // The core's four handlers, in its order: the track guard's, the exit record's, the crash record's, the draw guard's.
     AddVectoredExceptionHandler(1, passes);
     f1m::exit_record::install(log.c_str());
@@ -189,6 +264,27 @@ int wmain(int argc, wchar_t **argv)
         return 92;
     AddVectoredExceptionHandler(1, passes);
     f1m::crash::arm_fault_flag(flag.c_str());
+    if (wcsstr(argv[1], L"left"))
+        return run(reads_low, 1 << 20);
+    if (wcsstr(argv[1], L"spent")) {
+        // Argument two is what is left; then a fault with the stack as it is, which is recorded whole.
+        g_left = g_reserve;
+        g_reserve = 0;
+        AddVectoredExceptionHandler(1, spends);
+        g_bottom = __readgsqword(0x1478);
+        const int first = read_null();
+        __writegsqword(0x1478, g_bottom);
+        g_left = 0;
+        return first + read_null();
+    }
+    if (wcsstr(argv[1], L"small")) {
+        g_reserve = 0;
+        return run(overflow, 64 * 1024);
+    }
+    if (wcsstr(argv[1], L"inner")) {
+        f1m::crash::set_blame_exempt(faulting_exempt);
+        return run(reads_null_unhandled, 1 << 20);
+    }
     g_past_end = wcsstr(argv[1], L"scanfault") != nullptr;
     if (g_past_end || wcsstr(argv[1], L"elsewhere"))
         return survives_a_faulting_scan();

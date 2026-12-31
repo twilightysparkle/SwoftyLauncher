@@ -19,7 +19,7 @@ pub use download::{
 };
 pub use fetch::{
     Failure, endpoint, fetch_json, fetch_latest, fetch_latest_from, fetch_manifest, fetch_release, get,
-    get_text, in_minutes, refusal, request,
+    get_once, get_text, in_minutes, refusal, request,
 };
 pub use install::{DATA_IN_INSTALL, INSTALL_MANIFEST, Install, STAGING_DIR, apply, refuse_data_root};
 pub use unpack::{exe, extract, release_root};

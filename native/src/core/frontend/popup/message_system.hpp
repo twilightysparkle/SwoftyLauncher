@@ -107,4 +107,6 @@ struct MessageSystem {
 
 extern MessageSystem messages;
 
+void text_box_tick();
+
 }

@@ -341,7 +341,7 @@ static const sc::Copy kCopy{kImage, true, true, true, true};
 static const sc::Look &look(Mem &m, const sc::Copy &copy = kCopy)
 {
     static sc::Look l;
-    sc::read_look(m, kManager, copy, l);
+    sc::read_look(m, kManager, copy, l, true);
     return l;
 }
 
@@ -412,7 +412,9 @@ static void scene_change_that_passes()
     m.put<uint32_t>(kManager + ms::kChange, th::kIdle);
     CHECK(see(w, m, 125000) == sc::Result::passed);
     char line[sc::kLineMax];
-    w.passed_line(line, sizeof line);
+    w.passed_line(line, sizeof line, true);
+    CHECK(std::string(line).starts_with("[stall] scene change still waiting after 95 s when the game was closed (Team HQ); "));
+    w.passed_line(line, sizeof line, false);
     CHECK(std::string(line) == "[stall] scene change got through after 95 s (Team HQ); last not ready: car #1 (id 0) of "
                                "class F1_25.exe+0x57b87f0");
     CHECK(see(w, m, 126000) == sc::Result::nothing);
@@ -556,6 +558,21 @@ static void scene_change_bake_job()
                  "getLastError 1\n"));
     r.assign(out.data(), sc::text(look(m), kCopy, out.data(), out.size()));
     CHECK(has(r, "pending +0x190: 0\n"));
+
+    {
+        sc::Copy live = copy;
+        live.live = true;
+        size_t results = 0;
+        auto counted = [&](uint64_t a, void *to, size_t n) {
+            results += a == kJob + sc::kJobPolled;
+            return m(a, to, n);
+        };
+        static sc::Look polled;
+        sc::read_look(counted, kManager, live, polled);
+        CHECK(polled.bake[0].read && !results);
+        sc::read_look(counted, kManager, live, polled, true);
+        CHECK(results == 1);
+    }
 
     {
         constexpr uint64_t kFence = 0x1054000;
@@ -704,10 +721,144 @@ static void redacted_lines()
     CHECK(redacted("tail %", {}) == "tail ...");
 }
 
+// A car in eWaitForVehicleComponent: its decals, each of the four things the state waits for, and the piece that is one of
+// its decals.
+static void scene_change_part_wait()
+{
+    constexpr uint64_t kService = 0x1020000, kList = 0x1030000, kObject = 0x1031000, kComponent = 0x1050000, kPieces = 0x1051000,
+                       kBodies = 0x1060000, kOwnerOf = 0x1061000, kBodyMap = 0x1062000, kSlots = 0x1063000, kEntry = 0x1064000,
+                       kNamesAt = 0x1065000, kTable = 0x1066000, kNameRows = 0x1067000, kName = 0x1068000;
+    constexpr uint32_t kId = 77;
+    Mem m = switching();
+    m.map(kService, 0x200);
+    m.map(kList, sl::kDecalStride);
+    m.map(kObject, sl::kDecalWords * 8);
+    m.map(kComponent, 0x200);
+    m.map(kPieces, sc::kPendingStride);
+    m.map(kBodies, 0x40);
+    m.map(kOwnerOf, 0x40);
+    m.map(kBodyMap, 0x40);
+    m.map(kSlots, 16 + 2);
+    m.map(kEntry, 16);
+    m.map(kNamesAt, 8);
+    m.map(kTable, 0x40);
+    m.map(kNameRows, 2 * 16);
+    m.map(kName, 0x20);
+    m.put<uint64_t>(kRequest + sl::kRequestService, kService);
+    m.put<uint8_t>(kService + sl::kServiceState, sc::kStatePart);
+    m.put<uint16_t>(kService + sl::kServiceLivery, 230);
+    m.put<uint64_t>(kService + sl::kServiceDecalsBegin, kList);
+    m.put<uint64_t>(kService + sl::kServiceDecalsEnd, kList + sl::kDecalStride);
+    m.put<uint64_t>(kList, kObject);
+    m.put<uint16_t>(kObject + sl::kDecalSet, 774);
+    m.put<uint32_t>(kObject + sl::kDecalArea, 23);
+    m.put<uint64_t>(kService + sc::kServiceComponent, kComponent);
+    m.put<uint64_t>(kComponent + sc::kPendingBegin, kPieces);
+    m.put<uint64_t>(kComponent + sc::kPendingBegin + 8, kPieces + sc::kPendingStride);
+    m.put<uint64_t>(kPieces + sc::kPieceObject, kObject);
+    m.put<uint64_t>(kService + sc::kServiceBodies, kBodies);
+    m.put<uint64_t>(kBodies + sc::kBodiesOwner, kOwnerOf);
+    m.put<uint64_t>(kOwnerOf + sc::kBodiesMap, kBodyMap);
+    m.put<uint64_t>(kBodyMap + sc::kMapBegin, kSlots);
+    m.put<uint64_t>(kBodyMap + sc::kMapInfo, kSlots + 16);
+    m.put<uint8_t>(kSlots + 17, 1);
+    m.put<uint64_t>(kSlots + 8, kEntry);
+    m.put<uint32_t>(kEntry, kId);
+    m.put<uint64_t>(kEntry + 8, kObject);
+    m.put<uint64_t>(kNamesAt, kTable);
+    m.put<uint64_t>(kTable + sc::kNamesBegin, kNameRows);
+    m.put<uint64_t>(kTable + sc::kNamesEnd, kNameRows + 2 * 16);
+    m.put<uint32_t>(kNameRows + 16, sc::name_hash("body"));
+    m.put<uint64_t>(kNameRows + 16 + 8, kName);
+    m.put<uint32_t>(kName + 8, kId);
+    std::memcpy(m.at(kName + 12, 5), "body", 5);
+    sc::Copy copy = kCopy;
+    copy.parts = true;
+    copy.names = kNamesAt;
+    std::vector<char> out(32768);
+    auto text = [&](const sc::Copy &c) { return std::string(out.data(), sc::text(look(m, c), c, out.data(), out.size())); };
+    // A poll reads none of the extra things: not the component, the body lookup or the name table.
+    size_t extra = 0;
+    auto polled = [&](uint64_t a, void *to, size_t n) {
+        extra +=
+            (a >= kComponent && a < kName + 0x20) || a == kService + sc::kServiceComponent || a == kService + sc::kServiceBodies;
+        return m(a, to, n);
+    };
+    static sc::Look poll;
+    sc::read_look(polled, kManager, copy, poll);
+    // Both cars are busy; only the first has a request, and the poll did reach its decal service.
+    CHECK(poll.cars_got == 2);
+    CHECK(poll.cars[0].decal.service_read && poll.cars[0].decal.state == sc::kStatePart);
+    CHECK(!poll.bake[0].read && !poll.bake[1].read);
+    CHECK(!extra);
+    sc::read_look(polled, kManager, copy, poll, true);
+    CHECK(poll.bake[0].read && extra);
+    std::string r = text(copy);
+    CHECK(has(r, "livery id 230, decals as set:area: 774:23\n"));
+    CHECK(has(r, "decal component found: yes; ready +0x1a9: no; no pending piece or changed flag: no; "
+                 "\"body\" entry resolves: yes\n"));
+    CHECK(has(r, ", decal #0 (set:area 774:23)"));
+    m.put<uint8_t>(kComponent + sc::kComponentReady, 1);
+    m.put<uint64_t>(kComponent + sc::kPendingBegin + 8, kPieces);
+    m.put<uint64_t>(kEntry + 8, 0);
+    r = text(copy);
+    CHECK(has(r, "ready +0x1a9: yes; no pending piece or changed flag: yes; \"body\" entry resolves: no\n"));
+    m.put<uint64_t>(kService + sc::kServiceBodies, 0xdead0000);
+    CHECK(has(text(copy), "\"body\" entry resolves: not read\n"));
+    m.put<uint64_t>(kService + sc::kServiceComponent, 0);
+    CHECK(has(text(copy), "found: no; ready +0x1a9: not read; no pending piece or changed flag: not read;"));
+    CHECK(has(text(kCopy), "found: not read; ready +0x1a9: not read"));
+}
+
+// The bake's result where it is now is shown only behind the proven poll callback, and unreadable is not zero.
+static void scene_change_live_result()
+{
+    constexpr uint64_t kLea = 0x2000000, kThunk = 0x2000100, kBody = 0x2000200, kJob = 0x1053000, kResult = 0x1054000;
+    Mem m;
+    m.map(kLea, 7);
+    m.map(kThunk, 5);
+    m.map(kBody, 34);
+    const uint8_t lea[] = {0x48, 0x8d, 0x05};
+    std::memcpy(m.at(kLea, 3), lea, 3);
+    m.put<int32_t>(kLea + 3, int32_t(kThunk - (kLea + 7)));
+    m.put<uint8_t>(kThunk, 0xe9);
+    m.put<int32_t>(kThunk + 1, int32_t(kBody - (kThunk + 5)));
+    const uint8_t code[34] = {0x48, 0x83, 0xec, 0x28, 0x48, 0x8b, 0x41, 0x10, 0xc5, 0xf8, 0x10, 0x00,
+                              0xc5, 0xf8, 0x11, 0x41, 0x18, 0x48, 0x8b, 0x41, 0x20, 0x8b, 0x51, 0x3c,
+                              0x48, 0x39, 0xd0, 0x75, 0x44, 0x44, 0x0f, 0xb6, 0x41, 0x39};
+    std::memcpy(m.at(kBody, 34), code, 34);
+    CHECK(sc::poll_proven(m, kLea));
+    m.put<uint8_t>(kBody + 16, 0x19);
+    CHECK(!sc::poll_proven(m, kLea));
+
+    m.map(kJob, 0x40);
+    m.map(kResult, 16);
+    m.put<uint64_t>(kJob + sc::kJobResult, kResult);
+    m.put<uint8_t>(kJob + sc::kJobPolled, 1);
+    m.put<uint64_t>(kResult + 8, 1);
+    sc::Job j;
+    j.wanted = j.read = true;
+    j.at = kJob;
+    char out[256];
+    sc::read_live(m, j);
+    {
+        runtime::stall_order::Out o(out, sizeof out);
+        sc::live_detail(o, j);
+        CHECK(has(std::string(out, o.size()), "bake result now [job+0x10]: done 0, error 0x0, submission 1; poll +0x39: 1\n"));
+    }
+    m.put<uint64_t>(kJob + sc::kJobResult, 0xdead0000);
+    sc::read_live(m, j);
+    runtime::stall_order::Out o(out, sizeof out);
+    sc::live_detail(o, j);
+    CHECK(has(std::string(out, o.size()), "bake result now [job+0x10]: not read; poll +0x39: 1\n"));
+}
+
 int main()
 {
     front_end_cars();
     front_end_car_decals();
+    scene_change_part_wait();
+    scene_change_live_result();
     scene_report_after_early_warnings();
     scene_change_that_passes();
     scene_change_unreadable();
@@ -885,17 +1036,26 @@ int main()
     {
         th::Waits w;
         char line[192];
-        CHECK(!w.flow(1, th::kEntering, "StateFrontend", "Entering", 0, line, sizeof line));
+        CHECK(!w.flow(1, th::kEntering, "StateFrontend", "Entering", 0, false, line, sizeof line));
         CHECK(!w.due(100000, line, sizeof line));
-        CHECK(!w.flow(2, th::kEntering, "StateCareerHQWorld", "Entering", 1000, line, sizeof line));
+        CHECK(!w.flow(2, th::kEntering, "StateCareerHQWorld", "Entering", 1000, false, line, sizeof line));
         CHECK(!w.due(31000, line, sizeof line));
         CHECK(w.due(32000, line, sizeof line));
         CHECK(std::string(line) == "[stall] StateCareerHQWorld has been Entering for 31 s");
         CHECK(!w.due(40000, line, sizeof line));
-        CHECK(w.flow(2, 2, "StateCareerHQWorld", "Updating", 43500, line, sizeof line));
-        CHECK(std::string(line) == "[stall] StateCareerHQWorld left Entering for Updating after 42.5 s");
-        CHECK(!w.flow(2, th::kEntering, "StateCareerHQWorld", "Entering", 50000, line, sizeof line));
-        CHECK(!w.flow(2, 2, "StateCareerHQWorld", "Updating", 51000, line, sizeof line));
+        CHECK(w.flow(2, 2, "StateCareerHQWorld", "Updating", 43500, false, line, sizeof line));
+        CHECK(std::string(line) == "[stall] StateCareerHQWorld got through after 42.5 s (Entering, then Updating)");
+        CHECK(!w.flow(2, th::kEntering, "StateCareerHQWorld", "Entering", 50000, false, line, sizeof line));
+        CHECK(!w.flow(2, 2, "StateCareerHQWorld", "Updating", 51000, false, line, sizeof line));
+        for (bool closed : {false, true}) { // a told wait that ends without getting through
+            CHECK(!w.flow(2, th::kEntering, "StateCareerHQWorld", "Entering", 60000, false, line, sizeof line));
+            CHECK(w.due(91000, line, sizeof line));
+            CHECK(w.flow(2, 3, "StateCareerHQWorld", "Exiting", 92000, closed, line, sizeof line));
+            CHECK(std::string(line) ==
+                  (closed ? "[stall] StateCareerHQWorld still waiting after 32.0 s when the game was closed (Entering, then "
+                            "Exiting)"
+                          : "[stall] StateCareerHQWorld left Entering for Exiting after 32.0 s"));
+        }
     }
     if (g_fail)
         return 1;

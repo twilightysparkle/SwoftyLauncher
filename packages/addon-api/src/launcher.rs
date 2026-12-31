@@ -4,9 +4,11 @@ use std::sync::Arc;
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::asset::{AssetBatch, Features};
 use crate::manifest::AddonManifest;
+use crate::social::{AddonInvite, AnsweredInvite, ApiError, ErrorCode, LauncherInfo, Player, SentInvite};
 use crate::view::{Effect, Event, SectionSpec, View};
 use crate::{Error, Result};
 
@@ -270,6 +272,11 @@ pub trait LauncherAccount: Send + Sync {
     fn user(&self) -> Result<Option<LauncherUser>>;
 }
 
+/// Makes one launcher API call; `params` is null for a method without any.
+pub trait LauncherCalls: Send + Sync {
+    fn call(&self, method: &str, params: Value) -> std::result::Result<Value, ApiError>;
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProfileInfo {
     pub name: String,
@@ -283,10 +290,12 @@ pub struct Cx<'a> {
     pub data_dir: &'a Path,
     pub cache_dir: &'a Path,
     pub game: Option<&'a dyn GameFiles>,
+    game_id: &'a str,
     state: &'a dyn StateStore,
     addons: Option<&'a dyn AddonStore>,
     tasks: Option<&'a dyn Tasks>,
     account: Option<&'a dyn LauncherAccount>,
+    api: Option<&'a dyn LauncherCalls>,
 }
 
 impl<'a> Cx<'a> {
@@ -304,11 +313,23 @@ impl<'a> Cx<'a> {
             data_dir,
             cache_dir,
             game,
+            game_id: crate::game::F1_25.id,
             state,
             addons: None,
             tasks: None,
             account: None,
+            api: None,
         }
+    }
+
+    /// The game this addon runs for: `f1_25` or `f1_manager_24`.
+    pub fn game_id(&self) -> &'a str {
+        self.game_id
+    }
+
+    pub fn with_game_id(mut self, id: &'a str) -> Self {
+        self.game_id = id;
+        self
     }
 
     pub fn with_addons(mut self, addons: &'a dyn AddonStore) -> Self {
@@ -343,6 +364,66 @@ impl<'a> Cx<'a> {
             Some(account) => account.user(),
             None => Ok(None),
         }
+    }
+
+    pub fn with_launcher_api(mut self, api: &'a dyn LauncherCalls) -> Self {
+        self.api = Some(api);
+        self
+    }
+
+    fn api_call<T: DeserializeOwned>(&self, method: &str, params: Value) -> std::result::Result<T, ApiError> {
+        let api = self
+            .api
+            .ok_or_else(|| ApiError::new(ErrorCode::Unavailable, "the launcher is closed or too old"))?;
+        let value = api.call(method, params)?;
+        serde_json::from_value(value).map_err(|e| ApiError::new(ErrorCode::Failed, e.to_string()))
+    }
+
+    /// Accepted friends, online first. Needs the player's Friends switch for this add-on.
+    pub fn friends(&self) -> std::result::Result<Vec<Player>, ApiError> {
+        self.api_call("friends", Value::Null)
+    }
+
+    pub fn player(&self, id: &str) -> std::result::Result<Player, ApiError> {
+        self.api_call("player", serde_json::json!({ "id": id }))
+    }
+
+    pub fn set_activity(&self, text: &str, join: Option<&str>) -> std::result::Result<(), ApiError> {
+        self.api_call("set_activity", serde_json::json!({ "text": text, "join": join }))
+    }
+
+    pub fn clear_activity(&self) -> std::result::Result<(), ApiError> {
+        self.api_call("clear_activity", Value::Null)
+    }
+
+    /// Only while handling an event of a control the player used.
+    pub fn invite(
+        &self,
+        to: &str,
+        join: &str,
+        text: Option<&str>,
+    ) -> std::result::Result<SentInvite, ApiError> {
+        self.api_call(
+            "invite",
+            serde_json::json!({ "to": to, "join": join, "text": text }),
+        )
+    }
+
+    pub fn invites(&self) -> std::result::Result<Vec<AddonInvite>, ApiError> {
+        self.api_call("invites", Value::Null)
+    }
+
+    pub fn answer_invite(&self, id: &str, accept: bool) -> std::result::Result<AnsweredInvite, ApiError> {
+        self.api_call("answer_invite", serde_json::json!({ "id": id, "accept": accept }))
+    }
+
+    /// Brings up `friends`, `profile` or `chat` in the launcher.
+    pub fn open_in_launcher(&self, page: &str, id: Option<&str>) -> std::result::Result<(), ApiError> {
+        self.api_call("open", serde_json::json!({ "page": page, "id": id }))
+    }
+
+    pub fn launcher(&self) -> std::result::Result<LauncherInfo, ApiError> {
+        self.api_call("launcher", Value::Null)
     }
 
     pub fn state<T: DeserializeOwned + Default>(&self) -> Result<T> {

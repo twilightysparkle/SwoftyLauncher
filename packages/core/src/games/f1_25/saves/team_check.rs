@@ -3,36 +3,40 @@
 //! replaces only a mode's two containers: a career can come back naming a car the save no longer holds, or one
 //! whose number another career's car has taken since.
 
-use std::collections::BTreeMap;
-use std::path::Path;
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, Mutex};
+use std::time::SystemTime;
 
 use super::bag::{Bag, Value};
-use super::plain::{HIDDEN, Plain, SLOT_SUFFIX, bag_at, mode_of, small_of, text_of};
+use super::plain::{HIDDEN, Plain, SLOT_SUFFIX, bag_at, mode_of, small_of, text_of, unsigned_of};
 use super::vault::locate::DATA_KEY;
-use super::vault::{Location, Vault};
+use super::vault::{Location, Snapshot, Vault};
 
-const ENTRANTS: &str = "entrants_system";
-const MY_TEAM: &str = "my_team_career";
+pub(super) const ENTRANTS: &str = "entrants_system";
+pub(super) const MY_TEAM: &str = "my_team_career";
 /// A car's or team's number holds its kind above the id; kind 1 is one the player made.
 const MADE: u32 = 1;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Car {
-    file: String,
-    name: String,
+pub(super) struct Car {
+    pub(super) file: String,
+    pub(super) name: String,
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
-struct Entrants {
-    cars: BTreeMap<u32, Car>,
-    teams: BTreeMap<u32, String>,
+pub(super) struct Entrants {
+    pub(super) cars: BTreeMap<u32, Car>,
+    pub(super) teams: BTreeMap<u32, String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Needs {
-    name: String,
-    car: Option<u32>,
-    team: Option<u32>,
+pub(super) struct Needs {
+    /// The guid of the career's save slot, which tells it from every other career.
+    pub(super) guid: Option<u64>,
+    pub(super) name: String,
+    pub(super) car: Option<u32>,
+    pub(super) team: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -56,7 +60,7 @@ fn entries<'a>(root: &'a Bag, table: &str) -> impl Iterator<Item = &'a Bag> + 'a
     })
 }
 
-fn entrants_of(bag: &Bag) -> Entrants {
+pub(super) fn entrants_of(bag: &Bag) -> Entrants {
     let text = |b: &Bag, key: &str| text_of(b, key).unwrap_or_default();
     Entrants {
         cars: entries(bag, "vehicles")
@@ -76,7 +80,7 @@ fn entrants_of(bag: &Bag) -> Entrants {
 
 /// The careers of a My Team slot container, with the player-made car and team each one names. `None` when
 /// the container has no slot list.
-fn careers_of(component: &Bag) -> Option<Vec<Needs>> {
+pub(super) fn careers_of(component: &Bag) -> Option<Vec<Needs>> {
     let Some(Value::List(slots)) = bag_at(component, "data")?.get("slots") else {
         return None;
     };
@@ -88,6 +92,7 @@ fn careers_of(component: &Bag) -> Option<Vec<Needs>> {
         let played = !matches!(slot.get("info_date"), None | Some(Value::U64(0)));
         let hidden = small_of(slot, "type_flag").unwrap_or(0) & HIDDEN != 0;
         (played && !hidden).then(|| Needs {
+            guid: unsigned_of(slot, "slot_guid").filter(|g| *g != 0),
             name: text_of(slot, "name").unwrap_or_else(|| "My Team".to_owned()),
             car: made(slot, "info_vehicle"),
             team: made(slot, "info_team"),
@@ -125,13 +130,63 @@ fn verdict(lost: Vec<String>) -> Verdict {
     }
 }
 
-struct SaveParts {
-    careers: Option<Vec<Needs>>,
-    entrants: Option<Entrants>,
+#[derive(Clone)]
+pub(super) struct SaveParts {
+    pub(super) careers: Option<Vec<Needs>>,
+    pub(super) entrants: Option<Entrants>,
+}
+
+impl SaveParts {
+    /// Whether this save holds `career`: its own slot list has the career, and its entrants have the car and the
+    /// team that slot names.
+    pub(super) fn holds(&self, career: &Needs) -> bool {
+        let Some((careers, entrants)) = self.careers.as_ref().zip(self.entrants.as_ref()) else {
+            return false;
+        };
+        career.guid.is_some()
+            && careers.iter().any(|own| {
+                own.guid == career.guid
+                    && own.car.is_none_or(|id| entrants.cars.contains_key(&id))
+                    && own.team.is_none_or(|id| entrants.teams.contains_key(&id))
+            })
+    }
+}
+
+/// What a whole version's save file holds. `None` when it cannot be read.
+pub(super) fn version_parts(vault: &Vault, version: &Snapshot) -> Option<SaveParts> {
+    let file = version.files.iter().find(|f| f.name == DATA_KEY)?;
+    save_parts(&vault.blob(&file.sha256))
+}
+
+/// A read of a file, kept while the file's modified time and size stay.
+type Read = (SystemTime, u64, SaveParts);
+
+/// What reading the file at `path` with `read` gives, done again only when the file changed.
+pub(super) fn cached(path: &Path, read: impl FnOnce() -> Option<SaveParts>) -> Option<SaveParts> {
+    static READ: LazyLock<Mutex<HashMap<PathBuf, Read>>> = LazyLock::new(Default::default);
+    let meta = std::fs::metadata(path).ok()?;
+    let stamp = (meta.modified().ok()?, meta.len());
+    let held = |map: &HashMap<PathBuf, Read>| {
+        map.get(path)
+            .filter(|(at, len, _)| (*at, *len) == stamp)
+            .map(|(_, _, parts)| parts.clone())
+    };
+    if let Some(parts) = READ.lock().ok().and_then(|map| held(&map)) {
+        return Some(parts);
+    }
+    let parts = read()?;
+    if let Ok(mut map) = READ.lock() {
+        map.insert(path.to_path_buf(), (stamp.0, stamp.1, parts.clone()));
+    }
+    Some(parts)
 }
 
 /// The My Team careers and the entrants of a profile save file. `None` when the file cannot be read.
-fn save_parts(path: &Path) -> Option<SaveParts> {
+pub(super) fn save_parts(path: &Path) -> Option<SaveParts> {
+    cached(path, || read_save_parts(path))
+}
+
+fn read_save_parts(path: &Path) -> Option<SaveParts> {
     let file = std::fs::read(path).ok()?;
     let data = super::codec::decode_data(&file).ok()?;
     let root = super::bag::decode(&data.stream).ok()?;
@@ -154,14 +209,14 @@ fn save_parts(path: &Path) -> Option<SaveParts> {
     })
 }
 
-fn generation_bag(plain: &Plain, generation: u64, wanted: impl Fn(&str) -> bool) -> Option<Bag> {
+pub(super) fn generation_bag(plain: &Plain, generation: u64, wanted: impl Fn(&str) -> bool) -> Option<Bag> {
     let manifest = plain.manifest(generation)?;
     let container = manifest.containers.iter().find(|c| wanted(&c.name))?;
     let bytes = std::fs::read(plain.bag_path(generation, container)).ok()?;
     super::bag::decode(&bytes).ok()
 }
 
-fn generation_entrants(plain: &Plain, generation: u64) -> Option<Entrants> {
+pub(super) fn generation_entrants(plain: &Plain, generation: u64) -> Option<Entrants> {
     generation_bag(plain, generation, |n| n.starts_with(ENTRANTS)).map(|b| entrants_of(&b))
 }
 
@@ -179,7 +234,7 @@ fn current_entrants(data: &Path, source: &str) -> Option<Entrants> {
 
 /// The My Team careers that restoring `modes` from `generation` brings back. `None` when one of those modes
 /// cannot be read from the copy.
-fn restored_careers(plain: &Plain, generation: u64, modes: &[String]) -> Option<Vec<Needs>> {
+pub(super) fn restored_careers(plain: &Plain, generation: u64, modes: &[String]) -> Option<Vec<Needs>> {
     let mut careers = Vec::new();
     for mode in modes.iter().filter(|m| m.starts_with(MY_TEAM)) {
         let slots = format!("{mode}{SLOT_SUFFIX}");
@@ -207,20 +262,28 @@ pub fn restore_check(data: &Path, source: &str, generation: u64, modes: &[String
     }
 }
 
-/// Whether the whole version `id` of `source` still holds the car and team of each career that restoring
-/// `modes` from `generation` brings back. False when that cannot be read.
-pub fn version_holds(data: &Path, source: &str, id: &str, generation: u64, modes: &[String]) -> bool {
-    let plain = Plain::of_source(data, source);
-    let held = || {
-        let careers = restored_careers(&plain, generation, modes)?;
-        let then = generation_entrants(&plain, generation)?;
-        let vault = Vault::open(data, source).ok()?;
-        let version = vault.list().ok()?.into_iter().find(|s| s.id == id)?;
-        let file = version.files.iter().find(|f| f.name == DATA_KEY)?;
-        let now = save_parts(&vault.blob(&file.sha256))?.entrants?;
-        Some(lost(&careers, &then, &now).is_empty())
-    };
-    held().unwrap_or(false)
+/// The whole version to offer instead of restoring `modes` from `generation`: of those that hold every career
+/// that comes back, the one taken closest to `at`, with true; else the closest one of all, with false.
+pub fn safer_version(
+    data: &Path,
+    source: &str,
+    generation: u64,
+    modes: &[String],
+    at: i64,
+) -> Option<(String, i64, bool)> {
+    let vault = Vault::open(data, source).ok()?;
+    let mut versions = vault.list().ok()?;
+    versions.sort_by_key(|v| v.at.abs_diff(at));
+    let careers = restored_careers(&Plain::of_source(data, source), generation, modes);
+    let holding = careers.filter(|c| !c.is_empty()).and_then(|careers| {
+        versions
+            .iter()
+            .find(|v| version_parts(&vault, v).is_some_and(|parts| careers.iter().all(|c| parts.holds(c))))
+    });
+    match holding {
+        Some(v) => Some((v.id.clone(), v.at, true)),
+        None => versions.first().map(|v| (v.id.clone(), v.at, false)),
+    }
 }
 
 /// What the My Team careers of the save at `to` lose when the save at `from` replaces it.

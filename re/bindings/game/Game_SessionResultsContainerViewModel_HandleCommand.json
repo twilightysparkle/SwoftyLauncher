@@ -1,0 +1,81 @@
+{
+ "schema": 1,
+ "name": "Game_SessionResultsContainerViewModel_HandleCommand",
+ "table": "functions",
+ "author": "kb-import",
+ "row": {
+  "addr": "0x141d92230",
+  "level": "L2",
+  "subsystem": "game",
+  "proto": "uint64_t Game_SessionResultsContainerViewModel_HandleCommand(void *vm, uint32_t **cmd, void *data)",
+  "evidence": "decomp:re/decomp/141d92230.c;str:s_SessionResultsContainerViewModel_SetupNextState;xref:0x14574bb00",
+  "notes": "Vtable cell 0x14574bb00. Switch on hashed event id **param_2: 0xf3b9a5b = inlined setupNextState (log '...setupNextState' '%s setting to %s', sets '#session.post_race_next_state'), 0x6370e070 'instant_race_setup', 0x2062deb7 'close', 0x4d1424c3 'current_tab' (tail jmp 0x14431f6b0); others fire 'to_score_screen','to_standings','close_container','no_panel_shown'. setupNextState is one case -> renamed. (lane owner review requested) Better name: Game_SessionResultsContainerViewModel_HandleEvent (bound record keeps its name). | renamed from ..._SetupNextState: setupNextState is one inlined case; vtable slot 16 (cell 0x14574bb00), *cmd points at the command hash (null is ignored), r8 is read on one path; command 0x505aa8b2 saves the replay."
+ },
+ "signature": {
+  "id": "game.session_results_container_view_model_setup_next_state",
+  "section": ".xtls",
+  "pattern": "41 57 41 56 41 54 56 57 55 53 48 81 EC 40 02 00 00 48 8B 02",
+  "match": "0x141d92230",
+  "anchor": "0x0",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x141d92230",
+  "kind": "func_start",
+  "names": [
+   "Game_SessionResultsContainerViewModel_HandleCommand"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-10-30",
+    "by": "engine-re",
+    "how": "static"
+   }
+  ],
+  "used_by": []
+ },
+ "verify": [
+  {
+   "date": "2026-10-31",
+   "verifier": "lb07-verify",
+   "kind": "func",
+   "item": "0x141d92230",
+   "claimed": "L1",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/141d92230.c;xref:0x14093222c",
+   "notes": "V5211 name/cxx or log string and body match; body size consistent with name"
+  },
+  {
+   "date": "2026-12-31",
+   "verifier": "open-bindings-blind",
+   "kind": "func",
+   "item": "Game_SessionResultsContainerViewModel_HandleCommand",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own disasm 0x141d92230;xref:0x14574bb00",
+   "notes": "gh:open-bindings-blind derived blind: rdx points at the command hash (null ignored), r8 data read on the 0x0f3b9a5b path; rax is only meaningful through the two tail jumps, so a wrap forwards it"
+  }
+ ],
+ "proofs": [
+  {
+   "by": "open-bindings-blind",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x141d92230",
+    "target": "0x141d92230"
+   },
+   "sigcheck": "passed",
+   "digest": "4710d4e9326098cac276884edbaae9baa5e45fed8d28a44b7262c5dac9c40622"
+  }
+ ]
+}

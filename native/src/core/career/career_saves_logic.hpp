@@ -384,6 +384,27 @@ public:
         return out;
     }
 
+    // The codes of the sponsors the player's team holds. The game drops the record of a sponsor it has no definition for
+    // while it loads, so a remembered code it does not define now stays.
+    void sponsors(std::string_view id, const std::vector<std::string> &recorded, const std::vector<std::string> &defined)
+    {
+        Value &c = touch(id);
+        const std::set<std::string> known(defined.begin(), defined.end());
+        std::set<std::string> now(recorded.begin(), recorded.end());
+        if (const swofty::json::Array *was = c["sponsors"].if_array())
+            for (const Value &code : *was)
+                if (std::string s(code.as_string()); !s.empty() && !known.count(s))
+                    now.insert(std::move(s));
+        if (now.empty()) {
+            c.erase("sponsors");
+            return;
+        }
+        Value list = Value::array();
+        for (const std::string &code : now)
+            list.push_back(Value(code));
+        c["sponsors"] = std::move(list);
+    }
+
     std::set<std::string> found_in(const std::set<std::string> &keys) const
     {
         std::set<std::string> out;

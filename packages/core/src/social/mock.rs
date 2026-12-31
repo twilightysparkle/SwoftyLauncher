@@ -117,6 +117,7 @@ fn doing(kind: ActivityKind, text: &str, room: Option<RoomRef>) -> Option<Activi
         text: text.into(),
         room,
         game: None,
+        addon: None,
     })
 }
 
@@ -283,6 +284,7 @@ pub fn me(now: i64) -> Me {
         since: now - HOUR,
     });
     Me {
+        features: Vec::new(),
         profile,
         unread: Unread {
             messages: 3,

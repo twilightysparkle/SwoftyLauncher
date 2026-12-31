@@ -388,6 +388,8 @@ bool tyre_vfx_wanted();
 void tyre_vfx_placed(const char *failure);
 uintptr_t tyre_vfx_entry(uint32_t vehicle, uint32_t wheel, uint64_t visual, uint64_t stack);
 void load_stall_screen(const char *name);
+// The game's window was just asked to close, or the process is exiting. A wait that ends then did not get through.
+bool game_closing();
 // The flows out of None and the newest screen, as a load-stall report gives them; "not recorded" while the watch is off.
 void load_stall_describe(char *out, size_t cap);
 // A UI screen opened (ui.cpp), named in the blank UI element log (blank_element_guard.cpp).

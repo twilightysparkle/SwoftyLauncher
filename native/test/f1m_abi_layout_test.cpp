@@ -40,7 +40,9 @@ int main()
     AT(SwoftyF1mGame, session_nonce, 56);
     AT(SwoftyF1mGame, granted, 64);
     AT(SwoftyF1mGame, log, 72);
-    expect(sizeof(SwoftyF1mGame) == 80, "SwoftyF1mGame version 1 is 80 bytes");
+    AT(SwoftyF1mGame, release, 80);
+    expect(SWOFTY_F1M_GAME_VERSION == 2 && sizeof(SwoftyF1mGame) == 88,
+           "SwoftyF1mGame version 2 is 88 bytes (version 1 ended at log, 80)");
 
     AT(SwoftyF1mCareer, export_live, 8);
     AT(SwoftyF1mCareer, import_live, 16);
@@ -78,7 +80,62 @@ int main()
     AT(SwoftyF1mHost, career, 24);
     AT(SwoftyF1mHost, race, 32);
     AT(SwoftyF1mHost, bridge, 40);
-    expect(sizeof(SwoftyF1mHost) == 48, "SwoftyF1mHost version 1 is 48 bytes");
+    AT(SwoftyF1mHost, addon, 48);
+    AT(SwoftyF1mHost, settings, 56);
+    AT(SwoftyF1mHost, storage, 64);
+    AT(SwoftyF1mHost, tracks, 72);
+    AT(SwoftyF1mHost, ue, 80);
+    AT(SwoftyF1mHost, mixin, 88);
+    AT(SwoftyF1mHost, paths, 96);
+    expect(SWOFTY_F1M_HOST_VERSION == 2 && sizeof(SwoftyF1mHost) == 104,
+           "SwoftyF1mHost version 2 is 104 bytes (version 1 ended at bridge, 48)");
+
+    AT(SwoftyF1mSettings, json, 8);
+    AT(SwoftyF1mSettings, toggle, 16);
+    AT(SwoftyF1mSettings, number, 24);
+    AT(SwoftyF1mSettings, text, 32);
+    expect(sizeof(SwoftyF1mSettings) == 40, "SwoftyF1mSettings version 1 is 40 bytes");
+
+    AT(SwoftyF1mStorage, read, 8);
+    AT(SwoftyF1mStorage, write, 16);
+    AT(SwoftyF1mStorage, append, 24);
+    AT(SwoftyF1mStorage, remove, 32);
+    AT(SwoftyF1mStorage, list, 40);
+    expect(sizeof(SwoftyF1mStorage) == 48, "SwoftyF1mStorage version 1 is 48 bytes");
+
+    AT(SwoftyF1mTrack, id, 0);
+    AT(SwoftyF1mTrack, key, 8);
+    AT(SwoftyF1mTrack, enum_name, 16);
+    AT(SwoftyF1mTrack, name, 24);
+    AT(SwoftyF1mTrack, addon, 32);
+    AT(SwoftyF1mTrack, version, 40);
+    AT(SwoftyF1mTrack, hash, 48);
+    expect(sizeof(SwoftyF1mTrack) == 56, "SwoftyF1mTrack is 56 bytes");
+    AT(SwoftyF1mTracks, count, 8);
+    AT(SwoftyF1mTracks, at, 16);
+    AT(SwoftyF1mTracks, by_id, 24);
+    AT(SwoftyF1mTracks, by_key, 32);
+    expect(sizeof(SwoftyF1mTracks) == 40, "SwoftyF1mTracks version 1 is 40 bytes");
+
+    AT(SwoftyF1mUe, find, 8);
+    AT(SwoftyF1mUe, all, 16);
+    AT(SwoftyF1mUe, path, 24);
+    AT(SwoftyF1mUe, get, 32);
+    AT(SwoftyF1mUe, set, 40);
+    AT(SwoftyF1mUe, call, 48);
+    AT(SwoftyF1mUe, hook, 56);
+    AT(SwoftyF1mUe, unhook, 64);
+    AT(SwoftyF1mUe, property, 72);
+    expect(sizeof(SwoftyF1mUe) == 80, "SwoftyF1mUe version 1 is 80 bytes");
+
+    AT(SwoftyF1mMixin, resolve, 8);
+    AT(SwoftyF1mMixin, wrap, 16);
+    AT(SwoftyF1mMixin, unwrap, 24);
+    expect(sizeof(SwoftyF1mMixin) == 32, "SwoftyF1mMixin version 1 is 32 bytes");
+
+    AT(SwoftyF1mPaths, addon_dir, 8);
+    AT(SwoftyF1mPaths, data_dir, 16);
+    expect(sizeof(SwoftyF1mPaths) == 24, "SwoftyF1mPaths version 1 is 24 bytes");
 
     SwoftyF1mGame v1{};
     v1.size = sizeof v1;

@@ -13,6 +13,7 @@ use crate::store::Store;
 const TEAMS: (&str, &str) = ("entrants.teams", "team");
 const DRIVERS: (&str, &str) = ("entrants.drivers", "driver");
 const VEHICLES: (&str, &str) = ("entrants.vehicles", "vehicle");
+const SPONSORS: (&str, &str) = ("sponsors.sponsors", "sponsor");
 const ID_BITS: i64 = 0x3fff;
 const CONTENT_KEYS: [(u32, &str); 3] = [(25, "lng_f1_25"), (26, "lng_f1_2026"), (1990, "lng_f1_1990")];
 
@@ -23,6 +24,7 @@ pub struct Names {
     colours: HashMap<i64, u32>,
     content: HashMap<u32, String>,
     rows: RowSet,
+    sponsors: std::collections::BTreeMap<String, String>,
 }
 
 fn stat_ids(db: &Gvdb, (container, row): (&str, &str)) -> std::collections::BTreeSet<i64> {
@@ -70,6 +72,22 @@ fn table(cat: &Catalog, db: &Gvdb, (container, row): (&str, &str)) -> HashMap<i6
         }
     }
     out
+}
+
+// Every sponsor of the database by code, with the name it shows, else the code.
+fn sponsor_names(cat: &Catalog, db: &Gvdb) -> std::collections::BTreeMap<String, String> {
+    let (container, row) = SPONSORS;
+    (0..db.instance_count(container, row).unwrap_or(0))
+        .filter_map(|i| {
+            let path = format!("{container}.{row}_{i}");
+            let code = db.get_text(&format!("{path}._metadata_"))?;
+            let name = cat
+                .find(&path)
+                .and_then(|n| cat.node(n).display.clone())
+                .filter(|n| !n.is_empty());
+            Some((code.clone(), name.unwrap_or(code)))
+        })
+        .collect()
 }
 
 fn lookup(map: &HashMap<i64, String>, raw: i64) -> Option<&String> {
@@ -190,6 +208,7 @@ impl Names {
             teams: table(&cat, &db, TEAMS),
             drivers: table(&cat, &db, DRIVERS),
             colours: team_colours(&db),
+            sponsors: sponsor_names(&cat, &db),
             content,
             rows,
         }
@@ -239,6 +258,10 @@ impl Names {
     ) -> Self {
         self.rows.add(added);
         self
+    }
+
+    pub fn sponsors(&self) -> &std::collections::BTreeMap<String, String> {
+        &self.sponsors
     }
 
     pub fn rows(&self) -> &RowSet {

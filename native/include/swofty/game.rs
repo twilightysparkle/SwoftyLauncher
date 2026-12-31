@@ -4339,6 +4339,8 @@ pub type Car_Tyre_CurveMap_FindBracketB_t =
 pub type Car_Tyre_IsCompoundAllowed_t = unsafe extern "C" fn(set: *const c_void) -> bool;
 pub type Car_Tyre_SetWearFactor_t =
     unsafe extern "C" fn(tyre_component: *mut c_void, apply_set: bool, force: u16);
+pub type Car_Tyre_UpdateTemperature_t =
+    unsafe extern "C" fn(tyre_state: *mut c_void, wheel: *mut c_void, dt: f32);
 pub type Car_WheelPart_Detach_t = unsafe extern "C" fn(part: *mut c_void, notify: u8);
 pub type Car_Write_F1Tuning_t = unsafe extern "C" fn(tuning: *mut c_void, writer: *mut c_void);
 pub type Career_Activity_ScheduleTeamEntryByType_t =
@@ -4965,6 +4967,17 @@ pub type Game_CreateSessionDlcSelectTab_HandleCommand_t =
     unsafe extern "C" fn(view_model: *mut c_void, command: *mut c_void) -> *mut c_char;
 pub type Game_Currency_ShowReceivedPopup_t =
     unsafe extern "C" fn(self_: *mut c_void, newBalance: i32) -> bool;
+pub type Game_CustomDriverNetMsg_CreateDriverInfoFromDriverInfo_t = unsafe extern "C" fn(
+    self_: *mut c_void,
+    out_driver_info: *mut c_void,
+    driver_info: *const c_void,
+) -> *mut c_void;
+pub type Game_CustomDriverNetMsg_CreateDriverInfoFromNameInfo_t = unsafe extern "C" fn(
+    self_: *mut c_void,
+    out_driver_info: *mut c_void,
+    name_info: *const c_void,
+    driver_info: *const c_void,
+) -> *mut c_void;
 pub type Game_DRLSystem_OnMessagePlayerDroppedIn_t =
     unsafe extern "C" fn(drl_system: *mut c_void, msg: *mut c_void) -> c_int;
 pub type Game_DRLSystem_ResolveDependencies_t =
@@ -5263,6 +5276,9 @@ pub type Game_Scene_UpdateInstanceTransformsBatch_t =
 pub type Game_SeasonLength_ApplyPreset_t = unsafe extern "C" fn(component: *mut c_void, preset: u8);
 pub type Game_SeasonLength_PushCalendarEntry_t =
     unsafe extern "C" fn(calendar: *mut c_void, entry: *const c_void) -> u64;
+pub type Game_SessionResultsContainerViewModel_HandleCommand_t =
+    unsafe extern "C" fn(vm: *mut c_void, cmd: *mut *mut u32, data: *mut c_void) -> u64;
+pub type Game_SessionResultsContainerViewModel_SetupTabs_t = unsafe extern "C" fn(vm: *mut c_void);
 pub type Game_SessionStateTalkingPoints_ParseParams_Thunk_t =
     unsafe extern "C" fn(state: *mut c_void, params: *mut c_void) -> u64;
 pub type Game_Set_VehicleController_Thunk_t =
@@ -5312,6 +5328,14 @@ pub type Game_UITrack_Apply_DevContractTrack_t = unsafe extern "C" fn(self_: *mu
 pub type Game_UITrack_FindTrackInfoWithFallback_t =
     unsafe extern "C" fn(contract: *mut c_void, track_name: *const c_char);
 pub type Game_UITrack_Select_DefaultTrack_t = unsafe extern "C" fn(self_: *mut c_void, cfg: *mut c_void);
+pub type Game_UiMessage_DisplayMessage_t = unsafe extern "C" fn(
+    system: *mut c_void,
+    out_handle: *mut c_void,
+    message_id: *mut c_void,
+    callback: *mut c_void,
+    arg5: *const c_char,
+    arg6: u64,
+) -> *mut c_void;
 pub type Game_Update_WeatherTimelineScalar_t = unsafe extern "C" fn(weather_owner: *mut c_void);
 pub type Game_VehiclePlacementSystem_Connect_t =
     unsafe extern "C" fn(self_: *mut c_void, owner: *mut c_void, registry: *mut c_void) -> u32;
@@ -6930,6 +6954,11 @@ pub mod bindings {
     };
     pub const Car_Tyre_Step: Binding = Binding {
         id: "Car_Tyre_Step",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Car_Tyre_UpdateTemperature: Binding = Binding {
+        id: "Car_Tyre_UpdateTemperature",
         kind: "func",
         status: Status::Experimental,
     };
@@ -10745,6 +10774,16 @@ pub mod bindings {
     };
     pub const Game_Currency_ShowReceivedPopup: Binding = Binding {
         id: "Game_Currency_ShowReceivedPopup",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_CustomDriverNetMsg_CreateDriverInfoFromDriverInfo: Binding = Binding {
+        id: "Game_CustomDriverNetMsg_CreateDriverInfoFromDriverInfo",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_CustomDriverNetMsg_CreateDriverInfoFromNameInfo: Binding = Binding {
+        id: "Game_CustomDriverNetMsg_CreateDriverInfoFromNameInfo",
         kind: "func",
         status: Status::Experimental,
     };
@@ -14598,6 +14637,16 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Game_SessionResultsContainerViewModel_HandleCommand: Binding = Binding {
+        id: "Game_SessionResultsContainerViewModel_HandleCommand",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_SessionResultsContainerViewModel_SetupTabs: Binding = Binding {
+        id: "Game_SessionResultsContainerViewModel_SetupTabs",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Game_SessionResults_PopulateTable: Binding = Binding {
         id: "Game_SessionResults_PopulateTable",
         kind: "func",
@@ -15280,6 +15329,11 @@ pub mod bindings {
     };
     pub const Game_UiMessage_Close_Thunk: Binding = Binding {
         id: "Game_UiMessage_Close_Thunk",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_UiMessage_DisplayMessage: Binding = Binding {
+        id: "Game_UiMessage_DisplayMessage",
         kind: "func",
         status: Status::Experimental,
     };
@@ -24213,6 +24267,11 @@ pub mod bindings {
         kind: "data",
         status: Status::Stable,
     };
+    pub const g_Vm_UiSystem: Binding = Binding {
+        id: "g_Vm_UiSystem",
+        kind: "data",
+        status: Status::Experimental,
+    };
     pub const k_Career_CareerBankComponentDesc: Binding = Binding {
         id: "k_Career_CareerBankComponentDesc",
         kind: "data",
@@ -24670,6 +24729,16 @@ pub mod bindings {
     };
     pub const site_Car_TerminalDamage_SystemSize: Binding = Binding {
         id: "site_Car_TerminalDamage_SystemSize",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Car_TyreTemp64_AiClampBranch: Binding = Binding {
+        id: "site_Car_TyreTemp64_AiClampBranch",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Car_TyreTemp68_AiClampBranch: Binding = Binding {
+        id: "site_Car_TyreTemp68_AiClampBranch",
         kind: "site",
         status: Status::Experimental,
     };

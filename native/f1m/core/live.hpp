@@ -64,6 +64,8 @@ public:
     // Rows that did not resolve at start and have since (core.cpp's retry): puts in the hooks the capabilities that came
     // on need, once, and turns the queue on with the engine tick. The table is the one given to start.
     void rows_resolved(const std::map<std::string, RowResult> &rows);
+    // The table took a capability into use: its hooks go in. Any thread.
+    void capabilities_changed();
 
     // Hook callbacks, on the game thread.
     void on_engine_tick(float delta = 0);
@@ -288,7 +290,8 @@ public:
     bool keeps_answers() const { return puppet_.on(); }
     // career.live; the export answers the image's bytes, raw.
     // `stage`, when given, is filled before the answer: whether the image carries the weekend's stage.
-    Status career_export(Done done, std::shared_ptr<ExportStage> stage = nullptr);
+    // `by`: whose export it is, which that addon's import in place compares with.
+    Status career_export(Done done, std::shared_ptr<ExportStage> stage = nullptr, std::string by = {});
     Status career_import(std::string bytes, int mode, Done done, ImportAs as = {}, uint64_t conn = 0);
     // career.import_file: the image as a save file in a std-owned slot, then the game's own load of it; answers
     // {name, slot} once the career is in. The reload mode of career_import is the same.
@@ -319,8 +322,12 @@ public:
         notice_ms_ = notice_ms, job_ms_ = job_ms;
     }
     // The game's own save to, and load of, a std-owned slot; each answers {name, slot} once the game finished.
-    Status save_slot(std::string_view name, Done done);
-    Status load_slot(std::string_view name, Done done, uint64_t conn = 0);
+    // `addon`: whose slot it is; empty for a multiplayer room's own.
+    Status save_slot(std::string_view name, Done done, std::string addon = {});
+    // For an addon the career that runs and an autosave of another one are backed up first (ImportAs::backup_for).
+    Status load_slot(std::string_view name, Done done, uint64_t conn = 0, std::string addon = {});
+    // Where the running career goes before an addon replaces it; the tests name the free space.
+    void set_backups(std::filesystem::path dir, std::function<uint64_t(const std::filesystem::path &)> space = {});
     // The self-healing marker of career.looks (looks_guard.hpp); set before the first look call.
     void set_looks_guard(std::unique_ptr<LooksGuard> guard);
     // SWOFTY_F1M_LOOKS from the environment, handed to career.looks (Looks::set_env).
@@ -373,9 +380,17 @@ public:
     // gone.
     uintptr_t sim();
 
+    // For the ue and mixin tables: the game's memory and calls (nullptr where there is no game), whether this is the thread
+    // the queue runs on (false until the first engine tick), and the rows as this build has them.
+    Platform *platform() const { return p_; }
+    bool on_game_thread() const;
+    std::optional<RowResult> found(std::string_view id) const;
+    uintptr_t row(const char *id) const;
+    // Every place a hook or guard of the core's own is, or may still go in while the game runs, and the row it is of.
+    std::vector<std::pair<uintptr_t, std::string>> own_sites() const;
+
 private:
     Looks *looks();
-    uintptr_t row(const char *id) const;
     bool resolved(const char *id) const;
     // Empty when the frame may carry each car's FCarData fields (race.read's method "fields"), else why not.
     std::string fields_missing() const;
@@ -394,10 +409,13 @@ private:
     CapabilityTable *table_mut_ = nullptr;
     std::set<Hook> attempted_;
     bool tick_hooked_ = false, gate_final_ = false;
-    void install_hooks(bool first);
+    std::mutex install_m_;
+    // Puts in the hooks of the capabilities in use that are not in yet; `when` says in the log when that was, if not at the
+    // start.
+    void install_hooks(const char *when);
     Emit emit_;
     std::function<void(const std::string &)> log_;
-    bool race_read_ = false;
+    std::atomic<bool> race_read_{false};
 
     std::atomic<uintptr_t> handlers_{0}, save_handler_{0};
     // The race's command handlers, when they are those of the sim that runs now.
@@ -604,7 +622,7 @@ private:
     void keep_host_order(int64_t stage, const std::vector<recording::Puppet::Result> &cars);
     uint64_t practice_conn_ = 0;
     std::optional<uint64_t> setup_conn_;
-    bool session_setup_ = false;
+    std::atomic<bool> session_setup_{false};
     bool host_sets_up();
 
     std::atomic<uintptr_t> event_manager_{0}, ai_manager_{0};
@@ -621,15 +639,14 @@ private:
     void note_press();
     void follow_press();
     std::function<void(uintptr_t)> stage_replay_;
-    bool gate_hooked_ = false;
+    std::atomic<bool> gate_hooked_{false};
     // career.looks' car setup hooks (car.setup.da_call, car.setup.func) and the game's TryLoad; the engine tick's thread.
-    bool car_da_hooked_ = false, car_setup_hooked_ = false;
+    std::atomic<bool> car_da_hooked_{false}, car_setup_hooked_{false};
     std::string looks_env_;
     uintptr_t tryload_ = 0;
     std::atomic<uint32_t> game_thread_{0};
     // How often the car setup hooks ran, and off the game thread (where career.looks is not asked).
     std::atomic<uint64_t> car_da_calls_{0}, car_setups_{0}, car_off_thread_{0};
-    bool on_game_thread() const;
     void gate_log(const std::string &text);
     void release_gate_now(std::string_view why, bool disarm);
     std::string hold_reason_;
@@ -735,6 +752,8 @@ private:
         int64_t started_ms = 0, until_ms = 0;
         uintptr_t world = 0, handler = 0;
         bool own = false;
+        // An addon's career, not a room's.
+        bool addon = false;
     };
     std::optional<SlotJob> slot_job_;
     struct Import {
@@ -786,8 +805,8 @@ private:
         std::optional<uint64_t> asked = std::nullopt;
     };
     std::optional<InPlace> in_place_;
-    // The image of the last export, which an import in place compares the running career with.
-    std::string exported_;
+    // The image of the last export and whose it is, which that addon's import in place compares the running career with.
+    std::string exported_, exported_by_;
     static constexpr int64_t FREE_QUIET_MS = 700, FREE_LIMIT_MS = 90000;
     int64_t free_quiet_ms_ = FREE_QUIET_MS, free_limit_ms_ = FREE_LIMIT_MS;
     std::atomic<bool> page_free_{false};
@@ -796,6 +815,13 @@ private:
     std::atomic<uint64_t> page_free_conn_{0};
     void poll_in_place();
     void end_in_place(Status st, std::string result = {});
+    // Backs up the career that runs under `handler`, 0 for none, and the autosave on disk when it is of another career:
+    // the next career's first autosave goes over it. For no addon it does nothing.
+    Status back_up(uintptr_t handler, const std::string &addon);
+    Status write_backups(uintptr_t handler, const std::string &addon, std::string *names);
+    CareerBackups backups_;
+    // The player was told that a backup failed; again only after one that worked.
+    bool backup_told_ = false;
     Status put_in(uintptr_t handler, const std::string &bytes, const ImportAs &as, TablesDiffer *changed);
     void see_world(const GameState &g);
     bool steady() const;
@@ -815,7 +841,7 @@ private:
     uint64_t memory_ticks_ = 0;
     void log_memory(const char *when);
     int64_t last_slot_poll_ms_ = 0;
-    Status start_slot(bool load, std::string_view name, Done done, uint64_t conn = 0);
+    Status start_slot(bool load, std::string_view name, Done done, uint64_t conn, std::string addon);
     SlotSites slot_sites() const;
     CareerSites career_sites() const;
     // Whether no worker thread is computing the race's next second, which reads and writes what a save step reads.

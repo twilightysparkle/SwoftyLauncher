@@ -15,6 +15,13 @@ use crate::services::library::Library;
 use crate::shell::host::Host;
 use crate::ui::format;
 
+/// Whether the addon `id` is on in the active profile of the game `shelf` is for.
+fn on_in(shelf: &dyn swofty_core::games::Addons, root: &Path, id: &str) -> bool {
+    shelf
+        .profile(root, &shelf.active_profile(root))
+        .is_ok_and(|p| p.addons.iter().any(|a| a.enabled && a.id == id))
+}
+
 /// Why an installed addon of `game` isn't updated now: the game plays it from the store while it runs.
 pub(crate) fn close_to_update(game: &str) -> String {
     trf!("Close {game} before updating addons.", game = game)
@@ -274,11 +281,13 @@ impl Browser {
         let tracked = job.clone();
         cx.spawn(async move |this, cx| {
             let (target, v) = (addon.clone(), version.clone());
-            let result = cx
+            let (result, went_off) = cx
                 .background_executor()
                 .spawn(async move {
                     let track = |e: catalog::requires::Event<'_>| job.track(&target.id, e);
-                    match shelf {
+                    let is_on = || shelf.is_some_and(|s| on_in(s, &store.root, &target.id));
+                    let was_on = is_on();
+                    let result = match shelf {
                         Some(shelf) => shelf.install_listed(&store.root, &target, &v, &track),
                         None => catalog::requires::install_in_profile(
                             &store,
@@ -288,12 +297,21 @@ impl Browser {
                             &profile,
                             &track,
                         ),
-                    }
+                    };
+                    let went_off = was_on && result.is_ok() && !is_on();
+                    (result, went_off)
                 })
                 .await;
             this.update(cx, |host, cx| {
                 let _step = crate::app::app_log::ui_step("finishing an install");
                 let (b, needs) = host.split();
+                if went_off {
+                    b.toasts.push(Notification::warning(trf!(
+                        "{addon} {version} now runs a program, so it is off until you turn it on.",
+                        addon = addon.name,
+                        version = version.version
+                    )));
+                }
                 for d in &riders {
                     b.working.remove(d);
                 }

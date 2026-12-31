@@ -62,6 +62,17 @@ pub trait Shelved: Sized + Clone + PartialEq + std::fmt::Debug {
     /// an installed addon is only replaced while the game is closed ([`Addons::loads_in_place`]).
     const LOADS_IN_PLACE: bool = false;
 
+    /// The home launcher addons run against, for a game that has them.
+    fn home(_root: &Path) -> Option<std::sync::Arc<dyn crate::addons::home::Home>> {
+        None
+    }
+    /// Stops the program the addon `id` runs beside the launcher.
+    fn stop_program(_id: &str) {}
+    /// It stays off when it is installed, until the player turns it on.
+    fn starts_off(&self) -> bool {
+        false
+    }
+
     /// Reads and checks the `swofty.json` in `dir`.
     fn load(dir: &Path) -> Result<Self>;
     fn id(&self) -> &str;
@@ -459,8 +470,19 @@ impl<M: Shelved> Store<M> {
             .collect()
     }
 
+    /// Stops the program of each addon that `change` turns off.
+    fn stopping_what_goes_off(&self, change: impl FnOnce() -> Result<()>) -> Result<()> {
+        let before = self.enabled();
+        change()?;
+        let after = self.enabled();
+        for id in before.iter().filter(|id| !after.contains(id)) {
+            M::stop_program(id);
+        }
+        Ok(())
+    }
+
     /// The data folder the store is in, or the store's own folder when it is in none.
-    fn data(&self) -> &Path {
+    pub(crate) fn data(&self) -> &Path {
         self.dir
             .parent()
             .filter(|games| games.ends_with(GAMES_DIR))
@@ -485,6 +507,7 @@ impl<M: Shelved> Store<M> {
         let data = self.data();
         let listed = replaced::listed_again(data, M::GAME.id, id, &dir, &self.feed());
         let _quiet = M::changing_addons();
+        M::stop_program(id);
         if listed {
             folders::remove(&dir)?;
         } else {
@@ -643,8 +666,13 @@ impl<M: Shelved> Store<M> {
         step(WAITING_STEP);
         let quiet = M::changing_addons();
         step(REPLACING_STEP);
+        M::stop_program(m.id());
         let update = listed.is_some() && dest.exists();
-        let version = M::load(&dest).map_or_else(|_| "unread".to_owned(), |m| m.version().to_string());
+        let before = M::load(&dest).ok();
+        let version = before
+            .as_ref()
+            .map_or_else(|| "unread".to_owned(), |m| m.version().to_string());
+        let asks_again = m.starts_off() && before.is_some_and(|b| !b.starts_off());
         let to = replaced::Swap {
             id: m.id(),
             version: &version,
@@ -673,8 +701,11 @@ impl<M: Shelved> Store<M> {
         })?;
         drop(quiet);
         let vanilla = self.vanilla_active();
-        if !update && !vanilla {
+        if !update && !vanilla && !m.starts_off() {
             self.turn_on_installed(m.id())?;
+        }
+        if asks_again {
+            self.turn_off_everywhere(m.id())?;
         }
         let enabled = !vanilla && self.enabled().iter().any(|id| id == m.id());
         let stored = Stored {
@@ -859,6 +890,10 @@ impl<M: Shelved> Addons for Shelf<M> {
         Store::<M>::new(root).addons_dir()
     }
 
+    fn home(&self, root: &Path) -> Option<std::sync::Arc<dyn crate::addons::home::Home>> {
+        M::home(root)
+    }
+
     fn list(&self, root: &Path) -> Listing {
         Store::<M>::new(root).listing()
     }
@@ -880,7 +915,8 @@ impl<M: Shelved> Addons for Shelf<M> {
     }
 
     fn set_enabled(&self, root: &Path, id: &str, on: bool) -> Result<()> {
-        Store::<M>::new(root).set_enabled(id, on)
+        let store = Store::<M>::new(root);
+        store.stopping_what_goes_off(|| store.set_enabled(id, on))
     }
 
     fn uninstall(&self, root: &Path, id: &str) -> Result<()> {
@@ -900,15 +936,18 @@ impl<M: Shelved> Addons for Shelf<M> {
     }
 
     fn save_profile(&self, root: &Path, p: &crate::profile::Profile) -> Result<()> {
-        Store::<M>::new(root).save_profile(p)
+        let store = Store::<M>::new(root);
+        store.stopping_what_goes_off(|| store.save_profile(p))
     }
 
     fn replace_profile(&self, root: &Path, p: &crate::profile::Profile) -> Result<()> {
-        Store::<M>::new(root).replace_profile(p)
+        let store = Store::<M>::new(root);
+        store.stopping_what_goes_off(|| store.replace_profile(p))
     }
 
     fn switch_profile(&self, root: &Path, to: &str) -> Result<()> {
-        Store::<M>::new(root).switch_profile(to)
+        let store = Store::<M>::new(root);
+        store.stopping_what_goes_off(|| store.switch_profile(to))
     }
 
     fn create_profile(&self, root: &Path, name: &str, from: Option<&str>) -> Result<()> {

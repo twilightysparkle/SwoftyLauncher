@@ -197,6 +197,14 @@ pub(super) fn answer(root: &Path, more: Vec<Answer>) -> Result<()> {
     write_json(&root.join(INJECTED), &Answers { schema: 1, results })
 }
 
+/// Writes `more` as one change of the request file, each taking the place of a waiting one for its container.
+pub(crate) fn add(root: &Path, more: Vec<Request>) -> Result<()> {
+    let mut requests = pending(root);
+    requests.retain(|r| !more.iter().any(|m| m.container == r.container));
+    requests.extend(more);
+    hold(root, INJECT, requests)
+}
+
 pub fn ask(root: &Path, generation: u64, container: &str, replace: bool, now: i64) -> Result<Request> {
     ask_based(root, generation, container, replace, None, now)
 }

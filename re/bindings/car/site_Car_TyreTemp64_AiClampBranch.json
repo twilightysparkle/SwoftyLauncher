@@ -1,0 +1,91 @@
+{
+ "schema": 1,
+ "name": "site_Car_TyreTemp64_AiClampBranch",
+ "table": "globals",
+ "author": "Swofty-Developments",
+ "row": {
+  "addr": "0x1446b80ed",
+  "type": "code",
+  "level": "L2",
+  "subsystem": "car",
+  "evidence": "decomp:own disasm of Car_Tyre_UpdateTemperature 0x1446b7b70-0x1446b8205;xref:0x1446b80e6",
+  "notes": "jne (2 bytes, 75) after cmp [car+0x124],1 (1 = AI, CarTyreState.car): the same choice for the tyre state float +0x64, which for an AI car keeps the new +0x64 between min(old,+0xc4) and max(old,+0xc4); car+0x134 bit 0x20 lowers the floor to 0, the ceiling stays; writing EB sends AI cars the other cars' way"
+ },
+ "signature": {
+  "id": "car.tyre_temp64_ai_clamp_branch",
+  "section": ".xtls",
+  "pattern": "75 1B C5 FA 10 9E C4 00 00 00 C5 F2 5F D3",
+  "match": "0x1446b80ed",
+  "anchor": "0x0",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x1446b80ed",
+  "kind": "mid",
+  "expect": "75 1B C5 FA 10 9E C4 00 00 00",
+  "names": [
+   "site_Car_TyreTemp64_AiClampBranch"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-31",
+    "by": "Swofty-Developments",
+    "how": "static"
+   }
+  ],
+  "used_by": []
+ },
+ "verify": [
+  {
+   "date": "2026-12-31",
+   "verifier": "open-bindings-blind",
+   "kind": "global",
+   "item": "site_Car_TyreTemp64_AiClampBranch",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own disasm 0x1446b7b70-0x1446b8205;xref:0x1446b80e6",
+   "notes": "gh:open-bindings-blind derived blind: the same for +0x64 against +0xc4; car+0x134 bit 0x20 drops the floor to 0 and keeps the ceiling"
+  }
+ ],
+ "proofs": [
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1446b80ed",
+    "target": "0x1446b80ed"
+   },
+   "sigcheck": "passed",
+   "digest": "fd294474b40e4e5dd8f95449810e36eed6a8355aecbf6541f6dfc3b3ae273973"
+  },
+  {
+   "by": "open-bindings-blind",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1446b80ed",
+    "target": "0x1446b80ed"
+   },
+   "sigcheck": "passed",
+   "digest": "fd294474b40e4e5dd8f95449810e36eed6a8355aecbf6541f6dfc3b3ae273973"
+  }
+ ]
+}

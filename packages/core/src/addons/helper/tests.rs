@@ -1524,3 +1524,16 @@ fn a_build_helper_that_starts_and_then_fails_still_fails_the_build() {
     assert!(h.build_kept(&build_cx(&r, &p, &options, &f), &r.kept).is_err());
     h.stop();
 }
+
+#[test]
+fn a_launcher_start_is_no_act_of_the_player() {
+    let event = |event| Call::Event {
+        section: "items".into(),
+        event,
+    };
+    assert!(player_did(&event(Event::Click { id: "invite".into() })));
+    assert!(!player_did(&event(Event::Startup {})));
+    let section = || "items".to_owned();
+    assert!(!player_did(&Call::View { section: section() }));
+    assert!(!player_did(&Call::Tick { section: section() }));
+}

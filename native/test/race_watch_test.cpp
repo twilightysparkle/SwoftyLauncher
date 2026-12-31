@@ -163,6 +163,13 @@ int main()
         w->screens_line(text, sizeof text, 10000);
         CHECK(!std::strcmp(text, "screens opened, newest first: \"pause_menu\" 6 s ago, \"hud\" 9 s ago"));
     }
+    { // a view model switched off by the close is not one that finished
+        char line[160];
+        rw::off_text(line, sizeof line, "loading screen", 34200, false);
+        CHECK(!std::strcmp(line, "[screen] loading screen off after 34.2 s"));
+        rw::off_text(line, sizeof line, "loading screen", 34200, true);
+        CHECK(!std::strcmp(line, "[screen] loading screen still on after 34.2 s when the game was closed"));
+    }
     { // loading screen view models
         rw::OpenViews v;
         char text[128];

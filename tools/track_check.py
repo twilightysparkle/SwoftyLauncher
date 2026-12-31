@@ -184,18 +184,23 @@ class Tile:
         self.bmax = struct.unpack_from('<3f', d, 16)
         self.nodes = []                       # (leaf, value): child index of an inner node, record offset of a leaf
         refs = set()
+        step = 1 if self.version == OLDER_TILE else 4        # an older tile points at its leaf in bytes
         for i in range((toff - noff) // 2):
             a, b = d[noff + 2 * i], d[noff + 2 * i + 1]
             val = ((a << 8) | b) & 0x7fff
             if a & 0x80:
-                self.nodes.append((True, None if a == 0xff and b == 0xff else val * 4))
+                self.nodes.append((True, None if a == 0xff and b == 0xff else val * step))
                 if not (a == 0xff and b == 0xff):
-                    refs.add(val * 4)
+                    refs.add(val * step)
             else:
                 self.nodes.append((False, val))
         self.leaves = []                      # (h0, tri count, ground count, triangle ids)
         self.records = {}                     # record offset -> (h0, h1, ground count, triangle ids, aux bytes)
-        if self.version == 131076:
+        if self.version == OLDER_TILE:
+            for off in sorted(refs):
+                ids = older_leaf_ids(d, roff + off)
+                self.leaves.append((0, len(ids), 0, ids))
+        elif self.version == NEWER_TILE:
             for off in sorted(refs):
                 p = roff + off
                 h0, h1 = struct.unpack_from('<HH', d, p)
@@ -219,9 +224,38 @@ class Tile:
             out.append('leaf points past the triangle list')
         return out
 
+    def unread(self):
+        """Why the triangles the game collides with can't be told from this tile, None when they can."""
+        if self.version not in (OLDER_TILE, NEWER_TILE):
+            return f'tile version {self.version:#x} is not known'
+        if len(self.T) and self.T.max() >= self.nvert:
+            return 'triangle vertex index past the vertex list'
+        if any(i >= self.ntri for lf in self.leaves for i in lf[3]):
+            return 'leaf points past the triangle list'
+        if not np.isfinite(self.referenced()).all():
+            return 'a vertex of its triangles is not a finite number'
+        return None
+
     def referenced(self):
         ids = sorted({i for lf in self.leaves for i in lf[3] if i < self.ntri})
         return self.V[self.T[ids]] if ids else np.zeros((0, 3, 3))
+
+
+OLDER_TILE, NEWER_TILE = 0x20002, 0x20004
+
+
+def older_leaf_ids(d, p):
+    """Triangle ids of the leaf at p of an older tile: a big-endian first id, then one step per byte up to 0xff, where
+    0xfe adds to the next step instead of ending one."""
+    i = struct.unpack_from('>H', d, p)[0]
+    ids, end = [i], d.find(0xff, p + 2)
+    if end < 0:
+        raise ValueError('a leaf list without an end')
+    for by in d[p + 2:end]:
+        i += by
+        if by != 0xfe:
+            ids.append(i)
+    return tuple(ids)
 
 
 # ------------------------------------------------------------------ VCQTC leaf records (word, class order, aux)
@@ -544,7 +578,7 @@ MAX_TILE_TRIS, MAX_TILE_VERTS, MAX_TILES = 1121, 706, 1900   # stock maxima (Bah
 # The game rebuilds the leaf list of an older tile (version 0x20002) as it loads: per leaf 6 bytes, 2 per triangle, padding
 # to 4 bytes, 4 more per triangle. It keeps a leaf's start in 15 bits of 4-byte steps (all bits set = empty leaf) and its
 # triangle count in one byte, without a check (Ne_MoverCollision_BuildMoverShapes, Ne_VcqtcTile_QueryLeaf).
-OLDER_TILE, LIST_BYTES, LEAF_TRIS = 0x20002, 0x8000 * 4, 255
+LIST_BYTES, LEAF_TRIS = 0x8000 * 4, 255
 
 
 def older_leaf_list(d):
@@ -614,7 +648,7 @@ def check_collision(t, ref):
     report('KT', 'PASS' if len(names) <= MAX_TILES else 'WARN', 'advisory', f'tile count <= {MAX_TILES}',
            f'{len(names)} tiles (stock max seen: Silverstone 1042; {MAX_TILES} is a modder estimate, not measured)')
 
-    broken, big, b15, parsed, leafbad, over, crowded, close = [], [], [], {}, [], [], [], []
+    broken, big, b15, parsed, leafbad, over, crowded, close, unread = [], [], [], {}, [], [], [], [], []
     for n, _pre, _no, d in ents:
         if n == 'qtsign.vcqtc':
             continue
@@ -623,8 +657,12 @@ def check_collision(t, ref):
             older = older_leaf_list(d)
         except (ValueError, struct.error, IndexError) as exc:
             broken.append(f'{n}: {exc}')
+            unread.append(f'{n}: {exc}')
             continue
         parsed[n] = tl
+        why = tl.unread()
+        if why:
+            unread.append(f'{n}: {why}')
         pr = tl.problems()
         if pr:
             broken.append(f'{n}: {", ".join(pr)}')
@@ -643,23 +681,30 @@ def check_collision(t, ref):
         b15 += [n for h0, n1, n2, _ in tl.leaves if n1 == n2 and h0 & 0x8000]
         if not pr:
             leafbad += [(n, node, what) for node, what in leaf_findings(tl)]
-    report('KP', 'FAIL' if broken else 'PASS', 'stock', 'every tile parses, indices inside their lists',
+    missing = f'{len(unread)} tiles cannot be read: {unread[:3]}' if unread else None
+
+    def judged(code, status, evidence, title, detail):     # a tile that wasn't read can't have passed
+        if missing and status == 'PASS':
+            return skip(code, evidence, title, missing)
+        report(code, status, evidence, title, detail)
+    judged('KP', 'FAIL' if broken else 'PASS', 'stock', 'every tile parses, indices inside their lists',
            f'{len(broken)} broken tiles: {broken[:3]}' if broken else f'{len(parsed)} tiles parse')
     what = 'changed tiles' if ref else 'tiles'
-    report('K4', ('FAIL' if ref else 'WARN') if big else 'PASS', 'stock', f'tile size <= {MAX_TILE_TRIS} triangles / {MAX_TILE_VERTS} vertices (stock max)',
+    judged('K4', ('FAIL' if ref else 'WARN') if big else 'PASS', 'stock', f'tile size <= {MAX_TILE_TRIS} triangles / {MAX_TILE_VERTS} vertices (stock max)',
            f'{len(big)} {what} over: {big[:3]}' if big else f'all {what} within')
-    report('K7', 'FAIL' if b15 else 'PASS', 'stock', 'leaf header bit 15 only on wall leaves',
+    judged('K7', 'FAIL' if b15 else 'PASS', 'stock', 'leaf header bit 15 only on wall leaves',
            f'{len(b15)} ground-only leaves with H0 bit 15: {b15[:3]}' if b15 else 'none')
     kinds = sorted({w for _, _, w in leafbad})
-    report('K8', 'FAIL' if leafbad else 'PASS', 'stock', 'leaf records follow the game formula (word, class order, aux box)',
+    judged('K8', 'FAIL' if leafbad else 'PASS', 'stock', 'leaf records follow the game formula (word, class order, aux box)',
            f'{len(leafbad)} leaves in {len({n for n, _, _ in leafbad})} {what} differ ({", ".join(kinds)}): '
            f'{[f"{n} node {i} {w}" for n, i, w in leafbad[:3]]}' if leafbad else f'all leaves of the {what} match')
-    report('K9', 'FAIL' if over else 'WARN' if close else 'PASS', 'code', f'older tiles (0x20002) rebuild to at most {LIST_BYTES} bytes',
+    judged('K9', 'FAIL' if over else 'WARN' if close else 'PASS', 'code', f'older tiles (0x20002) rebuild to at most {LIST_BYTES} bytes',
            f'{len(over)} over, the game reads wrong triangles there, split them: {over}' if over else
            f'{len(close)} close to it: {close}' if close else 'none over or close')
-    report('K10', 'FAIL' if crowded else 'PASS', 'code', f'older tiles have at most {LEAF_TRIS} triangles in a leaf',
+    judged('K10', 'FAIL' if crowded else 'PASS', 'code', f'older tiles have at most {LEAF_TRIS} triangles in a leaf',
            f'{len(crowded)} over, collision can be missing there: {crowded}' if crowded else 'none over')
     t._cache['parsed_tiles'] = parsed
+    t._cache['unread_tiles'] = missing
 
 
 def check_trackspace(t):
@@ -702,9 +747,10 @@ def check_trackspace(t):
     stock_like = abs(len(pts) - want) <= 1 and cv <= 0.02
     # the lookup is what the game uses; point count / spacing only say whether the stock builder made it (a 25 km track with
     # spacing cv 0.13 and no lookup miss loads and races in game, Nordschleife addon 1.0.5)
-    st = 'FAIL' if miss or len(nodes) > 400 else 'PASS' if stock_like else 'WARN'
+    # a child is a u16 node index, so that is all a tree can reach; 400 is only what stock trees stay under
+    st = 'FAIL' if miss or len(nodes) > 0x10000 else 'PASS' if stock_like and len(nodes) <= 400 else 'WARN'
     report('K6', st, 'stock', 'TSQuadTree finds the TrackSpace (lookup), built like stock',
-           f'lookup misses {miss}/{m}, nodes {len(nodes)} (<= 400); points {len(pts)} (stock rule min(255, lap/15.1 m) = {want}), '
+           f'lookup misses {miss}/{m}, nodes {len(nodes)} (stock <= 400, at most 65536); points {len(pts)} (stock rule min(255, lap/15.1 m) = {want}), '
            f'spacing cv {cv:.3f} (stock <= 0.02); lap {L:.0f} m')
 
 
@@ -861,6 +907,8 @@ NOT_SPAWN = re.compile(r'overcast|light|probe|camera|cutscene|audio|occluder|cam
 
 def check_spawns(t):
     parsed = t._cache.get('parsed_tiles')
+    if t._cache.get('unread_tiles'):
+        return skip('KSR', 'in game', 'spawn points', t._cache['unread_tiles'])
     if not parsed:
         return skip('KSR', 'in game', 'spawn points', 'no collision tiles')
     P = np.concatenate([tl.referenced() for tl in parsed.values()] or [np.zeros((0, 3, 3))])

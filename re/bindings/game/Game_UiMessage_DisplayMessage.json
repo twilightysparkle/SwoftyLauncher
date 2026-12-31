@@ -7,9 +7,9 @@
   "addr": "0x1442d9bf0",
   "level": "L2",
   "subsystem": "game",
-  "proto": "-",
+  "proto": "void *Game_UiMessage_DisplayMessage(void *system, void *out_handle, void *message_id, void *callback, const char *arg5, uint64_t arg6)",
   "evidence": "decomp:re/decomp/1442d9bf0.c;pat:log-message-method;xref:0x1406a777a,0x1406a7950,0x1406d1f57,0x14079c427,0x14079c543,0x14079c899,0x14079cb38,0x1408242f1,0x1408245b0,0x140835131,0x1408353f0,0x1409be1dd",
-  "notes": "Read in full (mgr, out handle, def key, attach, data, arg): logs 'displayMessage(). %s' (UI_MESSAGE); finds the message definition (0x144396dc0) in mgr[7]..mgr[8]; missing -> TLS error 2; else allocates a 0xb8-byte instance (serial g 0x146ca49d8), logs 'Constructed message: %s', optional attach 0x1441974e0, filter mgr[0x6f] vcall +0x18 may reject (instance destroyed), else returns {mgr, instance} and records the handle in the instance list +0x90. Xref list truncated. (lane owner review requested)"
+  "notes": "Read in full (mgr, out handle, def key, attach, data, arg): logs 'displayMessage(). %s' (UI_MESSAGE); finds the message definition (0x144396dc0) in mgr[7]..mgr[8]; missing -> TLS error 2; else allocates a 0xb8-byte instance (serial g 0x146ca49d8), logs 'Constructed message: %s', optional attach 0x1441974e0, filter mgr[0x6f] vcall +0x18 may reject (instance destroyed), else returns {mgr, instance} and records the handle in the instance list +0x90. Xref list truncated. (lane owner review requested) | proto: rcx message system, rdx out handle {system, message} and returned, r8 id string object (text pointer at +0x10), r9 {fn, ctx} callback, copied without a null check; arg5, arg6 on the stack (the core's popups pass 0)."
  },
  "signature": {
   "id": "game.ui_message_display_message",
@@ -45,7 +45,37 @@
    "verdict": "agree",
    "evidence": "decomp:re/decomp/1442d9bf0.c;xref:0x1406a777a",
    "notes": "V6581 size=1232; strings, callees and callers match claim"
+  },
+  {
+   "date": "2026-12-31",
+   "verifier": "Swofty-Developments",
+   "kind": "func",
+   "item": "Game_UiMessage_DisplayMessage",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own disasm 0x1442dc1c0-0x1442dc68f on steam-26566308;xref:0x1406a77ba,0x1406a7990,0x1406d1f97",
+   "notes": "gh:Swofty-Developments rcx system, rdx out handle returned in rax, r8 id string object, r9 16-byte callback read unconditionally, two stack args; the callers pass that shape and the core's popup wrap has run with this prototype; EA 1.0.145 memory dump has the same body"
   }
  ],
- "proofs": []
+ "proofs": [
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1442dc1c0",
+    "target": "0x1442dc1c0"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "b07a68ae1f708b8d4d297ca3bd68e002eaeb6f4afd501681ffd4fd52738a1db0"
+  }
+ ]
 }

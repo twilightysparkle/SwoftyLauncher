@@ -1,3 +1,4 @@
+pub use swofty_addon::social as addon_social;
 pub use swofty_addon::{GAME_ID, asset, builder, game, launcher, manifest, ops, view};
 
 // `eprintln!` panics when the stream can't be written, as on a full drive, and the panic takes the place of what was
@@ -19,6 +20,7 @@ pub mod game_folder;
 pub mod games;
 pub mod home;
 pub mod install;
+pub mod launcher_api;
 pub mod online;
 mod parallel;
 pub mod platform;

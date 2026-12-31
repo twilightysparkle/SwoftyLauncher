@@ -72,6 +72,7 @@ src/core/frontend/main_menu/tiles.cpp
 src/core/hud/toast.cpp
 src/core/frontend/player_name.cpp
 src/core/frontend/player_name/copies.cpp
+src/core/guards/career/contract_talks_guard.cpp
 src/core/guards/session/race_event_car_guard.cpp
 src/core/guards/session/splitscreen_finish_guard.cpp
 src/core/guards/engine/phys_island_guard.cpp
@@ -141,6 +142,7 @@ src/core/career/content_api.cpp
 src/core/career/career_start.cpp
 src/core/career/resume_list.cpp
 src/core/frontend/popup.cpp
+src/core/frontend/popup/text_box.cpp
 src/core/hud/race_hud.cpp
 src/core/diagnostics/log_csv.cpp
 src/core/runtime/sdk.cpp

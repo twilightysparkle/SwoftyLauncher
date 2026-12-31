@@ -336,6 +336,23 @@ The command line stops with `close F1 Manager 2024 first: it keeps the career it
 
 <!-- TODO(docs): the career lane's 9cf882adc (save_editor/gate.rs: running_text, Gate::why, on_close, career_reread, career_gate_banner; the CLI's career.rs write). The read-only editor while the game runs is proven in the preview's run 20261213-040207-preview; the reload and the question after the game closes are not in a run yet, and there is no shot. -->
 
+### A career an addon replaced
+
+::: warning Not switched on yet
+The released launcher doesn't make these copies yet.
+:::
+
+An addon can put another career in while the game runs. Your career is copied first, to the same folder, `$DATA/games/f1_manager_24/career-backups/`: `20261227-104530-before-addon-first-yourname.mod.sav`, with the time in UTC and the addon's id. `first` is the first copy of a game start, `career` another career of the same start, and `again` a later copy. The launcher keeps the `first` copies of the last 10 game starts, 8 of `career` and 4 of `again`.
+
+To get one back:
+
+1. Close the game.
+2. Click **Backups** in the DB Editor to open the folder with the copies, and **Open saves folder** to open the game's.
+3. Copy the file into the saves folder under a new name that ends in `.sav`, such as `save20.sav`, and click **Refresh**.
+4. Start the game and load it.
+
+When a copy can't be made, your career stays in the game and a message says why: `Your career couldn't be backed up`.
+
 The game's saves are in Steam Cloud. Steam uploads a saved change at its next sync, and the backups stay on this computer.
 
 ## Export and import

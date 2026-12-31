@@ -636,7 +636,7 @@ pub(crate) fn tabs_of(game: GameId) -> &'static [Tab] {
 
 /// Whether a game has `page`: F1 25 has every page but Levels; a game with its own addon store has the news, its
 /// addons, its Addon Browser, its levels when it has custom levels, friends, and the launcher's own pages. F1 Manager
-/// 2024 also has its DB Editor and its own Multiplayer page.
+/// 2024 also has its DB Editor, its own Multiplayer page, and the Tools and pages of its launcher addons.
 pub(crate) fn has_page(game: GameId, page: Page) -> bool {
     let def = games::def(game);
     if page == Page::Levels {
@@ -645,7 +645,9 @@ pub(crate) fn has_page(game: GameId, page: Page) -> bool {
     if page == Page::SaveEditor {
         return game == GameId::F1Manager24;
     }
-    if page == Page::Multiplayer && game == GameId::F1Manager24 {
+    if game == GameId::F1Manager24
+        && matches!(page, Page::Multiplayer | Page::LibraryTools | Page::Section(_))
+    {
         return true;
     }
     match def.addons {
@@ -1003,8 +1005,14 @@ impl Shell {
             crate::app::app_log::action("save the game picked").failed(&e);
         }
         crate::app::app_log::note(&format!("games: showing {}", game.info().name));
-        let page = page_for(game, self.navigation.page);
-        let profile_from = page_for(game, self.navigation.profile_from);
+        // A section's place is in the list of the game left.
+        let leaving = |page: Page| match page {
+            Page::Section(_) => Page::LibraryTools,
+            page => page,
+        };
+        let page = page_for(game, leaving(self.navigation.page));
+        let profile_from = page_for(game, leaving(self.navigation.profile_from));
+        self.addon_views.views.clear();
         self.navigation.page = Page::News;
         self.navigation.cursor = None;
         self.navigation.open_addon = None;
@@ -1014,6 +1022,7 @@ impl Shell {
             self.navigation.profile_from = profile_from;
         }
         self.rediscover_games(cx);
+        self.run_startup(window, cx);
         cx.notify();
     }
 
@@ -1965,6 +1974,10 @@ impl Shell {
         if let Some(before) = before {
             self.load_new_level_addons(&before, cx);
         }
+        if matches!(self.navigation.page, Page::Section(i) if i >= self.lib().sections.len()) {
+            self.navigation.page = Page::Addons;
+        }
+        crate::features::sections::AddonViews::refresh(self, cx);
         cx.notify();
     }
 
@@ -2116,18 +2129,31 @@ impl Shell {
                 .spawn(async move { shelf.install_many(&root, &paths) })
                 .await;
             this.update_in(cx, |this, window, cx| {
+                this.reload_side(cx);
                 for result in results {
                     match result {
                         Ok(a) => {
-                            window.notify(
-                                Notification::success(trf!(
+                            let off = a.manifest.launcher.is_some()
+                                && !this
+                                    .lib()
+                                    .addons
+                                    .iter()
+                                    .any(|i| i.enabled && i.manifest.id == a.manifest.id);
+                            let text = match off {
+                                true => trf!(
+                                    "Installed {addon} {version} for {game}. It runs a program, so it is off until you turn it on.",
+                                    addon = a.manifest.name,
+                                    version = a.manifest.version,
+                                    game = name
+                                ),
+                                false => trf!(
                                     "Installed {addon} {version} for {game}; it is on.",
                                     addon = a.manifest.name,
                                     version = a.manifest.version,
                                     game = name
-                                )),
-                                cx,
-                            );
+                                ),
+                            };
+                            window.notify(Notification::success(text), cx);
                             if !a.notes.is_empty() {
                                 window.notify(
                                     Notification::warning(a.notes.join("\n"))
@@ -2143,7 +2169,6 @@ impl Shell {
                         ),
                     }
                 }
-                this.reload_side(cx);
                 if this.navigation.page != Page::Addons {
                     this.open_page(Page::Addons, cx);
                 }
@@ -2164,7 +2189,7 @@ impl Shell {
             if let Ok(Ok(Some(paths))) = rx.await
                 && !paths.is_empty()
             {
-                this.update_in(cx, |s, window, cx| s.install_side(paths, window, cx))
+                this.update_in(cx, |s, window, cx| s.drop_paths(paths, window, cx))
                     .ok();
             }
         })
@@ -2649,6 +2674,10 @@ mod tests {
             assert!(has_page(GameId::F1Manager24, page));
         }
         assert!(page_for(GameId::F1Manager24, Page::Multiplayer) == Page::Multiplayer);
+        assert!(has_page(GameId::F1Manager24, Page::LibraryTools));
+        assert!(page_for(GameId::F1Manager24, Page::Section(1)) == Page::Section(1));
+        assert!(!has_page(GameId::Overcooked2, Page::LibraryTools));
+        assert!(has_page(GameId::F1_25, Page::Section(1)));
         assert!(Tab::Multiplayer.home() == Page::Multiplayer);
         for page in [
             Page::Levels,

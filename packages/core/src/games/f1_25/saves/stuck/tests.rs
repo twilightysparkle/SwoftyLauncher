@@ -163,7 +163,8 @@ fn a_season_with_no_race_dates_left_offers_no_earlier_version() {
     assert_eq!(lines.len(), 1, "{lines:?}");
     assert!(
         lines[0].ends_with(
-            "its season has no race dates left, so the Career Saves page offers no earlier version"
+            "its season has no race dates left, so the Career Saves page offers only a version from before the last \
+             dated round"
         ),
         "{}",
         lines[0]
@@ -172,6 +173,72 @@ fn a_season_with_no_race_dates_left_offers_no_earlier_version() {
     assert_eq!(offered.len(), 1);
     assert!(offered[0].weekend.dates_gone());
     assert_eq!((&offered[0].snapshot, offered[0].snapshot_at), (&None, None));
+}
+
+fn index(s: &Store, mode: &str, season: i64, weekend: i64) {
+    let path = careers::data_path(&s.root);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(
+        path,
+        format!(
+            r#"{{"version":1,"careers":[{{"career":"dc-1","profile":"{PROFILE}","mode":"{mode}","status":"present","slot_season":{season},"slot_weekend":{weekend},"last_played":{T0}}}]}}"#
+        ),
+    )
+    .unwrap();
+}
+
+/// The vault of a driver career in season 2 that goes from `rounds` (round, data) to stuck in round 8.
+fn stuck_after(name: &str, mode: &str, rounds: &[(i64, u8)]) -> (Store, Vec<Offer>) {
+    let root = tmp(name);
+    let s = store(&root);
+    let loc = crate::saves::launcher::location(&s.root, PROFILE);
+    put(&loc, &[1u8; 2_594]);
+    for (i, (round, data)) in rounds.iter().enumerate() {
+        index(&s, mode, 2, round - 1);
+        let stamp = format!("20261226-10000{i}");
+        session(
+            &s,
+            &loc,
+            &stamp,
+            ADVANCED,
+            Some(&[*data; 2_595]),
+            T0 + 100 * i as i64,
+            true,
+        );
+    }
+    index(&s, mode, 2, 7);
+    session(
+        &s,
+        &loc,
+        "20261226-114108",
+        NO_DATES,
+        Some(&[9u8; 2_596]),
+        T0 + 3_000,
+        true,
+    );
+    sweep(&s, T0 + 4_000);
+    let offered = offers(&s.root);
+    (s, offered)
+}
+
+#[test]
+fn a_season_with_no_race_dates_offers_a_version_from_before_its_last_dated_round() {
+    let (s, offered) = stuck_after("before-last", "driver_career", &[(5, 3), (6, 4), (7, 5)]);
+    let id = offered[0].snapshot.as_deref().expect("a version of round 6");
+    let loc = crate::saves::launcher::location(&s.root, PROFILE);
+    let v = Vault::of(&s.root, &loc).unwrap();
+    let held = v.list().unwrap().into_iter().find(|s| s.id == id).unwrap();
+    let index = v.index_of(&held).unwrap();
+    assert_eq!(index[0].extra["slot_weekend"].as_i64(), Some(5));
+    assert_eq!(offered[0].snapshot_round, Some(6));
+}
+
+#[test]
+fn a_season_with_no_race_dates_offers_nothing_from_its_last_dated_round_or_my_team() {
+    let (_, offered) = stuck_after("only-last", "driver_career", &[(7, 5)]);
+    assert_eq!(offered[0].snapshot, None);
+    let (_, offered) = stuck_after("my-team", "my_team", &[(5, 3), (6, 4)]);
+    assert_eq!(offered[0].snapshot, None);
 }
 
 #[test]

@@ -172,6 +172,7 @@ impl Shell {
             .gap(px(18.))
             .children(self.description(m, Some(width), p, cx))
             .child(options)
+            .children(self.friends_row(id, p, cx))
             .child(details)
             .into_any_element()
     }
@@ -191,8 +192,41 @@ impl Shell {
             .children(self.description(m, None, p, cx))
             .when(!side, |d| d.child(detail_what(m, &changes, p)))
             .children(self.registry_section(id, p, cx))
+            .children(self.friends_row(id, p, cx))
             .child(details)
             .into_any_element()
+    }
+
+    /// The add-on's Friends switch, once it is known to use it.
+    fn friends_row(&self, id: &str, p: Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let on = self.addon_friends(id)?;
+        let addon = id.to_owned();
+        let switch = crate::ui::Toggle::new(format!("addon-friends-{id}"), on)
+            .on_change(cx.listener(move |this, on: &bool, _, cx| this.set_addon_friends(&addon, *on, cx)));
+        Some(
+            h_flex()
+                .justify_between()
+                .items_center()
+                .gap(px(12.))
+                .child(
+                    v_flex()
+                        .gap(px(2.))
+                        .child(
+                            div()
+                                .text_size(font_px(13.))
+                                .text_color(p.text)
+                                .child(tr("Friends")),
+                        )
+                        .child(
+                            div()
+                                .text_size(font_px(12.))
+                                .text_color(p.text_muted)
+                                .child(tr("Lets this add-on see your friends and invite them")),
+                        ),
+                )
+                .child(switch)
+                .into_any_element(),
+        )
     }
 
     /// The addon's description, folded to two lines with More when `fold` gives the width it wraps at.

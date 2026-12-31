@@ -51,10 +51,47 @@ inline State &state()
     return s;
 }
 
+} // namespace f1m::guard
+
+// The copy under the guarded copies' __try. A function of the core's own: it has unwind data, which the toolchain's
+// memcpy does not, so the frame of the __try above it is worked out right when the copy faults. 1, 2, 4 and 8 bytes are
+// one load and one store of that width, so a pointer or a flag the game's threads use meanwhile is never seen half
+// written, which rep movsb does not promise; the rest is that one instruction, not a loop the compiler would turn into
+// memcpy. Exported so that tools/unwind_check.py finds it in the stripped DLL.
+typedef uint16_t __attribute__((may_alias, aligned(1))) SwoftyF1mWord2;
+typedef uint32_t __attribute__((may_alias, aligned(1))) SwoftyF1mWord4;
+typedef uint64_t __attribute__((may_alias, aligned(1))) SwoftyF1mWord8;
+
+extern "C" __declspec(dllexport) __attribute__((noinline)) inline void SwoftyF1mGuardedCopy(void *to, const void *from, size_t n)
+{
+    switch (n) {
+    case 1:
+        *static_cast<volatile uint8_t *>(to) = *static_cast<const volatile uint8_t *>(from);
+        return;
+    case 2:
+        *static_cast<volatile SwoftyF1mWord2 *>(to) = *static_cast<const volatile SwoftyF1mWord2 *>(from);
+        return;
+    case 4:
+        *static_cast<volatile SwoftyF1mWord4 *>(to) = *static_cast<const volatile SwoftyF1mWord4 *>(from);
+        return;
+    case 8:
+        *static_cast<volatile SwoftyF1mWord8 *>(to) = *static_cast<const volatile SwoftyF1mWord8 *>(from);
+        return;
+    default:
+        asm volatile("rep movsb" : "+D"(to), "+S"(from), "+c"(n) : : "memory");
+    }
+}
+
+namespace f1m::guard {
+
+// Called through a volatile pointer: the compiler takes a call it can see into for one that cannot fault and drops the
+// __try around it, and a copy it inlines is not one that __try catches.
+inline void (*volatile copy_bytes)(void *, const void *, size_t) = SwoftyF1mGuardedCopy;
+
 inline bool copy(void *to, const void *from, size_t n)
 {
     __try {
-        std::memcpy(to, from, n);
+        copy_bytes(to, from, n);
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;

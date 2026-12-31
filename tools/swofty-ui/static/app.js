@@ -1766,6 +1766,7 @@ window.addEventListener('keydown', (ev) => {
   if (mod && ev.key.toLowerCase() === 'y') { ev.preventDefault(); redo(); return; }
   if (mod && ev.key.toLowerCase() === 'd') { ev.preventDefault(); doClone(); return; }
   if (mod) return;
+  if (ev.key === ' ' && ev.target.matches && ev.target.matches(':focus-visible')) return;
   if (ev.key === ' ') { S.space = true; cv.className = 'grab'; ev.preventDefault(); return; }
   if (ev.key === 'Delete' || ev.key === 'Backspace') { doDelete(); return; }
   if (ev.key === 'f' || ev.key === 'F') { if (ev.shiftKey) fitSelection(); else fitScene(); return; }
@@ -1777,6 +1778,11 @@ window.addEventListener('keydown', (ev) => {
   const arrows = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] };
   if (arrows[ev.key] && S.sel) { ev.preventDefault(); nudge(...arrows[ev.key]); }
 });
+
+// A button clicked with the mouse gives focus back, so the next space pans instead of pressing it again.
+window.addEventListener('click', (ev) => {
+  if (ev.detail > 0) ev.target.closest('button')?.blur();
+}, true);
 
 window.addEventListener('keyup', (ev) => {
   if (ev.key === ' ') { S.space = false; cv.className = ''; }
@@ -1835,13 +1841,23 @@ function saveLocal() {
   try {
     if (S.ops.length || S.redo.length) localStorage.setItem('swofty-ui:edits:' + k, JSON.stringify({ doc: S.doc, ops: S.ops, redo: S.redo, t: Date.now() }));
     else localStorage.removeItem('swofty-ui:edits:' + k);
+    const old = S.origin.kind === 'erp' ? 'swofty-ui:edits:erp:' + S.origin.eaid : null;
+    if (old && old !== 'swofty-ui:edits:' + k) {
+      const prior = JSON.parse(localStorage.getItem(old) || 'null');
+      if (prior && prior.doc === S.doc) localStorage.removeItem(old);
+    }
   } catch (_) { /* storage unavailable */ }
 }
 
 function offerRestore() {
   const k = originKey(S.origin);
   let saved = null;
-  try { saved = JSON.parse(localStorage.getItem('swofty-ui:edits:' + k) || 'null'); } catch (_) { saved = null; }
+  try {
+    saved = JSON.parse(localStorage.getItem('swofty-ui:edits:' + k) || 'null');
+    if (!saved && S.origin && S.origin.kind === 'erp') {
+      saved = JSON.parse(localStorage.getItem('swofty-ui:edits:erp:' + S.origin.eaid) || 'null');
+    }
+  } catch (_) { saved = null; }
   const old = $('.banner');
   if (old) old.remove();
   if (!saved || !saved.ops || !saved.ops.length) return;

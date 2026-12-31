@@ -451,6 +451,12 @@ void report_left_out(const Expansion &x)
                     n("team.identity"), n("vehicle"), n("content.package"));
         moments::left_out(addon, n("team.identity"), n("vehicle"), n("content.package"));
     }
+    for (auto &[addon, teams] : x.stock_cars) {
+        for (auto &team : teams)
+            swofty::log("[registry] left out: %s: team %s drives its donor's car, for want of a car package id", addon.c_str(),
+                        team.c_str());
+        moments::stock_cars(addon, {teams.begin(), teams.end()});
+    }
     for (auto &[addon, lines] : x.status)
         for (auto &line : lines) {
             swofty::log("[registry] left out: %s: %s", addon.c_str(), line.c_str());

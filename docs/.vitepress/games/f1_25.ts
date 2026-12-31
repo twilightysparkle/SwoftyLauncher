@@ -244,6 +244,7 @@ export default {
             { text: "Overview", link: "/reference/addons/launcher-api", icon: "file" },
             { text: "The protocol", link: "/reference/addons/launcher-api/protocol", icon: "file" },
             { text: "Host calls", link: "/reference/addons/launcher-api/host-calls", icon: "file" },
+            { text: "Friends and invites", link: "/reference/addons/launcher-api/friends", icon: "file" },
             { text: "Views", link: "/reference/addons/launcher-api/views", icon: "file" },
             { text: "Events and effects", link: "/reference/addons/launcher-api/events", icon: "file" },
             { text: "Blocks", link: "/reference/addons/launcher-api/blocks", icon: "file" },

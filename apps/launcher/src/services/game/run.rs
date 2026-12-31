@@ -49,6 +49,7 @@ pub struct Launch {
     pub hud_checked: bool,
     /// The Play press already showed which mods' database changes are left out.
     pub left_out_checked: bool,
+    pub stock_cars_checked: bool,
     /// The launcher asks about missing entrants at this start, or its notice was shown or looked for.
     pub entrants_checked: bool,
 }
@@ -120,6 +121,7 @@ impl Launch {
             profile: profile.to_owned(),
             hud_checked: false,
             left_out_checked: false,
+            stock_cars_checked: false,
             entrants_checked: false,
         })
     }

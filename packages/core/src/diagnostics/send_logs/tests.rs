@@ -3852,6 +3852,7 @@ fn bundles_f1_manager_24_addons_kept_files_sessions_and_the_unreal_log() {
         "00:00:01.000 race.read: unavailable: ue.objects\n",
     );
     put(&saved.join("Swofty/notes.txt"), "not a log");
+    put(&saved.join("Swofty/crash-context.1.log"), "record 1\n");
     put(
         &saved.join("Swofty/looks-guard.json"),
         "{\"state\":\"applied\",\"strikes\":0,\"cool\":0,\"at_ms\":1}",
@@ -3883,11 +3884,34 @@ fn bundles_f1_manager_24_addons_kept_files_sessions_and_the_unreal_log() {
         want.insert("f1_manager_24/logs/F1Manager24.log".into());
         want.insert("f1_manager_24/crash/UECC-Windows-1/CrashContext.runtime-xml".into());
         want.insert("f1_manager_24/crash/UECC-Windows-1/UEMinidump.dmp".into());
+        want.insert("f1_manager_24/native/crash-context.1.log".into());
         want.insert("f1_manager_24/native/loader.log".into());
         want.insert("f1_manager_24/native/looks-guard.json".into());
         want.insert("f1_manager_24/native/native.log".into());
     }
     assert_eq!(listing, want);
+    // A session file that alone fills the bundle leaves the crash files whole.
+    put(
+        &store
+            .root
+            .join("games/f1_manager_24/sessions/20261212-201500/big.log"),
+        "x\n".repeat(200_000),
+    );
+    let limits = Limits {
+        total: 100_000,
+        ..Limits::default()
+    };
+    let full = Bundle::collect_with(&store, &found, limits, "x");
+    if cfg!(not(windows)) {
+        for path in [
+            "f1_manager_24/crash/UECC-Windows-1/CrashContext.runtime-xml",
+            "f1_manager_24/native/crash-context.1.log",
+        ] {
+            let of = |b: &Bundle| b.entries.iter().find(|e| e.path == path).map(|e| e.data.clone());
+            assert!(of(&bundle).is_some(), "{path}");
+            assert_eq!(of(&full), of(&bundle), "{path}");
+        }
+    }
     let addons: Value = serde_json::from_slice(
         &bundle
             .entries

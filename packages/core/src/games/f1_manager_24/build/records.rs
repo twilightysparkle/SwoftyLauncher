@@ -461,7 +461,7 @@ pub fn merge(base: &mut Value, top: &Value) {
 /// What a record of a single-target registry wants: a schema's `x-target` (`"$key"` or a top-level field of the
 /// data), used only when every field of `x-target-when` holds its value (or one of them, for a list); else the 1.0
 /// registries' own rule (`track` by `slot`; `ui.element` replacers and overlays by key; `string`, `image` and
-/// `font` by key). A track with `"slot": "new"` wants its `id`.
+/// `font` by key). A track with `"slot": "new"` wants nothing: the launcher gives each its own id.
 pub fn target(schema: Option<&Value>, r: &Record) -> Option<String> {
     let (by, when) = match schema.and_then(|s| s.get("x-target")) {
         Some(t) => (
@@ -485,7 +485,10 @@ pub fn target(schema: Option<&Value>, r: &Record) -> Option<String> {
         return None;
     }
     if r.registry == "track" && by == "slot" && r.data.get("slot").and_then(Value::as_str) == Some("new") {
-        return Some(format!("new {}", r.data.get("id")?));
+        return match crate::games::f1_manager_24::native::api_on() {
+            true => None,
+            false => Some(format!("new {}", r.data.get("id")?)),
+        };
     }
     match by.as_str() {
         "$key" => Some(r.key.clone()),

@@ -1,12 +1,12 @@
 ---
 title: Native plugins
-description: "Ship your own DLL in an F1 Manager 2024 addon, with tables for the career, the race, Unreal objects and hooks."
+description: A native plugin is a DLL an F1 Manager 2024 addon ships with operations.native. It runs in the game on Swofty Std native, with tables for the career, the race, Unreal objects, native hooks, options, files and added tracks. A whole plugin first, then the build, each table and the threads.
 ---
 
 # Native plugins
 
-::: info
-This comes with an upcoming launcher version. It isn't released yet, it hasn't been tried in the running game yet, and details can still change. For what works today, see the [current docs](/f1-manager-2024/addons/).
+::: warning Not switched on yet
+The released launcher doesn't have native plugins switched on yet. It doesn't place an addon's DLL, so nothing on this page works in a player's game today, including the example addon. Don't release an addon that depends on it.
 :::
 
 <a href="/f1m-addon-example.zip" download>Download the example addon</a>, with the headers its DLL needs.
@@ -17,109 +17,13 @@ A native plugin is your own code in the game: a 64-bit Windows DLL your addon na
 
 This is the example addon. It follows the race leader, hooks one of the engine's functions, and answers a call from the addon's page:
 
-```cpp [src/plugin.cpp]
-#include <atomic>
-#include <string>
+<<< @/../templates/f1m-native-addon/src/plugin.cpp{cpp} [src/plugin.cpp]
 
-#include <swofty_f1m/std.hpp>
-
-using namespace swofty::f1m;
-using swofty::json::Value;
-
-static std::atomic<int> leader{-1};
-static bool log_leader = true;
-
-// On the game thread, a few times a second while a session runs.
-static void on_race_tick(const Value &race)
-{
-    const auto *cars = race["cars"].if_array();
-    for (std::size_t i = 0; cars && i < cars->size(); i++) {
-        const Value &car = (*cars)[i];
-        if (car["position"].as_int() != 1)
-            continue;
-        const int now = static_cast<int>(car["index"].as_int());
-        if (leader.exchange(now) != now && log_leader)
-            log("car " + std::to_string(now) + " leads on lap " + std::to_string(car["lap"].as_int()));
-    }
-}
-
-// The engine calls this function each time the player's view gets a pawn.
-static void on_client_restart(ue::Object self, const Value &args)
-{
-    const ue::Object pawn(static_cast<SwoftyF1mObject>(args["NewPawn"].as_int()));
-    log(self.path().value_or("a controller") + " took " + pawn.path().value_or("no pawn"));
-}
-
-// main.js calls std.native.call("plugin:example.pit-wall", "leader"). Any thread.
-static void on_call(std::string_view method, const Value &, bridge::Reply reply)
-{
-    if (method != "leader")
-        return reply.fail("no method " + std::string(method));
-    reply.ok(swofty::json::Object{{"car", leader.load()}});
-}
-
-static bool load()
-{
-    log_leader = settings::toggle("log_leader").value_or(true);
-    auto tick = events::on(SWOFTY_F1M_EVENT_RACE_TICK, on_race_tick);
-    tick ? void(tick->keep()) : log(std::string("no race ticks: ") + tick.status.reason);
-
-    // Unreal objects are for the game thread, and load is not on it.
-    post([] {
-        auto hook = ue::after("/Script/Engine.PlayerController:ClientRestart", on_client_restart);
-        hook ? void(hook->keep()) : log(std::string("no hook: ") + hook.status.reason);
-    });
-    return bool(bridge::serve(on_call));
-}
-
-SWOFTY_F1M_PLUGIN(load);
-```
-
-```json [swofty.json]
-{
-  "id": "example.pit-wall",
-  "name": "Pit Wall",
-  "version": "0.1.0",
-  "author": "Your Name",
-  "description": "A starting point for an F1 Manager 2024 addon with native code: a plugin that follows the race leader, and a page that asks it who leads.",
-  "license": "MIT",
-  "kind": [
-    "ui"
-  ],
-  "compat": {
-    "game": "f1_manager_24",
-    "std": "^1"
-  },
-  "operations": {
-    "native": [
-      {
-        "dll": "native/pit_wall.dll"
-      }
-    ]
-  },
-  "entry": "swofty/addons/example.pit-wall/main.js"
-}
-```
+<<< @/../templates/f1m-native-addon/swofty.json{json} [swofty.json]
 
 The page asks the plugin over [`std.native`](#calls-from-the-page):
 
-```js [ui/swofty/addons/example.pit-wall/main.js]
-define(["require", "exports"], function (require, exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-
-    exports.load = function (std) {
-        std.events.on("session:start", (session) => {
-            std.native.call("plugin:example.pit-wall", "leader", {}).then((answer) => {
-                if (answer.status !== "ok")
-                    std.log.warn("no leader: " + answer.reason);
-                else if (answer.result.car >= 0)
-                    std.log.info(session.name + ": car " + answer.result.car + " leads");
-            });
-        });
-    };
-});
-```
+<<< @/../templates/f1m-native-addon/ui/swofty/addons/example.pit-wall/main.js{js} [ui/swofty/addons/example.pit-wall/main.js]
 
 ## Build
 
@@ -136,7 +40,7 @@ unzip f1m-addon-example.zip && cd f1m-addon-example
 zig c++ -target x86_64-windows-gnu -std=c++23 -O2 -Iinclude -shared -s -o native/pit_wall.dll src/plugin.cpp
 ```
 
-Visual Studio and clang build the same source: a 64-bit DLL, C++23 (`/std:c++latest`), with the example's `include` folder as an include path. The headers are `swofty_f1m/*.hpp`, or all of them with `swofty_f1m/std.hpp`. They stand on a C API, `swofty_f1m_api.h` in the same folder, which any language that makes a DLL can use. Both are under the MIT licence. The core knows your plugin by the address a call returns to, so build plain C with `-fno-optimize-sibling-calls`; the C++ headers need no flag.
+Visual Studio and clang build the same source: a 64-bit DLL, C++23 (`/std:c++latest`), with the example's `include` folder as an include path. The headers are `swofty_f1m/*.hpp`, or all of them with `swofty_f1m/std.hpp`. They stand on a C API, [`swofty_f1m_api.h`](https://github.com/Swofty-Developments/SwoftyLauncher/blob/main/packages/sdk/include/swofty_f1m_api.h), which any language that makes a DLL can use. Both are under the MIT licence. The core knows your plugin by the address a call returns to, so build plain C with `-fno-optimize-sibling-calls`; the C++ headers need no flag.
 
 ## Install
 
@@ -183,7 +87,11 @@ race::command(car, "pace", swofty::json::Object{{"value", 3}},
 release(SWOFTY_F1M_CAP_RACE_CONTROL);
 ```
 
-Keep a part only for as long as you need it. In a multiplayer room the parts the room uses belong to the room.
+Keep a part only for as long as you need it.
+
+### In a multiplayer room
+
+In a multiplayer room a plugin can only read; hooks and changes are off. They answer `refused` with a reason that starts with `not in a room`, and your addon's own events must start with its addon id and a dot. Handle a refused hook at load and stay loaded, so your addon doesn't show an error in rooms.
 
 ## The game
 
@@ -224,7 +132,13 @@ career::export_live([](Status s, std::string_view database) {
 });
 ```
 
-The bytes are the running career's SQLite database. `career::import_live` puts one back, `career::save_slot` and `load_slot` use saves of your own, and `career::hold` keeps the player's Continue until `let_go`.
+The bytes are the running career's SQLite database. `career::import_live` puts one back, `career::save_slot` and `load_slot` use saves of your addon's own, and `career::hold` keeps the player's Continue until `let_go`.
+
+`import_live` and `load_slot` [back up the player's career first](/f1-manager-2024/std/native#the-players-career-is-backed-up-first). When that fails, nothing is replaced and your callback gets the reason.
+
+::: warning
+Not tested during a race weekend yet. Replace careers between weekends.
+:::
 
 ## Unreal objects
 

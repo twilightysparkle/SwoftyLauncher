@@ -5,6 +5,7 @@ import Icon from "../Icon.vue";
 import { useLinks } from "../../links";
 import Byline from "../../site/Byline.vue";
 import { data } from "../../home.data";
+import { vHideBroken } from "../../addons/hideBroken.js";
 import { short, whole } from "./format";
 
 const { frontmatter: fm } = useData();
@@ -47,7 +48,7 @@ const categoryName = (id: string) => data.addons.categories.find((c) => c.id ===
       <div v-for="(row, ri) in rows" :key="ri" class="hp-marquee-row" :class="{ 'hp-marquee-row--back': ri % 2 === 1 }">
         <ul class="hp-marquee-track">
           <li v-for="(a, i) in [...row, ...row]" :key="`${a.id}-${i}`" :aria-hidden="i >= row.length"><component :is="a.people ? 'div' : 'a'" class="hp-addon" :href="a.people ? undefined : page(a.id)" :tabindex="!a.people && i >= row.length ? -1 : undefined">
-            <img :src="asset(a.icon)" alt="" width="56" height="56" loading="lazy" />
+            <img v-hide-broken :src="asset(a.icon)" alt="" width="56" height="56" loading="lazy" />
             <span class="hp-addon-text">
               <b v-if="a.people"><a class="hp-stretch" :href="page(a.id)" :tabindex="i >= row.length ? -1 : undefined">{{ a.name }}</a></b>
               <b v-else>{{ a.name }}</b>

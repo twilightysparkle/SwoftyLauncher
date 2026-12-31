@@ -21,10 +21,12 @@ mod record;
 mod resume;
 mod rows;
 mod season_teams;
+mod sponsors;
 
 pub use calendar::{CareerRounds, MissingRound, Round, Why};
 pub use index_file::{
-    data_path, forget, keep, kept_ids, migrate, parse, read, rename_profile, replace_profile, sync,
+    addons_in_use, data_path, forget, keep, kept_ids, migrate, parse, read, rename_profile, replace_profile,
+    sync,
 };
 pub use list::{
     ListSave, READY as SEVERITY_READY, ResumeRow, RowAddon, UNOWNED_TEXT, VERSION as SEVERITY_VERSION,
@@ -39,6 +41,7 @@ pub use resume::{
     mode_owners, mode_suffix, of_profile, resume_needs, session_needs, unowned_mode,
 };
 pub use rows::{Played, settle_rows, stock_max_for};
+pub use sponsors::MissingSponsor;
 
 pub const GAME_PATH: &str = "swofty/careers/index.json";
 pub const DATA_PATH: &str = "careers/index.json";

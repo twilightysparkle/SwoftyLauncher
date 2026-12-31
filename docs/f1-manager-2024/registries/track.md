@@ -51,10 +51,10 @@ A `track` record adds a custom track at an id of its own, next to the game's 26 
 }
 ```
 
-`slot`, `base` and `name` are required, and `id` with `"slot": "new"`. Every other field left out takes the base track's value.
+`slot`, `base` and `name` are required. Every other field left out takes the base track's value.
 
-- **`slot`**: `new`, which gives the track the id in `id`. A stock track's key (`sochi`, `paul_ricard`, `imola` and the rest) is refused: an addon that names one has to be updated. See [Ids](#ids).
-- **`id`**: the track's own id: 27, or 29 to 127. Keep it the same in every version of the addon, since careers keep their races by it. Two tracks with one id are a conflict. The game knows an id from 29 up only through Swofty Std native's [`track.slots`](/f1-manager-2024/std/native#track-slots), which the launcher arms for any build that has such a track: the addon needn't list it in `native`. Where the game's build can't take it, the track is [left out](#at-play) and **Play** goes on.
+- **`slot`**: `new`, which gives the track an id of its own. A stock track's key (`sochi`, `paul_ricard`, `imola` and the rest) is refused: an addon that names one has to be updated. See [Ids](#ids).
+- **`id`**: the id the track would like: 27, or 29 to 127. Optional. See [Ids](#ids). The game knows an id from 29 up only through Swofty Std native's [`track.slots`](/f1-manager-2024/std/native#track-slots), which the launcher arms for any build that has such a track: the addon needn't list it in `native`. Where the game's build can't take it, the track is [left out](#at-play) and **Play** goes on.
 - **`base`**: the stock track whose level the track is built from: scenery, cameras, crowds and lighting. Its race data, database row, weather and art are the defaults. No game file ships in the addon.
 - **`layout`**: the race line. `"base"`, the default, keeps the base track's. `"reverse"` drives it the other way round: start and finish, corners, braking, pit lane, DRS zones, sectors and grid. A path names a file in the addon: a `.json` [line file](#line-files), or a `RaceSimTrackComponent` export's bytes.
 - **`cameras`**: a `.json` [cameras file](#cameras-files) in the addon placing the race view's cameras on the track. Left out, the base track's cameras stay where they are, each on its stretch of the slot's line.
@@ -230,9 +230,21 @@ A track with `levels` has no map view yet: at 16x, and with the camera toggle, t
 
 ## Ids
 
-A track's `id` is its own: 27, or 29 to 127. Ids 28 and below 27 are the game's. The published track addons use these:
+::: warning Not switched on yet
+The released launcher doesn't give out ids yet. A track gets only the `id` it declares, and of two tracks with one id only one is built, chosen by the [conflict rule](/f1-manager-2024/std/conflicts).
+:::
+
+The launcher gives each installed track its id and remembers it by `<addon id>/<record key>`, so it stays the same whether the addon is on, off or uninstalled and installed again. No track is left out because another has its id.
+
+- A track gets the `id` it declares when no other track has it. A career that already races that id is then repaired by installing the track.
+- Else it gets the lowest free id from 45 up, never one a career save uses.
+- Should no id be left, the track is left out with a warning.
+- With the environment variable `SWOFTY_F1M_TRACK_IDS=off`, a track gets only the id it declares, and the second of two with one id is left out.
+
+Careers keep their races by the id, so keep the record's key in every version of the addon, and keep an `id` you have published. Another computer can give a track another id when the one it declares is taken there. The published track addons have these, which no other track is given:
 
 ```text
+29  Bahrain Short        30  Bahrain Shorter
 31  Autopolis            32  Sokol               33  Delhi (Buddh)
 34  Hanoi                35  Hockenheim          36  Jerez
 37  Korea (Yeongam)      38  Nürburgring         39  Sepang
@@ -240,7 +252,7 @@ A track's `id` is its own: 27, or 29 to 127. Ids 28 and below 27 are the game's.
 43  Bahrain Reverse      44  Saudi Arabia Reverse
 ```
 
-Pick an id no published addon uses, and keep it. A track races next to the full stock calendar and is in the track picker of **Create a Season**. Two `track` records with one id are a [conflict](/f1-manager-2024/std/conflicts): the player's pick, else the higher `priority`, else the later addon in load order. The track left out isn't in the game.
+A track races next to the full stock calendar and is in the track picker of **Create a Season**.
 
 `base` is a stock track with a level, by key. Stock tracks have these ids:
 

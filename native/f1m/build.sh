@@ -57,6 +57,7 @@ OBJS+=("$OUT/obj/safetyhook.o" "$OUT/obj/zydis.o")
 cp "$OUT/version.dll" "$DIST/version.dll"
 cp "$OUT/KeplerAPI.dll" "$DIST/carrier/KeplerAPI.dll"
 cp "$OUT/swofty_std.dll" "$DIST/swofty/native/swofty_std.dll"
+python3 tools/unwind_check.py "$DIST/swofty/native/swofty_std.dll" SwoftyF1mGuardedCopy
 for f in "$DIST/version.dll" "$DIST/carrier/KeplerAPI.dll" "$DIST/swofty/native/swofty_std.dll"; do
     echo "== $f"
     if command -v objdump >/dev/null; then

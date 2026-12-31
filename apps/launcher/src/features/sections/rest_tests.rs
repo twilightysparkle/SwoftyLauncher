@@ -9,7 +9,7 @@ use gpui_kit::{AppContext, Entity, TestAppContext};
 use swofty_core::manifest::MANIFEST_FILE;
 use swofty_core::store::Store;
 
-use super::{AddonViews, REST_AFTER, ViewsNeeds};
+use super::{AddonViews, HostFrom, REST_AFTER, ViewsNeeds};
 use crate::services::library::Library;
 use crate::services::test_library::TestLibrary;
 use crate::shell::host::{self as shell_host, reports_nothing};
@@ -27,9 +27,12 @@ impl shell_host::Host<AddonViews> for Page {
         (
             &mut self.views,
             ViewsNeeds {
-                store: &self.store,
+                from: HostFrom {
+                    store: self.store.clone(),
+                    install: None,
+                    side: None,
+                },
                 library: &self.library,
-                install: None,
                 detected: true,
                 running: self.running,
                 open: self.open,
