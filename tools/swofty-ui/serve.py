@@ -139,6 +139,9 @@ class RefusedExport(Exception):
 
 
 def refusal(checks):
+    if not checks.get('reparse'):
+        why = checks.get('error')
+        return 'Not exported: the written file could not be read back.' + (f' {why}' if why else '')
     bad = checks['xrefMismatches']
     lines = [f'Not exported: {len(bad)} reference(s) name one scene in fileRef and another in their xref id. '
              f'The game finds a referenced scene by the id, so in game they show the scene their id names. '
@@ -188,7 +191,7 @@ def open_folder(path):
 
 
 def is_loopback(host):
-    if host == 'localhost':
+    if host.lower() == 'localhost':
         return True
     try:
         return ipaddress.ip_address(host).is_loopback
@@ -315,8 +318,11 @@ class Handler(BaseHTTPRequestHandler):
         path = os.path.abspath(os.path.expanduser(q.get('path', '')))
         if not os.path.isfile(path):
             raise ValueError(f'no such file: {path}')
-        with open(path, 'rb') as f:
-            data = f.read(MAX_BODY + 1)
+        try:
+            with open(path, 'rb') as f:
+                data = f.read(MAX_BODY + 1)
+        except OSError as ex:
+            raise ValueError(f'cannot read {path}: {ex.strerror or ex}')
         if len(data) > MAX_BODY:
             raise ValueError('file too large for an .idf')
         origin = {'kind': 'file', 'file': path, 'label': os.path.basename(path)}
@@ -337,7 +343,7 @@ class Handler(BaseHTTPRequestHandler):
         req = json.loads(self.body() or b'{}')
         if not isinstance(req, dict):
             raise ValueError('request must be a JSON object')
-        if not req.get('doc'):
+        if not isinstance(req.get('doc'), str) or not req.get('doc'):
             raise ValueError('need doc')
         d, doc, results = self.app.replay(req.get('doc'), req.get('ops'))
         self.send(200, self.app.model(req['doc'], doc, d['origin'], results, size=len(d['data'])))
@@ -347,14 +353,17 @@ class Handler(BaseHTTPRequestHandler):
         req = json.loads(self.body() or b'{}')
         if not isinstance(req, dict):
             raise ValueError('request must be a JSON object')
-        if not req.get('doc'):
+        if not isinstance(req.get('doc'), str) or not req.get('doc'):
             raise ValueError('need doc')
+        name = req.get('name')
+        if name is not None and not isinstance(name, str):
+            raise ValueError('name must be text')
         d, doc, _results = self.app.replay(req.get('doc'), req.get('ops'))
         source = d['data']
         component_ids = [sc.name for sc in I.Idf(source).scenes]
         data = doc.to_bytes()
         checks = S.verify_bytes(data, source, component_ids, self.app.xrefs.scene_for_id)
-        if not checks['xrefIdsOk']:
+        if not checks.get('reparse') or checks.get('xrefIdsOk') is False:
             raise RefusedExport(refusal(checks), checks)
         origin = d['origin']
         stem = safe_stem(req.get('name') or os.path.basename(origin.get('eaid') or origin.get('label') or 'scene'))
@@ -396,16 +405,24 @@ class Handler(BaseHTTPRequestHandler):
         self.send(200, {'ok': True, 'path': self.app.export_dir})
 
     def api_xref(self, method, q):
-        self.send(200, S.jsonable(self.app.xrefs.ghosts(q.get('eaid', ''), q.get('erp'), q.get('reveal') == '1')))
+        eaid = q.get('eaid', '')
+        if not eaid.startswith('eaid://'):
+            eaid = erpsource.EAID_PREFIX + eaid.lstrip('/')
+        self.send(200, S.jsonable(self.app.xrefs.ghosts(eaid, q.get('erp'), q.get('reveal') == '1')))
 
     def api_visuals(self, method, q):
         self.require_post(method)
         req = json.loads(self.body() or b'{}')
+        if not isinstance(req, dict):
+            raise ValueError('request must be a JSON object')
+        items = req.get('items', [])
+        if not isinstance(items, list) or not all(isinstance(it, dict) for it in items):
+            raise ValueError('items must be a list of objects')
         out = {}
         # One answer per requested key, also when there is no game folder to read from or the request has
         # more items than are resolved here: the editor keeps what it is given and asks again for keys that
         # got no answer.
-        for i, it in enumerate(req.get('items', [])):
+        for i, it in enumerate(items):
             res, mat, erp = it.get('res'), it.get('mat'), it.get('erp')
             if not res:
                 continue
@@ -474,7 +491,7 @@ def make_server(app, host, port):
     httpd = Server((host, free_port(host, port)), Handler)
     bound = httpd.server_address[1]
     if is_loopback(host):
-        Handler.allowed_hosts = {f'{h}:{bound}' for h in ('127.0.0.1', 'localhost', '[::1]', host)}
+        Handler.allowed_hosts = {f'{h}:{bound}'.lower() for h in ('127.0.0.1', 'localhost', '[::1]', host)}
     else:
         Handler.allowed_hosts = None
     return httpd

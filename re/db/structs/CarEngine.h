@@ -74,12 +74,12 @@ struct CarEngine {
     /* 0x2540 */ float kers_energy;                           // L2 decomp:re/decomp/1446878d0.c;xref:0x144687967,0x144687a18 legacy KERS store, Reset = KERSCapacity
     /* 0x2544 */ float load;                                  // L2 decomp:re/decomp/1446878d0.c;xref:0x144688580,0x144687944 channel "load"
     /* 0x2548 */ float torque;                                // L2 decomp:re/decomp/1446878d0.c;xref:0x144688590,0x144687944 Nm, channel "torque"
-    /* 0x254c */ float wear_ice;                              // L2 decomp:re/decomp/1446878d0.c;xref:0x1446884c0,0x1446879cb PU wear 0..1 (channel "wear_ice"); Reset 0x800 zeroes all six; channel "damage" = max of the six
-    /* 0x2550 */ float wear_tc;                               // L2 decomp:re/decomp/1446878d0.c;xref:0x1446884d0,0x1446879cb turbocharger wear (channel "wear_tc")
-    /* 0x2554 */ float wear_es;                               // L2 decomp:re/decomp/1446d1210.c;xref:0x1446884e0 energy store wear, integrated by the ERS wear step 0x1446d1210
-    /* 0x2558 */ float wear_mguh;                             // L2 decomp:re/decomp/1446878d0.c;xref:0x1446884f0,0x1446879cb MGU-H wear (channel "wear_mguh")
-    /* 0x255c */ float wear_mguk;                             // L2 decomp:re/decomp/1446d1210.c;xref:0x144688500 MGU-K wear, integrated by the ERS wear step 0x1446d1210
-    /* 0x2560 */ float wear_ce;                               // L2 decomp:re/decomp/1446878d0.c;xref:0x144688510,0x1446879cb control electronics wear (channel "wear_ce")
+    /* 0x254c */ float wear_ice;                              // L2 decomp:re/decomp/1446878d0.c;xref:0x1446884c0,0x1446879cb,0x144687f1c PU wear 0..1 (channel "wear_ice"); Reset 0x800 zeroes all six; channel "damage" = max of the six
+    /* 0x2550 */ float wear_tc;                               // L2 decomp:re/decomp/1446878d0.c;xref:0x1446884d0,0x1446879cb,0x144687f4a turbocharger wear (channel "wear_tc")
+    /* 0x2554 */ float wear_es;                               // L2 decomp:re/decomp/1446d1210.c;xref:0x1446884e0,0x144687f78 energy store wear, integrated by the ERS wear step 0x1446d1210
+    /* 0x2558 */ float wear_mguh;                             // L2 decomp:re/decomp/1446878d0.c;xref:0x1446884f0,0x1446879cb,0x144687fa6 MGU-H wear (channel "wear_mguh")
+    /* 0x255c */ float wear_mguk;                             // L2 decomp:re/decomp/1446d1210.c;xref:0x144688500,0x144687fd4 MGU-K wear, integrated by the ERS wear step 0x1446d1210
+    /* 0x2560 */ float wear_ce;                               // L2 decomp:re/decomp/1446878d0.c;xref:0x144688510,0x1446879cb,0x144688002 control electronics wear (channel "wear_ce")
     /* 0x2570 */ float throttle_lagged;                       // L2 decomp:re/decomp/1446e2290.c;xref:0x1446885c0,0x1446e26b8,0x1446e26f1 channel "throttle_lagged" (turbo lag when TurboMode LagSpoof)
     /* 0x2574 */ float throttle;                              // L3 decomp:re/decomp/1446e2290.c;xref:0x1446885d0,0x1446e26a5,0x1446e28ff;trace:T122/2026-10-28-gp:7 0..1 effective throttle (channel "throttle") Live: 0 on the grid, 0..1 on track.
     /* 0x2578 */ float net_torque_no_ers;                     // L2 decomp:re/decomp/1446e2290.c;xref:0x1446e290b,0x1446e30ec Car_Powertrain_Step without ERS: (drive + braking) x throttle - braking

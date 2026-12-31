@@ -1523,6 +1523,8 @@ inline constexpr address<"Game_TransactionSystem_OnRequestPurchaseComplete_B"> G
 inline constexpr address<"Game_TrophyCabinetTabVM_OnActivate"> Game_TrophyCabinetTabVM_OnActivate{}; // L2 experimental
 using Game_TyreAllocationComponent_SetPresetChoiceForHumanDriver_t = void(void *component, uint32_t preset, int local_player);
 inline constexpr fn<"Game_TyreAllocationComponent_SetPresetChoiceForHumanDriver", Game_TyreAllocationComponent_SetPresetChoiceForHumanDriver_t> Game_TyreAllocationComponent_SetPresetChoiceForHumanDriver{}; // L2 experimental
+using Game_TyreSystem_ApplyCompoundModels_t = void(void *tyre_component);
+inline constexpr fn<"Game_TyreSystem_ApplyCompoundModels", Game_TyreSystem_ApplyCompoundModels_t> Game_TyreSystem_ApplyCompoundModels{}; // L2 experimental
 inline constexpr address<"Game_TyreSystem_SwapTyreModel"> Game_TyreSystem_SwapTyreModel{}; // L2 experimental
 inline constexpr address<"Game_TyreWearDynamicObjective_Activate"> Game_TyreWearDynamicObjective_Activate{}; // L2 experimental
 inline constexpr address<"Game_TyreWearRelevanceCriterion_Update"> Game_TyreWearRelevanceCriterion_Update{}; // L2 experimental
@@ -1768,6 +1770,8 @@ inline constexpr vtable<"vt_Game_EntrantsDocumentClosedMsg", 2> vt_Game_Entrants
 inline constexpr vtable<"vt_Game_EntrantsDocumentOpenedMsg", 2> vt_Game_EntrantsDocumentOpenedMsg{}; // L2 experimental
 inline constexpr vtable<"vt_Game_ExpectedGear", 6> vt_Game_ExpectedGear{}; // L2 experimental
 inline constexpr vtable<"vt_Game_FECareerViewModel", 19> vt_Game_FECareerViewModel{}; // L2 experimental, game::FECareerViewModel,
+inline constexpr vtable<"vt_Game_MessageCarEnteredPitLane", 2> vt_Game_MessageCarEnteredPitLane{}; // L2 experimental
+inline constexpr vtable<"vt_Game_MessageVehicleStatusRequest", 2> vt_Game_MessageVehicleStatusRequest{}; // L2 experimental
 inline constexpr vtable<"vt_Game_SaveDataRootContainer", 7> vt_Game_SaveDataRootContainer{}; // L3 stable
 inline constexpr vtable<"vt_Game_TrackInformationModule", 17> vt_Game_TrackInformationModule{}; // L2 experimental, TrackInformationModule:
 inline constexpr vtable<"vt_Game_TrackListComponent", 79> vt_Game_TrackListComponent{}; // L2 experimental, TrackListComponent

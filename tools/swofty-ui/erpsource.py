@@ -76,12 +76,22 @@ class ErpCatalog:
 
     @staticmethod
     def _erps_in(folder):
-        return [os.path.join(folder, n) for n in sorted(os.listdir(folder))
+        try:
+            names = sorted(os.listdir(folder))
+        except OSError as ex:
+            print(f'swofty-ui: skipped folder {folder}: {ex}', file=sys.stderr)
+            return []
+        return [os.path.join(folder, n) for n in names
                 if n.lower().endswith('.erp') and os.path.isfile(os.path.join(folder, n))]
 
     def build(self):
         files = self._erps_in(self.ui_dir)
-        for sub in sorted(os.listdir(self.ui_dir)):
+        try:
+            subs = sorted(os.listdir(self.ui_dir))
+        except OSError as ex:
+            print(f'swofty-ui: skipped folder {self.ui_dir}: {ex}', file=sys.stderr)
+            subs = []
+        for sub in subs:
             full = os.path.join(self.ui_dir, sub)
             if os.path.isdir(full) and not sub.startswith('texture'):
                 files += self._erps_in(full)

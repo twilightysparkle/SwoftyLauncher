@@ -7,6 +7,7 @@ Chain (all resources live in the UI ERPs):
   .material        GfxMaterialRes: shader, cbuffer params (me_colour, ...), texture .tif refs
   .tif             GfxSRVResource -> .tif.image (GfxSurfaceRes: hdr frag0, top mip frag1, BC7)
 """
+import math
 import re
 import struct
 import threading
@@ -68,10 +69,14 @@ def parse_material(data):
             if at + size > len(cb):
                 continue
             if f[1] == FLOAT4 or size == 16:
-                params[name] = [round(x, 5) for x in struct.unpack_from('<4f', cb, at)]
+                vals = struct.unpack_from('<4f', cb, at)
+                if all(math.isfinite(x) for x in vals):
+                    params[name] = [round(x, 5) for x in vals]
             elif size == 4:
                 if f[1] == 3:
-                    params[name] = round(struct.unpack_from('<f', cb, at)[0], 5)
+                    val = struct.unpack_from('<f', cb, at)[0]
+                    if math.isfinite(val):
+                        params[name] = round(val, 5)
                 else:
                     params[name] = struct.unpack_from('<I', cb, at)[0]
     except (struct.error, ValueError):
@@ -182,10 +187,14 @@ class AssetResolver:
             if stride < 12:
                 raise ValueError(f'unexpected position stride {stride}')
             verts = [list(struct.unpack_from('<3f', data, i * stride)) for i in range(count)]
+            if not all(math.isfinite(x) for p in verts for x in p):
+                raise ValueError('mesh vertex position is not a finite number')
             uv = None
             for st, cnt, d in bufs[1:]:
                 if st == 8 and cnt == count:
                     uv = [list(struct.unpack_from('<2f', d, i * 8)) for i in range(cnt)]
+                    if not all(math.isfinite(x) for p in uv for x in p):
+                        raise ValueError('mesh texture coordinate is not a finite number')
                     break
             idx = list(range(count))
             if mesh['ib']:
@@ -194,6 +203,8 @@ class AssetResolver:
                 isz = struct.unpack_from('<I', ihdr, 4)[0]
                 fmt = '<%dH' if isz == 2 else '<%dI'
                 idx = list(struct.unpack_from(fmt % (len(idata) // isz), idata, 0))
+                if any(i >= count for i in idx):
+                    raise ValueError(f'mesh index {max(idx)} points past the {count} vertices')
             mat_path = self.resolve_slot(materialid, mesh['slot'], rel)
             mat = self.material(mat_path, rel) if mat_path else {'error': 'no material'}
             out = {'verts': [[round(v, 5) for v in p] for p in verts], 'uv': uv, 'idx': idx,

@@ -352,6 +352,8 @@ def resolve_key(doc, key):
     except (ValueError, IndexError):
         raise KeyError(f'bad element key {key!r}')
     obj = entry.get('scene')
+    if not isinstance(obj, Obj):
+        raise KeyError(f'bad element key {key!r}')
     parent = None
     path = None
     for idx in parts[1:]:
@@ -371,6 +373,8 @@ def resolve_key(doc, key):
 
 def coerce(vtype, value, old):
     if vtype in ('vec3', 'vec4', 'quat'):
+        if not isinstance(value, (list, tuple)):
+            raise ValueError(f'{vtype} needs a list of numbers')
         vals = [float(x) for x in value]
         if len(vals) < 4:
             pad = list(old)[len(vals):4] if isinstance(old, list) else []
@@ -392,6 +396,8 @@ def coerce(vtype, value, old):
             return value.strip().lower() in ('1', 'true', 'yes', 'on')
         return bool(value)
     if vtype in ('si32', 'ui32', 'ui16', 'ui08'):
+        if isinstance(value, float) and not value.is_integer():
+            raise ValueError(f'{value} is not a whole number')
         n = int(value)
         lim = {'si32': (-2 ** 31, 2 ** 31 - 1), 'ui32': (0, 2 ** 32 - 1),
                'ui16': (0, 2 ** 16 - 1), 'ui08': (0, 255)}[vtype]
@@ -436,7 +442,7 @@ def apply_ops(doc, ops):
             if not isinstance(op, dict):
                 raise ValueError('edit must be a JSON object')
             results.append(apply_op(doc, op, touched))
-        except (KeyError, ValueError, TypeError) as ex:
+        except (KeyError, ValueError, TypeError, OverflowError) as ex:
             raise OpError(i, str(ex).strip("'\""))
     for entry in touched:
         nl = entry.get('nodeidlookup')

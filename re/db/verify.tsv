@@ -18088,3 +18088,43 @@ date	verifier	kind	item	claimed	verdict	evidence	notes
 2026-12-14	engine-re-blind	func	0x1445a64c0	L2	agree	decomp:re/decomp/1445a64c0.c;xref:0x145bee8d0	V213550 blind re-read of the body (claimed name Gdb_RecordAlloc_FwdHeapSlotC0): Pure forwarder: jumps to slot 0xc0 of the heap object at this+0x88.
 2026-12-14	engine-re-blind	func	0x1445a6550	L1	partial	decomp:re/decomp/1445a6550.c;xref:0x145bee928	V213551 blind re-read of the body (claimed name Gdb_RecordAlloc_FormatAndReportMemoryError): Varargs formatter (vsnprintf-like FUN_14532e54c into 1023-byte stack buffer) then calls FUN_14395f6e0 with flags from this+0x80; a format-and-report role, but 'MemoryError' not evident (no strings).
 2026-12-22	native-guards-blind	func	Ui_LayoutTrees_RemoveRoot	L2	agree	pat:disasm-0x144166780;xref:0x1441668f7,0x14416698f,0x144166471,0x1441673e1	V120008 Re-read from disasm, not blind (saw PR #2557, guard source, row notes). rcx walker, rdx item; swap-erases walker+0x40, id item+0x39 (0xf none), clears walker+0x78[id], walks slots walker+0x88[id] by child count u8 slot+9 and u16 links slot+0xa, nulls node+0x1a8, frees buffer, item+0x39=0xf, swap-erases walker+0x20, nulls walker+0x60.
+2026-12-31	ae88ee684a77230b6	field	VehicleTyreComponent.fitted_compound	L2	agree	decomp:own disasm 0x142ea2300,0x142e917a0;xref:0x142ea25be,0x142ea25e3,0x142e91c0f	V300000 -
+2026-12-31	ae88ee684a77230b6	field	VehicleTyreComponent.fitted_set	L2	agree	decomp:own disasm 0x142ea2300,0x142e917a0;xref:0x142ea25c7,0x142ea2a18,0x142e91c1f	V300001 -
+2026-12-31	ae88ee684a77230b6	field	VehicleTyreComponent.allocation	L2	agree	decomp:own disasm 0x140bcd390,0x142e9eda0;xref:0x140bcd4c1,0x141f92b59	V300002 -
+2026-12-31	ae88ee684a77230b6	field	VehicleTyreComponent.next_compound	L2	agree	decomp:own disasm 0x14178d720,0x142e94040,0x142e917a0;xref:0x14178d836,0x142e94106,0x142e96e7a	V300003 -
+2026-12-31	ae88ee684a77230b6	field	VehicleTyreComponent.next_set	L2	agree	decomp:own disasm 0x14178d720,0x142e91570,0x142e917a0;xref:0x14178d83d,0x142e915c7,0x142e9183d	V300004 the offset and type; what the reader does with an index past the group's count was not checked
+2026-12-31	ae88ee684a77230b6	field	TyreSet.tag	L2	agree	decomp:own disasm 0x142e88630,0x142e9eda0;xref:0x142e8866e	V300005 -
+2026-12-31	ae88ee684a77230b6	field	TyreSet.compound	L2	agree	decomp:own disasm 0x141f98250,0x14f3d46e0;xref:0x141f982a6,0x14f3d4801	V300006 -
+2026-12-31	ae88ee684a77230b6	field	TyreSet.flags	L2	agree	decomp:own disasm 0x142e917a0,0x141f98250,0x142e88630;xref:0x142e91af0,0x141f9826f,0x142e8865b	V300007 -
+2026-12-31	ae88ee684a77230b6	field	TyreAllocationGroup.compound	L2	agree	decomp:own disasm 0x14178d720,0x14f3d46e0;xref:0x14178d80d,0x14f3d46fe	V300008 -
+2026-12-31	ae88ee684a77230b6	field	TyreAllocationGroup.sets_begin	L2	agree	decomp:own disasm 0x142e9eda0,0x14f3d46e0,0x142e917a0;xref:0x14f3d47e0,0x142e91ad9	V300009 -
+2026-12-31	ae88ee684a77230b6	field	TyreAllocationGroup.sets_end	L2	agree	decomp:own disasm 0x142e9eda0,0x14f3d46e0,0x142e917a0;xref:0x14f3d47e4,0x142e91add	V300010 -
+2026-12-31	ae88ee684a77230b6	field	TyreAllocation.groups	L2	agree	decomp:own disasm 0x142e9eda0,0x140bce940,0x142e8d300;xref:0x141f92a10	V300011 -
+2026-12-31	ae88ee684a77230b6	field	TyreAllocation.group_count	L2	agree	decomp:own disasm 0x142e8d300,0x14178d720,0x141f92a10;xref:0x14178d7f2	V300012 -
+2026-12-31	ae88ee684a77230b6	field	PitLaneVehicle.box_clock	L2	agree	decomp:own disasm 0x1434b83e0,0x1434ce470;xref:0x1434b8daf,0x1434ba096,0x1434ba5e9,0x1434ce7dd	V300013 -
+2026-12-31	ae88ee684a77230b6	field	PitLaneVehicle.stop_time_limit	L2	agree	decomp:own disasm 0x1434b83e0,0x1434ca550;xref:0x1434ba024,0x1434cac04,0x1434cae81	V300014 set at init from the longest stop sequence plus 1.0, default 35.0; one compare path read
+2026-12-31	ae88ee684a77230b6	field	PitLaneVehicle.release_timer	L2	agree	decomp:own disasm 0x1434b83e0,0x1434bc540;xref:0x1434bb5b5,0x1434bb6aa,0x1434bca0d	V300015 -
+2026-12-31	ae88ee684a77230b6	field	PitStopSequence.time	L2	agree	decomp:own disasm 0x1403c06a0,0x1403b77c0;xref:0x1403c0c01,0x1403b7a22	V300016 -
+2026-12-31	ae88ee684a77230b6	field	PitStopInstance.car	L2	agree	decomp:own disasm 0x1403c06a0,0x1403b77c0,0x1403b8960;xref:0x1403c0970,0x1403b7c04,0x1403b8c20	V300017 -
+2026-12-31	ae88ee684a77230b6	field	PitStopInstance.car_count	L2	agree	decomp:own disasm 0x1403c06a0,0x1403b77c0,0x1403b8960;xref:0x1403c0966,0x1403b7bee,0x1403b8c14	V300018 -
+2026-12-31	ae88ee684a77230b6	field	PitStopInstance.sequence	L2	agree	decomp:own disasm 0x1403b36a0,0x1403c06a0;xref:0x1403b37b6,0x1403c0779,0x1403c0be1	V300019 -
+2026-12-31	ae88ee684a77230b6	field	PitStopInstance.rate	L2	agree	decomp:own disasm 0x1403c06a0,0x1403bbda0,0x1403bc300;xref:0x1403c0add,0x1403bc081,0x1403bc3b3	V300020 -
+2026-12-31	ae88ee684a77230b6	field	CarLive.state_flags	L2	agree	decomp:own disasm 0x142f4a070,0x144644580;xref:0x142f4a2f2,0x142f4a306,0x142f4a51d,0x1446446b3	V300021 -
+2026-12-31	ae88ee684a77230b6	field	PenaltyRecord.time	L2	agree	decomp:own disasm 0x140bbf2b0,0x143565170;xref:0x140bbfc41,0x143565417	V300022 saved as the key time and logged as time: %d
+2026-12-31	ae88ee684a77230b6	field	RuleManager.penalty_log	L2	agree	decomp:own disasm 0x1435676a0,0x1435692d0,0x1435730a0;xref:0x1435678ba,0x1435692e2,0x1435730b3	V300023 -
+2026-12-31	ae88ee684a77230b6	field	CarPhysicsRecord.car	L2	agree	decomp:own disasm 0x142f4a070,0x142e96a20;xref:0x142f4a288,0x142e96a96	V300024 -
+2026-12-31	ae88ee684a77230b6	field	MessageVehicleStatusRequest.vtable	L2	agree	decomp:own disasm 0x142cea230,0x142d93fe0;xref:0x142cea3a0,0x142d9400f	V300025 -
+2026-12-31	ae88ee684a77230b6	field	MessageVehicleStatusRequest.reserved	L2	agree	decomp:own disasm 0x142d93fe0,0x14323c7d0;xref:0x142d9405d,0x14323c917	V300026 -
+2026-12-31	ae88ee684a77230b6	field	MessageVehicleStatusRequest.car	L2	agree	decomp:own disasm 0x14e716dd0,0x142d93fe0;xref:0x14e716df3,0x142d9406b	V300027 -
+2026-12-31	ae88ee684a77230b6	field	MessageVehicleStatusRequest.status	L2	agree	decomp:own disasm 0x14e716dd0,0x142d93fe0;xref:0x14e716f85,0x142d94051	V300028 -
+2026-12-31	ae88ee684a77230b6	field	MessageVehicleStatusRequest.reason	L2	agree	decomp:own disasm 0x14e716dd0,0x142d93fe0;xref:0x14e716f85,0x142d94051	V300029 -
+2026-12-31	ae88ee684a77230b6	field	MessageVehicleStatusRequest.set	L2	agree	decomp:own disasm 0x14e716dd0,0x142cea230;xref:0x14e7170af,0x142cea388	V300030 nonzero makes the handler apply the status at once
+2026-12-31	ae88ee684a77230b6	field	MessageCarEnteredPitLane.vtable	L2	agree	decomp:own disasm 0x1434d0340;xref:0x1434d076b,0x1434d0772	V300031 -
+2026-12-31	ae88ee684a77230b6	field	MessageCarEnteredPitLane.reserved	L2	agree	decomp:own disasm 0x1434d0340;xref:0x1434d0762	V300032 -
+2026-12-31	ae88ee684a77230b6	field	MessageCarEnteredPitLane.car	L2	agree	decomp:own disasm 0x1434d0340,0x1413a7170;xref:0x1434d0777,0x1413a71f5	V300033 -
+2026-12-31	ae88ee684a77230b6	field	CarEngine.wear_ice	L2	agree	decomp:own disasm 0x144687e90;xref:0x144687f1c,0x1446884c0	V300034 channel wear_ice registered with a one-instruction getter at this offset; Steam 1.0.145 equal
+2026-12-31	ae88ee684a77230b6	field	CarEngine.wear_tc	L2	agree	decomp:own disasm 0x144687e90;xref:0x144687f4a,0x1446884d0	V300035 channel wear_tc registered with a one-instruction getter at this offset; Steam 1.0.145 equal
+2026-12-31	ae88ee684a77230b6	field	CarEngine.wear_es	L2	agree	decomp:own disasm 0x144687e90;xref:0x144687f78,0x1446884e0	V300036 channel wear_es registered with a one-instruction getter at this offset; Steam 1.0.145 equal
+2026-12-31	ae88ee684a77230b6	field	CarEngine.wear_mguh	L2	agree	decomp:own disasm 0x144687e90;xref:0x144687fa6,0x1446884f0	V300037 channel wear_mguh registered with a one-instruction getter at this offset; Steam 1.0.145 equal
+2026-12-31	ae88ee684a77230b6	field	CarEngine.wear_mguk	L2	agree	decomp:own disasm 0x144687e90;xref:0x144687fd4,0x144688500	V300038 channel wear_mguk registered with a one-instruction getter at this offset; Steam 1.0.145 equal
+2026-12-31	ae88ee684a77230b6	field	CarEngine.wear_ce	L2	agree	decomp:own disasm 0x144687e90;xref:0x144688002,0x144688510	V300039 channel wear_ce registered with a one-instruction getter at this offset; Steam 1.0.145 equal

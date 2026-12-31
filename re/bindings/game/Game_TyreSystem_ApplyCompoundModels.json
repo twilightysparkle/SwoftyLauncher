@@ -7,9 +7,9 @@
   "addr": "0x142e96a20",
   "level": "L2",
   "subsystem": "game",
-  "proto": "-",
-  "evidence": "decomp:re/decomp/142e96a20.c;xref:0x14023891a,0x142dfec10,0x142e904c2,0x142e91c03,0x142e92fb0,0x142e96416,0x14f402a86,0x14f4297d4",
-  "notes": "Needs this+0x9920/0x9938 <5 and ptrs +0x9928..0x9948. For wheels 0..3 calls SetTyreVisibility 0x142e83130 and SetTyreModelFlag 0x142e87540 on three model sets (stride 0xde0, +0x4d0/+0x970). Extra wheel-4 pass per set; clears bit2 of obj+0x13c, CAS obj+0x128 0->2, posts msg 0x43d3ce20. Then finds current/next compound ids in table +0x9bd0 (stride 0x18) and stores 0x14-byte records at +0x9920/+0x9938. Better name: Game_TyreSystem_ApplyCompoundModelsAndResolveSelection (bound record keeps its name)."
+  "proto": "void Game_TyreSystem_ApplyCompoundModels(void *tyre_component)",
+  "evidence": "decomp:re/decomp/142e96a20.c;xref:0x14023891a,0x142dfec10,0x142e904c2,0x142e91c03,0x142e92fb0,0x142e96416,0x14f402a86,0x14f4297d4;decomp:own disasm 0x142e96a20-0x142e96f2e;xref:0x142e96416,0x142e91c03",
+  "notes": "Needs this+0x9920/0x9938 <5 and ptrs +0x9928..0x9948. For wheels 0..3 calls SetTyreVisibility 0x142e83130 and SetTyreModelFlag 0x142e87540 on three model sets (stride 0xde0, +0x4d0/+0x970). Extra wheel-4 pass per set; clears bit2 of obj+0x13c, CAS obj+0x128 0->2, posts msg 0x43d3ce20. Then finds current/next compound ids in table +0x9bd0 (stride 0x18) and stores 0x14-byte records at +0x9920/+0x9938. Better name: Game_TyreSystem_ApplyCompoundModelsAndResolveSelection (bound record keeps its name). TyreComponent::activateTyreCompounds in the game log: it sets the crew and pit tyre models from the current and next compound at component+0x9938 and +0x9920. Call it on the game thread after changing next_compound; from a job thread it races the render models."
  },
  "signature": {
   "id": "game.tyre_system_apply_compound_models",
@@ -45,7 +45,75 @@
    "verdict": "agree",
    "evidence": "decomp:re/decomp/142e96a20.c;xref:0x142e96416,0x142e91c03,0x142e904c2",
    "notes": "V3691 +0x9920/+0x9938 <5, ptrs +0x9928/+0x9930/+0x9940/+0x9948, stride 0xde0 at +0x4d0/+0x970, [+0x9bc0]+0x1d8 mapping, 142e83130/142e87540, then LapStats 142e9e6c0 verified."
+  },
+  {
+   "date": "2026-12-31",
+   "verifier": "ae88ee684a77230b6",
+   "kind": "func",
+   "item": "Game_TyreSystem_ApplyCompoundModels",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own disasm 0x142e96a20-0x142e96f2e;xref:0x14023891a,0x142e904c2,0x142e96416,0x142e91c03",
+   "notes": "gh:ae88ee684a77230b6 blind read before the record: one argument (tyre component in rcx), no rdx, r8 or r9 read before being set, callers use no return value. Steam 1.0.145 0x142e98fb0 has 293 of 293 instructions equal. The thread advice in the row notes was not checked"
   }
  ],
- "proofs": []
+ "proofs": [
+  {
+   "by": "pit-fields",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x142e96a20",
+    "target": "0x142e96a20"
+   },
+   "sigcheck": "passed",
+   "digest": "04f5bca029938264165632e27f571c532302d9f33a37dbf17c2ab9bfb1521993"
+  },
+  {
+   "by": "pit-fields",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x142e98fb0",
+    "target": "0x142e98fb0"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "917b3409176997f50e1900af49671a53cec86273d078e44ad1055e51eb55e5f5"
+  },
+  {
+   "by": "ae88ee684a77230b6",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x142e96a20",
+    "target": "0x142e96a20"
+   },
+   "sigcheck": "passed",
+   "digest": "04f5bca029938264165632e27f571c532302d9f33a37dbf17c2ab9bfb1521993"
+  }
+ ]
 }

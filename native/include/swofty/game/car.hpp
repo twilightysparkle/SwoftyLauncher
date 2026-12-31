@@ -154,7 +154,14 @@ struct CarEngine {
     float limiter_rotation_rate; // L3 stable
     uint8_t _pad_0x252c[0xc];
     float rotation_rate; // L3 stable
-    uint8_t _pad_0x253c[0x38];
+    uint8_t _pad_0x253c[0x10];
+    float wear_ice; // L2 experimental
+    float wear_tc; // L2 experimental
+    float wear_es; // L2 experimental
+    float wear_mguh; // L2 experimental
+    float wear_mguk; // L2 experimental
+    float wear_ce; // L2 experimental
+    uint8_t _pad_0x2564[0x10];
     float throttle; // L3 stable
 };
 static_assert(offsetof(CarEngine, car) == 0x8);
@@ -166,6 +173,12 @@ static_assert(offsetof(CarEngine, wear_ce_rate) == 0x1ee0);
 static_assert(offsetof(CarEngine, max_torque) == 0x2518);
 static_assert(offsetof(CarEngine, limiter_rotation_rate) == 0x2528);
 static_assert(offsetof(CarEngine, rotation_rate) == 0x2538);
+static_assert(offsetof(CarEngine, wear_ice) == 0x254c);
+static_assert(offsetof(CarEngine, wear_tc) == 0x2550);
+static_assert(offsetof(CarEngine, wear_es) == 0x2554);
+static_assert(offsetof(CarEngine, wear_mguh) == 0x2558);
+static_assert(offsetof(CarEngine, wear_mguk) == 0x255c);
+static_assert(offsetof(CarEngine, wear_ce) == 0x2560);
 static_assert(offsetof(CarEngine, throttle) == 0x2574);
 
 struct CarErsMode {
@@ -428,7 +441,9 @@ struct CarLive {
     uint32_t teleport_flags; // L2 experimental
     uint8_t _pad_0x98[0x50];
     uint8_t vehicle_id; // L3 stable
-    uint8_t _pad_0xe9[0x2af];
+    uint8_t _pad_0xe9[0x113];
+    uint32_t state_flags; // L2 experimental
+    uint8_t _pad_0x200[0x198];
     uint32_t system_count; // L3 stable
     uint8_t _pad_0x39c[0x104];
     void *upgrades_allocator; // L2 experimental
@@ -462,6 +477,7 @@ static_assert(offsetof(CarLive, teleport_new_mtx) == 0x50);
 static_assert(offsetof(CarLive, teleport_dt) == 0x90);
 static_assert(offsetof(CarLive, teleport_flags) == 0x94);
 static_assert(offsetof(CarLive, vehicle_id) == 0xe8);
+static_assert(offsetof(CarLive, state_flags) == 0x1fc);
 static_assert(offsetof(CarLive, system_count) == 0x398);
 static_assert(offsetof(CarLive, upgrades_allocator) == 0x4a0);
 static_assert(offsetof(CarLive, engine) == 0x530);
@@ -482,6 +498,12 @@ static_assert(offsetof(CarLive, ers) == 0x5a8);
 static_assert(offsetof(CarLive, f1_wing_damage) == 0x5c8);
 static_assert(offsetof(CarLive, f1_suspension_damage) == 0x5d0);
 static_assert(offsetof(CarLive, handling_version) == 0x9f40);
+
+struct CarPhysicsRecord {
+    uint8_t _pad_0x0[0x58];
+    void *car; // L2 experimental
+};
+static_assert(offsetof(CarPhysicsRecord, car) == 0x58);
 
 struct CarSteering {
     uint8_t _pad_0x0[0x8];
