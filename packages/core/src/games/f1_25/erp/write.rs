@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -6,7 +6,7 @@ use swofty_formats::erp::{Packer, Resource};
 
 use super::checks::{is_handling, is_programme};
 use super::{Archive, ErpBuild, fail, pack, served_at_runtime};
-use crate::cache::archive_entry::ArchiveEntry;
+use crate::cache::archive_entry::{ArchiveEntry, Linked};
 use crate::content::runtime_assets::{foreign_argument, layout_change};
 use crate::parallel::{readers, try_in_parallel};
 use crate::{Error, Result};
@@ -41,9 +41,12 @@ pub struct BuiltIn {
     /// The archives whose changes alter a stock entry's layout, or hold a resource the game reads from the
     /// game file.
     pub resized: Vec<Resized>,
-    /// How many of them came from the cache.
-    pub reused: usize,
+    /// Those of them that came from the cache.
+    pub linked: Links,
 }
+
+/// The files a build linked to archives earlier builds wrote, by their paths.
+pub type Links = BTreeMap<PathBuf, Linked>;
 
 /// The write of one archive: the archive as the ops left it, the file it goes to and the cache of
 /// archives earlier builds wrote. A write owns all it reads and writes, so the writes of different
@@ -70,12 +73,12 @@ impl ArchiveWrite {
     }
 
     /// Links the archive from the cache `entry` an earlier build wrote and marks the entry used, leaving
-    /// the archive's write time as it was; true when it did. Without hard links nothing is cached.
-    fn link(&self, entry: Option<&ArchiveEntry>) -> Result<bool> {
+    /// the archive's write time as it was; what it linked. Without hard links nothing is cached.
+    fn link(&self, entry: Option<&ArchiveEntry>) -> Result<Option<Linked>> {
         if let Some(dir) = self.path.parent() {
             std::fs::create_dir_all(dir).map_err(crate::io_err(dir))?;
         }
-        Ok(entry.is_some_and(|e| e.link_to(&self.path)))
+        Ok(entry.and_then(|e| e.link(&self.path)))
     }
 
     /// Writes the archive, its fragments compressed, and keeps it in the cache at `entry`.
@@ -100,7 +103,7 @@ impl ArchiveWrite {
 
 /// Runs `writes`: links from the cache each archive an earlier build wrote the same, compresses the
 /// pending fragments of the others and of `more` together, one batch per level across all of them,
-/// and writes those archives. For each write in order, its archive and whether it came from the cache.
+/// and writes those archives. The archives in the order of `writes`, and those that came from the cache.
 /// `cancel` runs before each archive. Where every drive is an SSD several archives are linked, and then
 /// several written, at once.
 fn run_all<'r>(
@@ -108,7 +111,7 @@ fn run_all<'r>(
     packer: &Packer,
     more: impl IntoIterator<Item = &'r mut Resource>,
     cancel: Cancel,
-) -> Result<Vec<(String, bool)>> {
+) -> Result<(Vec<String>, Links)> {
     let threads = at_once(&writes);
     let kept = try_in_parallel(&writes, threads, |write| {
         cancel()?;
@@ -123,7 +126,7 @@ fn run_all<'r>(
         .collect();
     let mut owned: Vec<&mut Resource> = runs
         .iter_mut()
-        .filter(|(_, _, linked)| !linked)
+        .filter(|(_, _, linked)| linked.is_none())
         .flat_map(|(write, _, _)| write.archive.written_mut())
         .collect();
     for r in more {
@@ -131,14 +134,15 @@ fn run_all<'r>(
     }
     crate::now_doing("compressing the changed fragments");
     pack::settle(packer, owned)?;
-    let done = runs
+    let written = runs.iter().map(|(write, ..)| write.rel.clone()).collect();
+    let links = runs
         .iter()
-        .map(|(write, _, linked)| (write.rel.clone(), *linked))
+        .filter_map(|(write, _, linked)| Some((write.path.clone(), linked.clone()?)))
         .collect();
     // A write takes its archive with it, so the memory of each is free again once it is written.
     let left: Vec<_> = runs
         .into_iter()
-        .filter(|(_, _, linked)| !linked)
+        .filter(|(_, _, linked)| linked.is_none())
         .map(|(write, entry, _)| Mutex::new(Some((write, entry))))
         .collect();
     try_in_parallel(&left, threads, |slot| {
@@ -148,7 +152,7 @@ fn run_all<'r>(
         crate::now_doing(format!("writing {}", write.rel));
         write.write(entry)
     })?;
-    Ok(done)
+    Ok((written, links))
 }
 
 /// What stops a build the player cancelled, asked from each thread that writes archives.
@@ -167,10 +171,6 @@ fn at_once(writes: &[ArchiveWrite]) -> usize {
         .flatten()
         .collect();
     readers(folders)
-}
-
-fn reused(done: &[(String, bool)]) -> usize {
-    done.iter().filter(|(_, linked)| *linked).count()
 }
 
 impl ErpBuild<'_> {
@@ -216,8 +216,8 @@ impl ErpBuild<'_> {
     pub fn take_outside(&mut self, out: &Path, cache: Option<&Path>) -> Result<(Vec<String>, usize)> {
         let outside = self.outside();
         let writes = outside.iter().map(|rel| self.write_of(out, rel, cache)).collect();
-        let done = run_all(writes, &self.packer, std::iter::empty(), &|| Ok(()))?;
-        Ok((outside, reused(&done)))
+        let (_, links) = run_all(writes, &self.packer, std::iter::empty(), &|| Ok(()))?;
+        Ok((outside, links.len()))
     }
 
     fn outside(&self) -> Vec<String> {
@@ -229,6 +229,7 @@ impl ErpBuild<'_> {
     }
 
     fn write_of(&mut self, out: &Path, rel: &str, cache: Option<&Path>) -> ArchiveWrite {
+        self.reading = None;
         let archive = self.erps.remove(rel).expect("an archive of the build");
         ArchiveWrite::new(out, rel.to_owned(), archive, cache)
     }
@@ -238,8 +239,8 @@ impl ErpBuild<'_> {
     pub fn take_resized(&mut self, out: &Path, cache: Option<&Path>) -> Result<(Vec<Resized>, usize)> {
         let found = self.resized();
         let writes = found.iter().map(|r| self.write_of(out, &r.erp, cache)).collect();
-        let done = run_all(writes, &self.packer, std::iter::empty(), &|| Ok(()))?;
-        Ok((found, reused(&done)))
+        let (_, links) = run_all(writes, &self.packer, std::iter::empty(), &|| Ok(()))?;
+        Ok((found, links.len()))
     }
 
     /// Takes out and writes whole the archives [`Self::take_outside`] and then [`Self::take_resized`]
@@ -253,11 +254,11 @@ impl ErpBuild<'_> {
         writes.extend(resized.iter().map(|r| self.write_of(out, &r.erp, cache)));
         let packer = self.packer.clone();
         let left = self.erps.values_mut().flat_map(|a| a.written_mut());
-        let done = run_all(writes, &packer, left, cancel)?;
+        let (_, linked) = run_all(writes, &packer, left, cancel)?;
         Ok(BuiltIn {
             outside,
             resized,
-            reused: reused(&done),
+            linked,
         })
     }
 
@@ -266,22 +267,21 @@ impl ErpBuild<'_> {
     }
 
     /// Write the changed archives to `out`, linking from `cache` the ones an
-    /// earlier build wrote the same; the archives written and how many came
+    /// earlier build wrote the same; the archives written and those that came
     /// from the cache. `cancel` runs before each archive.
     pub fn write_cached(
         self,
         out: &Path,
         cache: Option<&Path>,
         cancel: Cancel,
-    ) -> Result<(Vec<String>, usize)> {
+    ) -> Result<(Vec<String>, Links)> {
+        drop(self.reading);
         let writes: Vec<ArchiveWrite> = self
             .erps
             .into_iter()
             .filter(|(_, a)| !a.untouched())
             .map(|(rel, archive)| ArchiveWrite::new(out, rel, archive, cache))
             .collect();
-        let done = run_all(writes, &self.packer, std::iter::empty(), cancel)?;
-        let reused = reused(&done);
-        Ok((done.into_iter().map(|(rel, _)| rel).collect(), reused))
+        run_all(writes, &self.packer, std::iter::empty(), cancel)
     }
 }

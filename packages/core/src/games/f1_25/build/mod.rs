@@ -45,6 +45,7 @@ use crate::addons::build_tracks::BuildTracks;
 use crate::addons::settings::{OnAddons, SessionSettings};
 use crate::asset::Op;
 use crate::content::runtime_assets::Runtime;
+use crate::game_folder::busy::CancelWatch;
 use crate::games::TextureFault;
 use crate::install::{Game, Plan};
 use crate::launcher::ProfileTracks;
@@ -107,6 +108,8 @@ pub struct Built {
     pub track_limit: Option<crate::tracks::TrackLimit>,
     /// The build restored a saved build with the same hash instead of building again.
     pub reused: bool,
+    /// The archives this build linked from the cache.
+    pub linked: crate::erp::Links,
 }
 
 impl Built {
@@ -364,12 +367,14 @@ fn build_pass(
         mut built,
     } = Start::read(store, profile, &addons, &shipped)?;
     let packer = swofty_formats::erp::Packer::cached(setup::packed_dir(store)).deferring(true);
+    let cancelled = CancelWatch::new(&store.root, CancelWatch::EVERY);
     let run = Run {
         started: std::time::SystemTime::now(),
         store,
         game,
         profile,
         checking,
+        cancelled: &cancelled,
         addons: &addons,
         order: &order,
         settings: &settings,

@@ -7,6 +7,7 @@
 #include <cstring>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -24,6 +25,7 @@
 #include "core/career/calendar_needs_logic.hpp"
 #include "core/career/career_entity.hpp"
 #include "core/career/career_saves_logic.hpp"
+#include "core/career/grid_needs_logic.hpp"
 #include "core/career/sponsor_codes_logic.hpp"
 #include "core/hooks/core_events.hpp"
 #include "core/hooks/hooks.hpp"
@@ -262,6 +264,39 @@ CalendarOwners calendar_owners()
     return out;
 }
 
+// The addons of the drivers on the grid of the career just loaded. Nothing leaves the career's list as it was.
+std::optional<std::set<std::string>> grid_owners(const std::string &career)
+{
+    namespace cn = career::calendar_needs;
+    namespace gn = career::grid_needs;
+    namespace g = swofty::game;
+    namespace moments = swofty_core::apply::moments;
+    static const bool off = [] {
+        char v[8] = {};
+        DWORD n = GetEnvironmentVariableA("SWOFTY_CAREER_GRID_NEEDS", v, sizeof v);
+        return n == 1 && v[0] == '0';
+    }();
+    if (off || host_row_ids())
+        return std::nullopt;
+    const SwoftyCareer *api = runtime::career_table();
+    uintptr_t entity = api && api->entity ? reinterpret_cast<uintptr_t>(api->entity()) : 0;
+    const gn::Entrants entrants{offsetof(g::CareerEntity, entrants_begin), offsetof(g::CareerEntity, entrants_end),
+                                sizeof(g::EntrantRecord), offsetof(g::EntrantRecord, id_lo),
+                                offsetof(g::EntrantRecord, vehicle_ref)};
+    swofty::mem::Trust trust(runtime::HEAP_TRUST_MS);
+    const auto grid = gn::drivers(entity, entrants, [](uintptr_t at, auto &v) { return runtime::guarded_copy(at, v); });
+    const std::string ids_json = moments::registry_file("ids.json");
+    const cn::Session session = cn::session_of(runtime::settings_json_text());
+    const std::string row_ids = moments::registry_file("row-ids.json");
+    const auto rows =
+        row_ids.empty() ? std::optional<cn::Owners>(cn::Owners{}) : cn::row_owners(row_ids, session.profile, gn::ROWS);
+    if (!grid || !session.read || ids_json.empty() || !rows) {
+        swofty::log("[saves] the career's grid drivers or their ids did not read; their addons stay as they were");
+        return std::nullopt;
+    }
+    return gn::addons(*grid, gn::registry_owners(ids_json, career), *rows, session.active);
+}
+
 // The sponsors of the career just loaded, one log line either way. False leaves the career's list as it was.
 bool loaded_sponsors(career::sponsor_codes::Codes &out)
 {
@@ -457,6 +492,7 @@ int on_loaded(void *, SwoftyHookCall *)
         return 0;
     CalendarOwners owners = calendar_owners();
     log_saved_numbers();
+    const auto grid = grid_owners(f->career->id);
     career::sponsor_codes::Codes codes;
     const bool sponsors = loaded_sponsors(codes);
     std::lock_guard<std::mutex> g(mu);
@@ -465,6 +501,13 @@ int on_loaded(void *, SwoftyHookCall *)
     refresh_locked(*f);
     played_at_load = index_.last_played(current_id);
     calendar_needs_locked(owners);
+    if (grid) {
+        index_.grid(current_id, *grid);
+        std::string names;
+        for (const std::string &a : *grid)
+            names += (names.empty() ? "" : ", ") + a;
+        swofty::log("[saves] career %s has grid drivers from %s", current_id.c_str(), names.empty() ? "no addon" : names.c_str());
+    }
     if (sponsors)
         index_.sponsors(current_id, codes.recorded, codes.defined);
     if (flush_locked())

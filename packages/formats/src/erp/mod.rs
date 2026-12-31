@@ -82,12 +82,12 @@ impl Erp {
 
     pub fn read_matching(path: &Path, want: impl Fn(&str) -> bool) -> Result<Vec<Resource>> {
         let file = ErpFile::open(path)?;
-        file.erp
-            .resources
-            .iter()
-            .filter(|r| want(&r.name))
-            .map(|r| file.load(r))
-            .collect()
+        let wanted: Vec<&Resource> = file.erp.resources.iter().filter(|r| want(&r.name)).collect();
+        if wanted.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut from = file.reader()?;
+        wanted.into_iter().map(|r| file.load_with(&mut from, r)).collect()
     }
 
     /// The archive without its data, where the data starts, and the first entry whose stated length is wrong.

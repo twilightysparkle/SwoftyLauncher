@@ -1203,18 +1203,23 @@ define(["require", "exports", "./lib/log", "./lib/quiet", "./lib/game", "./lib/d
     }
 
     function teamRadio(context, paused) {
-        if (!Array.isArray(context))
+        if (!Array.isArray(context)) {
+            log.core.info("team radio: the game sent no context");
             return;
+        }
         const ctx = context.map(String);
         const v = data.getMany(ctx, ["commReceiverCarID", "type", "dilemma"]);
         const receiver = typeof v.commReceiverCarID === "number" ? v.commReceiverCarID : -1;
         const dilemma = paused && typeof v.dilemma === "number" ? v.dilemma : 0;
-        for (const carId of receiver === -1 ? playerCarIds() : [receiver]) {
+        const cars = receiver === -1 ? playerCarIds() : [receiver];
+        log.core.info("team radio: receiver " + receiver + ", cars [" + cars.join(", ") + "], paused " + !!paused
+            + ", dilemma " + v.dilemma + ", type " + v.type);
+        for (const carId of cars) {
             const pages = ctx.concat(["PagesCar", String(carId)]);
             let done = false;
             let watcher = null;
             let timer = 0;
-            const finish = (keys) => {
+            const finish = (keys, ending) => {
                 if (done)
                     return;
                 done = true;
@@ -1223,6 +1228,7 @@ define(["require", "exports", "./lib/log", "./lib/quiet", "./lib/game", "./lib/d
                     watcher.remove();
                 const lines = keys.map((k) => radioPage(pages.concat(String(k)))).filter(Boolean).sort((a, b) => a.order - b.order);
                 const first = lines[0] || null;
+                log.core.info("team radio: car " + carId + ", " + keys.length + " page(s), " + lines.length + " line(s), ended by the " + ending);
                 bus.emit("team-radio", {
                     carId,
                     driverId: data.get(["RaceSim", "RaceStandings", String(carId)], "driverID", null),
@@ -1236,8 +1242,8 @@ define(["require", "exports", "./lib/log", "./lib/quiet", "./lib/game", "./lib/d
                     voiced: !!(first && first.voiced),
                 });
             };
-            watcher = data.watchChildren(pages, (keys) => { if (keys.length) finish(keys); }, { sort: "sortField" });
-            timer = setTimeout(() => finish(data.children(pages, { prop: "text", limit: 8 })), 1500);
+            watcher = data.watchChildren(pages, (keys) => { if (keys.length) finish(keys, "watcher"); }, { sort: "sortField" });
+            timer = setTimeout(() => finish(data.children(pages, { prop: "text", limit: 8 }), "1.5 s probe"), 1500);
         }
     }
 
@@ -1368,6 +1374,11 @@ define(["require", "exports", "./lib/log", "./lib/quiet", "./lib/game", "./lib/d
         if (kind !== sessionSeen.kind) {
             flushSessionSeen();
             sessionSeen.kind = kind;
+            if (kind) {
+                const resumed = s.lap > 1 || s.raceTime > 30;
+                log.core.info("session: " + kind + (resumed ? " resumed" : " started") + " (lap " + s.lap + ", race time " + s.raceTime
+                    + "), PlayerCar1/2 [" + playerCarIds().join(", ") + "]");
+            }
         }
         if (!kind)
             return;
@@ -1572,6 +1583,8 @@ define(["require", "exports", "./lib/log", "./lib/quiet", "./lib/game", "./lib/d
             }
             if (status.view === "Frontend")
                 picker.guard();
+            log.setMirror(native.log);
+            native.onConnection(log.drain);
             if (registry.log && registry.log.url)
                 log.setSink(registry.log.url);
             startBridge();

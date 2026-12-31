@@ -69,6 +69,31 @@ screen.<area>         every screen
 - A component is taken out while its screen isn't showing, and drawn again when it shows. A `raceweekend` mount stays up on every screen of the race weekend: the session view, the strategy and pit pages, the results and the cinematics.
 - Each mount has its own Preact root: an error in one never breaks another.
 
+## Before load
+
+A [`ui.element`](/f1-manager-2024/registries/ui-element) component can be drawn before the addon's own `load` has run, for example when a save opens straight into a race weekend. Until then it has to draw nothing, and it catches up at its next redraw. A component with `live: false`, or with setup in `componentDidMount`, isn't caught up that way: it keeps `this` there (and drops it in `componentWillUnmount`), and `load` finishes the setup on it or calls its `forceUpdate()`.
+
+```json [registry/banner.json]
+{ "records": [{ "registry": "ui.element", "key": "race.fastest_lap", "data": { "mode": "overlay", "component": "Banner" } }] }
+```
+
+```js [ui/swofty/addons/yourname.fastest-lap/main.js]
+define(["require", "exports"], function (require, exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+
+    let title = null;
+
+    exports.Banner = function (props) {
+        return title === null ? null : props.std.h("div", { className: "banner" }, title);
+    };
+
+    exports.load = function (std) {
+        title = "FASTEST LAP";
+    };
+});
+```
+
 ## Redraws
 
 The game's Preact skips a component whose props and state haven't changed. A function component made with `std.h` always redraws with its parent, so it can read `std.race` while it draws. A class component keeps the game's rule unless it has its own `shouldComponentUpdate`; the changing `props.tick` from a live mount, a live [`ui.element`](/f1-manager-2024/registries/ui-element) or a menu page redraws it with them.

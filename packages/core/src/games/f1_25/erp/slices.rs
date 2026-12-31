@@ -226,6 +226,7 @@ impl ErpBuild<'_> {
                 .collect();
             images.sort();
             images.dedup();
+            let mut reader = None;
             for image in images {
                 let view = image
                     .strip_suffix(".image")
@@ -238,7 +239,10 @@ impl ErpBuild<'_> {
                 ) else {
                     continue;
                 };
-                let (viewed, imaged) = (target.loaded(at_view)?, target.loaded(at_image)?);
+                let (viewed, imaged) = (
+                    target.loaded_with(at_view, &mut reader)?,
+                    target.loaded_with(at_image, &mut reader)?,
+                );
                 let Some((said, count)) = view_mismatch(&viewed, &imaged)? else {
                     continue;
                 };

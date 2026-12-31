@@ -12183,10 +12183,10 @@ static void in_a_room()
                    on + cap + " stays with who the build armed");
             expect(c.admit(cap, "set", "other.addon", 3).code == Code::refused, on + cap + " is nobody else's");
         }
-        for (const char *m : {"screen", "page_free"}) {
-            expect(call("other.addon", "", m, "{\"id\": \"hub\", \"free\": true}").code == Code::refused,
-                   on + m + " is not for an addon to say");
-            expect(call("swofty.core", "", m, "{\"id\": \"hub\", \"free\": true}").ok(), on + m + " is the page's own");
+        for (const char *m : {"screen", "page_free", "log"}) {
+            const char *said = "{\"id\": \"hub\", \"free\": true, \"level\": \"info\", \"source\": \"core\", \"text\": \"x\"}";
+            expect(call("other.addon", "", m, said).code == Code::refused, on + m + " is not for an addon to say");
+            expect(call("swofty.core", "", m, said).ok(), on + m + " is the page's own");
         }
         expect(call("other.addon", "", "hello").ok() && call("other.addon", "", "listen", "{\"event\": \"race.tick\"}").ok() &&
                    call("other.addon", "", "release", "{\"capability\": \"career.flow\"}").ok() && !goes(),

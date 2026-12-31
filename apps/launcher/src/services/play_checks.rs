@@ -246,6 +246,7 @@ pub(crate) fn run(inputs: Inputs) -> Checked {
                         notes.push(note);
                     }
                     notes.extend(timings.time("looks", || look_note(&store, &p, &installed, &catalog)));
+                    notes.extend(timings.time("grid", || grid_note(&store, &p, &installed, &catalog)));
                     if let Some(note) = room
                         .then(|| room_missing_entrants_note(last.as_ref(), &p))
                         .flatten()
@@ -1161,6 +1162,45 @@ fn look_text(careers: &BTreeSet<String>, addons: &BTreeSet<String>) -> String {
     )
 }
 
+/// The notice for careers in the profile's save with drivers on the grid from addons that are off or not installed.
+/// One for all of them.
+fn grid_note(
+    store: &Store,
+    profile: &swofty_core::profile::Profile,
+    installed: &std::collections::BTreeMap<String, swofty_core::manifest::AddonManifest>,
+    catalog: &[swofty_core::catalog::Addon],
+) -> Option<Note> {
+    use swofty_core::stdlib::careers;
+    let order = swofty_core::profile::resolver::resolve(profile, installed)
+        .ok()?
+        .order;
+    let mut list = careers::read(&careers::data_path(&store.root));
+    list.retain(|c| !careers::missing_grid(c, &order, installed).is_empty());
+    let mut addons = BTreeSet::new();
+    let mut names = BTreeSet::new();
+    for c in careers::in_save_of(&list, &store.root, &profile.name) {
+        for id in careers::missing_grid(c, &order, installed) {
+            let known = installed.get(id).map(|m| m.name.clone());
+            let listed = || catalog.iter().find(|a| a.id == id).map(|a| a.name.clone());
+            addons.insert(known.or_else(listed).unwrap_or_else(|| id.to_owned()));
+        }
+        names.insert(match c.label.is_empty() {
+            true => c.career.clone(),
+            false => c.label.clone(),
+        });
+    }
+    (!addons.is_empty()).then(|| Note::warning(tr("Careers that need addons"), grid_text(&names, &addons)))
+}
+
+fn grid_text(careers: &BTreeSet<String>, addons: &BTreeSet<String>) -> String {
+    let names: Vec<String> = careers.iter().cloned().collect();
+    trf!(
+        "Drivers on the grid of {careers} come from addons that are off or not installed: {addons}. Install them or turn them on, then press Play again. Without them, F1 25 may show those drivers wrongly or crash in that career.",
+        careers = some_of(&names),
+        addons = addons.iter().cloned().collect::<Vec<_>>().join(", ")
+    )
+}
+
 /// The notice for addons that are on whose installed version was withdrawn from the Addon Browser.
 fn withdrawn_note(labels: &[String]) -> Note {
     let list = labels.join(", ");
@@ -1547,6 +1587,14 @@ mod tests {
         );
         assert!(text.starts_with("Your driver in Alex Albon, 2021 wears a look from SWOFTY 2020,"));
         assert!(text.ends_with("Install it again or turn it on, then press Play again."));
+    }
+
+    #[test]
+    fn every_addon_of_the_grid_drivers_is_named_at_once() {
+        let addons: BTreeSet<String> = (2010..2017).map(|y| format!("SWOFTY {y}")).collect();
+        let text = grid_text(&BTreeSet::from(["Alex Albon, 2021".to_owned()]), &addons);
+        assert!(text.starts_with("Drivers on the grid of Alex Albon, 2021 come from"));
+        assert!(addons.iter().all(|a| text.contains(a.as_str())), "{text}");
     }
 
     #[test]

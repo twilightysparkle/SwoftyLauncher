@@ -240,7 +240,7 @@ fn the_built_in_archives_and_the_runtime_overlay_compress_together() {
         built.resized.iter().map(|r| r.erp.as_str()).collect::<Vec<_>>(),
         [resized]
     );
-    assert_eq!(built.reused, 0);
+    assert_eq!(built.linked.len(), 0);
     assert_eq!(
         b.settle().unwrap(),
         0,
@@ -291,7 +291,7 @@ fn an_unchanged_archive_is_linked_from_the_cache() {
         let out = root.join(n);
         let (written, reused) = b.write_cached(&out, Some(&cache), &|| Ok(())).unwrap();
         assert_eq!(written, ["ui/a.erp"]);
-        (std::fs::read(out.join("ui/a.erp")).unwrap(), reused)
+        (std::fs::read(out.join("ui/a.erp")).unwrap(), reused.len())
     };
     let (first, reused) = build("one", b"PAINTED!");
     assert_eq!(reused, 0);
@@ -344,7 +344,7 @@ fn a_linked_archive_keeps_the_time_it_was_written() {
         apply(&mut b, &ops, &addon).unwrap();
         let out = root.join(n);
         let (_, reused) = b.write_cached(&out, Some(&cache), &|| Ok(())).unwrap();
-        (out.join("ui/a.erp"), reused)
+        (out.join("ui/a.erp"), reused.len())
     };
     let (first, _) = build("one");
     let written = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
@@ -652,7 +652,8 @@ fn many_archives_are_written_and_linked_each_with_its_own_bytes() {
         });
         let mut b = ErpBuild::new(&original);
         apply(&mut b, &ops, &root.join("addon")).unwrap();
-        b.write_cached(&root.join(n), Some(&cache), &|| Ok(())).unwrap()
+        let (written, linked) = b.write_cached(&root.join(n), Some(&cache), &|| Ok(())).unwrap();
+        (written, linked.len())
     };
     let (written, reused) = build("one", &[]);
     assert_eq!(

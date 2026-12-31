@@ -69,7 +69,18 @@ impl ErpFile {
     }
 
     pub fn load(&self, res: &Resource) -> Result<Resource> {
-        let mut file = open(&self.path)?;
+        self.load_with(&mut self.reader()?, res)
+    }
+
+    /// This archive opened, for [`ErpFile::load_with`] and [`ErpFile::fragment_data`].
+    pub fn reader(&self) -> Result<std::fs::File> {
+        open(&self.path)
+    }
+
+    /// [`ErpFile::load`] from `file`, this archive opened: opening it anew for each of many resources takes longer than
+    /// reading them. The file has to be the one the index was read from, so a [`ErpFile::reader`] of another index of
+    /// the same path won't do once the archive was replaced.
+    pub fn load_with(&self, file: &mut std::fs::File, res: &Resource) -> Result<Resource> {
         let len = file.metadata().map_err(crate::io_at(&self.path))?.len();
         let mut out = res.clone();
         let from = std::sync::Arc::new(ReadFrom {

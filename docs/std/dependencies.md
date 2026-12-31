@@ -292,6 +292,7 @@ Every career gets an id and a dependency record when it's created. The record is
 
 - **`career` and `profile`:** the career's id and the launcher profile that started it. `match` identifies a career whose id can't be read yet.
 - **Since 1.7.0** the core writes this index itself, with the career's mode, content, driver, team, season, round and last save time, and the `needs` of its career content. Addons read it and keep per-career data beside it: see [Saves](/std/systems/career#saves).
+- **Grid drivers:** at each career load the core also lists, in `grid`, the addons whose drivers have a car in that career, taken from the ids the install keeps, so it names an addon that is off too. They aren't needs. Play warns when one of them is off or not installed. `SWOFTY_CAREER_GRID_NEEDS=0` turns this off.
 - **Which addons go in:** every addon whose records the career uses, plus any addon that says so, with `saves.careers` in `registry.json` or a code call:
 
 ```json

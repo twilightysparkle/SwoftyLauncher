@@ -1039,6 +1039,17 @@ static void relay()
            "a service can't take a name whose events would pass for the core's");
     a = call(module, 3, "", "", "serve", "{\"name\": \"swofty.mp\", \"nonce\": \"" + NONCE + "\"}");
     expect(a["status"].as_string() == "ok" && a["result"]["name"].as_string() == "swofty.mp", "the module serves swofty.mp");
+    std::vector<std::string> logged;
+    f1m::log().set_sink([&](const std::string &l) { logged.push_back(l); });
+    const std::string line = "{\"level\": \"warn\", \"source\": \"core\", \"text\": \"team radio:\\ncar 3\"}";
+    a = call(page, 2, "swofty.core", "", "log", line);
+    expect(a["status"].as_string() == "ok" && std::count(logged.begin(), logged.end(), "ui warn core: team radio: car 3") == 1,
+           "the page's core writes one marked line");
+    a = call(page, 2, ID, "", "log", line);
+    expect(a["status"].as_string() == "refused", "an addon writes no line itself");
+    a = call(page, 2, "swofty.core", "", "log", "{\"level\": \"debug\", \"source\": \"core\", \"text\": \"x\"}");
+    expect(a["status"].as_string() == "refused", "only info, warn and error lines are taken");
+    f1m::log().set_sink(nullptr);
     a = call(page, 3, ID, "", "serve", "{\"name\": \"swofty.mp\", \"nonce\": \"" + NONCE + "\"}");
     expect(a["status"].as_string() == "refused" && has(a["reason"].as_string(), "served already"), "a name is served once");
     int user = 1;
@@ -1177,6 +1188,56 @@ static void abi_tables()
     f1m::log().close();
 }
 
+static void page_lines()
+{
+    using f1m::PageLog;
+    expect(PageLog::clean(std::string("a\r\nb\tc\x1b[2J\0d", 12), 100) == "a  b c [2J d", "control characters become spaces");
+    expect(PageLog::clean("a\xc2\x85z\xe2\x80\xa8y", 100) == "a z y", "so do the line breaks outside ASCII");
+    expect(PageLog::clean("ab\xc3\xa9", 3) == "ab", "a cut keeps a character whole");
+
+    std::vector<std::string> out;
+    const auto write = [&](const std::string &l) { out.push_back(l); };
+    auto now = std::chrono::steady_clock::time_point{};
+    const auto send = [&](PageLog &page, const char *source, const std::string &text, const char *level = "info") {
+        page.take(level, source, text, now, write);
+    };
+    {
+        PageLog page;
+        send(page, "core", std::string(1000, 'x'));
+        expect(out.back() == "ui info core: " + std::string(PageLog::MAX_TEXT, 'x'), "a line has a longest length");
+        out.clear();
+        for (int i = 0; i < PageLog::BURST + 50; ++i)
+            send(page, "some.addon", "burst");
+        expect(out.size() == PageLog::BURST - 1 - PageLog::KEPT_BURST, "lines that come too fast are left out");
+        out.clear();
+        send(page, "core", "mine");
+        send(page, "some.addon", "bad", "error");
+        expect(out.size() == 3 && out[0] == "ui: suppressed 71 lines that came too fast" && out[1] == "ui info core: mine",
+               "and counted, while the core's lines and errors still have room");
+    }
+    PageLog page;
+    out.clear();
+    const auto flood = [&](const char *source) {
+        for (int i = 0; i < 2000; ++i) {
+            now += std::chrono::seconds(1);
+            send(page, source, std::string(PageLog::MAX_TEXT, 'x'));
+        }
+    };
+    const auto size = [&] {
+        size_t n = 0;
+        for (const auto &l : out)
+            n += l.size() + 14;
+        return n;
+    };
+    flood("some.addon");
+    expect(size() <= PageLog::SESSION_BYTES - PageLog::KEPT_BYTES + 200 && has(out.back(), "their share"),
+           "an add-on's lines stop at their share, said once");
+    const size_t shared = out.size();
+    flood("core");
+    expect(out.size() > shared + 100 && size() <= PageLog::SESSION_BYTES + 200 && has(out.back(), "used up"),
+           "the core's lines go on to the session's end, said once");
+}
+
 int main()
 {
     f1m::set_clock(check::test_time);
@@ -1194,6 +1255,7 @@ int main()
     websocket();
     conflicts();
     order_events();
+    page_lines();
     core_start();
     relay();
     relay_in_a_room_with_the_api();

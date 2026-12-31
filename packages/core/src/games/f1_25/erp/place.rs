@@ -60,7 +60,13 @@ impl ErpBuild<'_> {
             .erp
             .find(resource)
             .map_err(|e| fail(format!("{}: {e}", from.display())))?;
-        Ok(file.load(found)?)
+        let mut reader = match self.reading.take() {
+            Some((path, reader)) if path == from => reader,
+            _ => file.reader()?,
+        };
+        let loaded = file.load_with(&mut reader, found)?;
+        self.reading = Some((from.to_path_buf(), reader));
+        Ok(loaded)
     }
 
     pub(super) fn place(&mut self, erp: &str, res: Resource, replace: bool) -> Result<()> {

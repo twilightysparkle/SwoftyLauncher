@@ -37,7 +37,7 @@ build never needs to read or patch a stock file.
 | `std/native.js` | `std.native`: the one WebSocket to Swofty Std native per view (from `lib/native.js`'s `connect()`), calls with the addon's id, opened at the first use, events, and the player's race orders as `race.local_command` |
 | `std/wrappers.js` | `std.career`, `std.flow`, `std.tracks` and the native members of `std.race` over `std.native` |
 | `std/gate.js` | `std.gate`: the session start held on the JS side (the pre-session screen's `PreSessionClosed`) and what that screen asks for |
-| `lib/log.js` | The log: Gameface console, the menu's Log page and the launcher's sink |
+| `lib/log.js` | The log: Gameface console, the menu's Log page, the launcher's sink, and `native.log` over the native bridge when a view has one |
 | `lib/game.js` | Stock game modules through the game's RequireJS, never throwing |
 | `lib/trigger.js` | The game's `engine.trigger`, wrapped once per view: filters keep an event from the game, watchers see it after |
 | `lib/guard.js` | Render guards for every component an addon renders |
@@ -128,6 +128,10 @@ In each view:
    time; after that render the areas and the SWOFTY buttons go live.
 
 Records and entry modules are in place before the view's first render, so stock elements never flash.
+
+A `ui.element` component can therefore be drawn before its addon's `load` has run, for example when a save opens
+straight into a race weekend. It has to draw nothing until then and catch up afterwards: a live element does at its
+next redraw, anything else has to keep its instance in `componentDidMount` and be finished or redrawn from `load`.
 
 ### Strings, track flags and photos
 

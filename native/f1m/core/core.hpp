@@ -21,6 +21,7 @@
 #include "bridge.hpp"
 #include "capabilities.hpp"
 #include "conflicts.hpp"
+#include "page_log.hpp"
 #include "platform.hpp"
 #include "sites.hpp"
 #include "status.hpp"
@@ -196,6 +197,7 @@ private:
     std::mutex hold_m_;
     std::map<std::string, Holder, std::less<>> held_;
     std::mutex use_m_;
+    PageLog page_log_;
     std::mutex subs_m_;
     std::map<uint32_t, Subscriber> subs_;
     uint32_t next_token_ = 1;

@@ -32,6 +32,7 @@
   "Addons, mods and tracks, profiles, the DB Editor and online time trials.": "插件、模组和赛道、配置档、数据库编辑器以及在线计时赛。",
   "Addons, custom levels to play and share, and a level editor in the game.": "插件、可游玩和分享的自定义关卡，以及游戏内的关卡编辑器。",
   "Your driver in {careers} wears a look from {addons}, which is off or not installed. F1 25 may crash when you open that career. Install it again or turn it on, then press Play again.": "{careers} 中你的车手使用了 {addons} 的外观，但该插件已关闭或未安装。打开该生涯时 F1 25 可能会崩溃。请重新安装或启用它，然后再次点击“开始游戏”。",
+  "Drivers on the grid of {careers} come from addons that are off or not installed: {addons}. Install them or turn them on, then press Play again. Without them, F1 25 may show those drivers wrongly or crash in that career.": "{careers} 的发车格中有车手来自已关闭或未安装的插件：{addons}。请安装或启用它们，然后再次点击“开始游戏”。否则 F1 25 可能无法正确显示这些车手，或在该生涯中崩溃。",
   "Your games": "你的游戏",
   "Pick the game to start with. You can switch any time from the bottom left.": "选择要先玩的游戏。随时可以在左下角切换。",
   "Looking…": "正在查找…",
@@ -2808,5 +2809,7 @@
   "Liveries, Team packs…": "涂装、车队包……",
   "Its DLL isn't available in F1 Manager yet, so it plays without it": "它的 DLL 在 F1 Manager 中暂不可用，因此将在不加载它的情况下运行",
   "Some teams may drive a standard car": "部分车队可能使用标准赛车",
-  "{addon}: {teams} may drive a standard car because the game has no free car slot; turn off a season you don't need right now to get its own car back.": ["{addon}：游戏没有空余的赛车名额，{teams} 可能使用标准赛车；关闭暂时不需要的赛季即可换回自己的赛车。"]
+  "{addon}: {teams} may drive a standard car because the game has no free car slot; turn off a season you don't need right now to get its own car back.": ["{addon}：游戏没有空余的赛车名额，{teams} 可能使用标准赛车；关闭暂时不需要的赛季即可换回自己的赛车。"],
+  "F1 25 is inside OneDrive": "F1 25 位于 OneDrive 中",
+  "OneDrive can lock the game's files and stop mods from being added or removed. Move F1 25 out of OneDrive, or quit OneDrive while you play.": "OneDrive 可能会锁定游戏文件，导致无法添加或移除模组。请将 F1 25 移出 OneDrive，或在游戏时退出 OneDrive。"
 }

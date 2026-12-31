@@ -13,6 +13,15 @@ define(["require", "exports", "./http"], function (require, exports, http) {
     let pending = [];
     let flushTimer = 0;
     let flushing = false;
+    // Lines for the native core's log, held while it isn't connected yet.
+    const HELD = 100;
+    let mirror = null;
+    let held = [];
+
+    function drain() {
+        while (mirror && held.length && mirror(held[0]))
+            held.shift();
+    }
 
     function text(value) {
         if (typeof value === "string")
@@ -50,6 +59,12 @@ define(["require", "exports", "./http"], function (require, exports, http) {
                 pending.splice(0, pending.length - LIMIT);
             if (!flushTimer)
                 flushTimer = setTimeout(flush, FLUSH_MS);
+        }
+        if (level !== "debug") {
+            held.push(line);
+            if (held.length > HELD)
+                held.shift();
+            drain();
         }
         for (const listener of listeners.slice()) {
             try {
@@ -133,5 +148,11 @@ define(["require", "exports", "./http"], function (require, exports, http) {
             flush();
         }
     };
+    // `send` takes a line and says whether it could.
+    exports.setMirror = (send) => {
+        mirror = send;
+        drain();
+    };
+    exports.drain = drain;
     exports.format = (line) => stamp(new Date(line.time)) + " " + line.level.toUpperCase() + " " + line.tag + ": " + line.message;
 });

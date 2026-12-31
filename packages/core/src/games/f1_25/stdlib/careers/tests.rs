@@ -1707,3 +1707,25 @@ fn a_career_that_only_lacks_its_race_dates_is_not_said_to_fail() {
     assert!(dates_line(&list, &[], &installed).is_none());
     assert!(play_line(&list[1..2], &[], &installed).is_some());
 }
+
+#[test]
+fn grid_drivers_name_only_the_addons_that_are_off_or_missing() {
+    let list = parse(
+        r#"[{"career":"a","slot":"1","grid":["x.s2013","x.s2014","x.gone"]},
+          {"career":"new","slot":"2","addons":[{"id":"x.prog","why":"career content g"}],"grid":["x.prog"]},
+          {"career":"left","slot":"3","grid":["x.s2014"]},
+          {"career":"deleted","slot":"4","status":"deleted","grid":["x.s2013"]}]"#,
+    );
+    let installed: BTreeMap<String, AddonManifest> = ["x.prog", "x.s2013", "x.s2014"]
+        .into_iter()
+        .map(|id| (id.to_owned(), manifest(id, "1.0.0")))
+        .collect();
+    let all: Vec<String> = installed.keys().cloned().collect();
+    let some = ["x.prog".to_owned(), "x.s2014".to_owned()];
+    assert_eq!(missing_grid(&list[0], &all, &installed), ["x.gone"]);
+    assert_eq!(missing_grid(&list[0], &some, &installed), ["x.s2013", "x.gone"]);
+    assert!(missing_grid(&list[1], &some, &installed).is_empty());
+    assert!(missing_grid(&list[2], &some, &installed).is_empty());
+    assert!(missing_grid(&list[3], &some, &installed).is_empty());
+    assert!(play_line(&list, &some, &installed).is_none());
+}

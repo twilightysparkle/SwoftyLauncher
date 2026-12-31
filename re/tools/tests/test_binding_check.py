@@ -483,6 +483,18 @@ class Renames(Base):
                 self.rename(old, new)
         self.assertTrue(os.path.exists(os.path.join(self.root, SAMPLE)))
 
+    def test_rename_changes_nothing_when_the_verify_table_has_an_unreadable_row(self):
+        table = os.path.join(self.db, 'verify.tsv')
+        with open(table, 'w') as f:
+            f.write('\t'.join(kb.TABLES['verify'][0]) + '\nbroken\n')
+        with open(table, 'rb') as f:
+            original = f.read()
+        with mock.patch.object(kb, 'DB', self.db), self.assertRaisesRegex(SystemExit, 'columns'):
+            self.rename(self.OLD, self.NEW)
+        with open(table, 'rb') as f:
+            self.assertEqual(f.read(), original)
+        self.assertTrue(os.path.exists(os.path.join(self.root, SAMPLE)))
+
     def overlay_errors(self, rows, current, drops=None):
         return bc.overlay_name_errors(bc.retired_names(rows, current, drops or {}), os.path.join(self.db, 'builds'))
 

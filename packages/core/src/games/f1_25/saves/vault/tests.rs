@@ -129,6 +129,22 @@ fn an_older_snapshot_with_a_steam_leftover_stays_the_same_save_and_restores_with
 }
 
 #[test]
+fn a_snapshot_that_holds_only_a_steam_leftover_is_not_restored() {
+    let root = tmp("leftover-only");
+    let loc = steam(&root, "1", b"career");
+    let v = vault(&root, &loc);
+    let mut old = new(v.snapshot(&loc, Meta::new(Reason::LauncherStart), T0).unwrap());
+    old.files.truncate(1);
+    old.files[0].name = "profile/NXDSMWW.BWW.stmp".into();
+    old.files[0].file = format!("{DATA}.stmp");
+    v.write_snapshot(&old).unwrap();
+
+    assert!(restore(&v, &old.id, &loc, Running::default(), T0 + 60).is_err());
+    assert_eq!(std::fs::read(loc.dir.join(DATA)).unwrap(), b"career");
+    assert_eq!(v.list().unwrap(), std::slice::from_ref(&old));
+}
+
+#[test]
 fn a_copy_of_the_save_leaves_the_steam_leftover_behind() {
     let root = tmp("leftover-copy");
     let loc = steam(&root, "1", b"career");

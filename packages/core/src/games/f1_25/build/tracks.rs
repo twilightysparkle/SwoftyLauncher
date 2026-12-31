@@ -1259,7 +1259,10 @@ pub(super) fn track_files(
             .cloned(),
     };
     let mut warnings = Vec::new();
-    if let Err(e) = crate::activation::facts::write(&store.root, &scan, &mut warnings) {
+    let facts = crate::diagnostics::phases::time_part("build.track_facts", || {
+        crate::activation::facts::write(&store.root, &scan, &mut warnings)
+    });
+    if let Err(e) = facts {
         warnings.push(format!(
             "tracks: {} could not be written: {e}",
             crate::activation::facts::FILE

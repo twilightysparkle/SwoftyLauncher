@@ -472,13 +472,13 @@ fn deferred_compression_writes_the_archives_an_eager_build_writes() {
     let (written, reused) = deferred
         .write_cached(&out("deferred"), Some(&cache), &|| Ok(()))
         .unwrap();
-    assert_eq!((written, reused), (vec![UI.to_owned()], 0));
+    assert_eq!((written, reused.len()), (vec![UI.to_owned()], 0));
     let cached = built(Packer::cached(&zstd).deferring(true));
     assert_eq!(seen(&cached), expected);
     let (_, reused) = cached
         .write_cached(&out("cached"), Some(&cache), &|| Ok(()))
         .unwrap();
-    assert_eq!(reused, 1);
+    assert_eq!(reused.len(), 1);
     let cached_eager = built(Packer::cached(&zstd));
     cached_eager.write(&out("cached-eager")).unwrap();
     let bytes = std::fs::read(out("eager").join(UI)).unwrap();

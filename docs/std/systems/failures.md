@@ -13,12 +13,17 @@ Everything on this page comes from the author of the Terminal Damage addon (`nic
 
 Addresses are absolute with image base `0x140000000`. Sources: [issue #691](https://github.com/Swofty-Developments/SwoftyLauncher/issues/691) and [the addon's code](https://github.com/nyannoying1337/f1-25-terminal-damage).
 
-Two of these addresses have a different name in the knowledge base, which came from its own reading of the code:
+The knowledge base has read these functions of the page since (L2). It uses its own names:
 
-| Address | Name below | Name in `re/db/functions.tsv` |
+| Address | On this page | Name in the knowledge base |
 |---|---|---|
-| `0x1409b2940` | Failure planner | `Ai_CannedAccident_ApplyFailure` (L1) |
-| `0x142bf50a0` | RepairTimes manager update | `Game_RepairTimes_FinishFadeIn` (L2) |
+| `0x1409bbcf0` | Wrapper of the failure scheduler | `Ai_CannedEvents_ScheduleRace_Slot` |
+| `0x1409b2940` | Failure planner | `Ai_CannedAccident_ApplyFailure` |
+| `0x1409b37a0` | Fault registration | `Game_Fault_Register` |
+| `0x142f16490` | Terminal damage update | `Car_TerminalDamage_UpdateVehicle` |
+| `0x1446568e0` | Read the corner states | `Car_SuspDamage_PackWheelStates` |
+| `0x142bf50a0` | RepairTimes manager update | `Game_RepairTimes_FinishFadeIn` |
+| `0x141bc0940` | Garage view model update | `Game_GarageCockpitViewModel_Refresh` |
 
 ## Failure scheduler
 
@@ -48,6 +53,29 @@ The breakdown moves through its states like this:
 Temporary fault records are `0x34` bytes each, in the failure object's vector, registered by `0x1409b37a0`: `+0` type, `+4` lap, `+8` lap fraction, `+0xc` duration. Types seen working in game are 1 gearbox, 3 gear jammed and 5 DRS. Type 0 (engine) registers but had no visible effect.
 
 Controller reasons seen in `setController`: 0 `PIT_LANE`, 2 `DISQUALIFIED`, 3 `NOT_IN_SESSION`, 4 `RETIRED`, 10 `SESSION_NOT_STARTED`, 11 `SAFETY_CAR`.
+
+## How many cars break down
+
+The game database has a row per track in [`canned_events.Per-race DNFs.Per-race DNF_N`](/reference/gamedb/schema) that looks like the source of the number. The meanings below come from the field names and the stock values. Changing the row hasn't been tested in game.
+
+- `Failures.minimum` and `Failures.maximum` are the fewest and the most breakdowns. In the stock file the minimum is 0 to 2, depending on the track, and the maximum is 3 on every track.
+- `canned_events.Failures.RaceLengthPercentages` has a factor per race length: 0.4 for 9, 10 and 15 laps, 0.6 for 20.
+- `Faults.<type>.minimum` and `Faults.<type>.maximum` do the same for temporary faults. The types are `Engine`, `Gearbox`, `MissingGear`, `GearJammed`, `ERS`, `DRS` and `Tyre`.
+
+If that holds, an addon can change the number of breakdowns with [database operations](/reference/ops/database), without patching code. This example should turn the planned breakdowns off at Monza:
+
+```json
+{
+  "ops": [
+    { "op": "set", "select": "canned_events.Per-race DNFs.Per-race DNF[_metadata_=monza]",
+      "field": "Failures.minimum", "value": "0" },
+    { "op": "set", "select": "canned_events.Per-race DNFs.Per-race DNF[_metadata_=monza]",
+      "field": "Failures.maximum", "value": "0" }
+  ]
+}
+```
+
+The row counts for the track, so it changes every season that races there. A track that an addon adds gets a copy of its slot track's row ([Add a track](/reference/gamedb/recipes)).
 
 ## Disqualifying a car
 
@@ -195,4 +223,4 @@ These `f1_suspension_damage.*` layers worked in a Montreal race on the player's 
 - `sessions::retire(car)`.
 - A getter for the session rules object.
 - A `failure.planned` event with the car, part and lap, and a veto.
-- A way to change the failure roll without patching bytes.
+- A way to change the failure roll without patching bytes, for one season or one car. The number per track seems to be in the database ([How many cars break down](#how-many-cars-break-down)).

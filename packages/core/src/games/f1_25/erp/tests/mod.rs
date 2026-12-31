@@ -278,3 +278,22 @@ fn view_res(count: u32) -> Resource {
 fn view_count(r: &Resource) -> u32 {
     u32::from_le_bytes(r.fragments[0].data().unwrap()[0x14..0x18].try_into().unwrap())
 }
+
+#[test]
+fn resources_of_one_archive_are_read_from_the_handle_kept_open() {
+    let dir = std::env::temp_dir().join(format!("swofty-erp-handle-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (first, second) = (dir.join("first.erp"), dir.join("second.erp"));
+    let resources = [("eaid://a", b"one".to_vec()), ("eaid://b", b"two".to_vec())];
+    std::fs::write(&first, erp(&resources)).unwrap();
+    std::fs::write(&second, erp(&resources)).unwrap();
+    let original = |rel: &str| dir.join(rel);
+    let mut build = ErpBuild::new(&original);
+    build.load_from(&first, "eaid://a").unwrap();
+    std::fs::remove_file(&first).unwrap();
+    let kept = build.load_from(&first, "eaid://b").unwrap();
+    assert_eq!(data(&kept), [b"two".to_vec()]);
+    build.load_from(&second, "eaid://a").unwrap();
+    assert!(build.load_from(&first, "eaid://b").is_err());
+    std::fs::remove_dir_all(&dir).ok();
+}

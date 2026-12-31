@@ -108,11 +108,13 @@ fn a_picture_a_build_hook_writes_is_placed_by_the_same_build() {
     let packer = swofty_formats::erp::Packer::cached(packed_dir(&store)).deferring(true);
     let tracks = Default::default();
     let left_out_db = Default::default();
+    let cancelled = CancelWatch::new(&store.root, CancelWatch::EVERY);
     let run = Run {
         store: &store,
         game: &game,
         profile: "default",
         checking: false,
+        cancelled: &cancelled,
         started: std::time::SystemTime::now(),
         addons: &addons,
         order: &order,

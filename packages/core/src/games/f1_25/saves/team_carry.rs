@@ -388,7 +388,12 @@ pub(super) fn recover_with(
         .ok_or_else(|| Error::Other("only a launcher save can be recovered into a new profile".to_owned()))?;
     let vault = Vault::open(data, source)?;
     let version = vault.find(id)?;
-    if version.files.is_empty() {
+    let files: Vec<_> = version
+        .files
+        .iter()
+        .filter(|f| !super::vault::locate::leftover(&f.name))
+        .collect();
+    if files.is_empty() {
         return Err(Error::Other("that version holds no save".to_owned()));
     }
     let name = recovered_name(data, from);
@@ -402,11 +407,7 @@ pub(super) fn recover_with(
     let home = saves.join(&name);
     let put = (|| {
         std::fs::create_dir_all(&at.dir).map_err(io_err(&at.dir))?;
-        for file in version
-            .files
-            .iter()
-            .filter(|f| !super::vault::locate::leftover(&f.name))
-        {
+        for file in files {
             let to = at
                 .path_of(&file.name)
                 .ok_or_else(|| Error::Other(format!("that version names an odd file, {}", file.name)))?;

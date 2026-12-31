@@ -329,6 +329,22 @@ public:
         list.push_back(std::move(a));
     }
 
+    // The addons of the drivers on the grid as last read, replaced whole, so one whose last driver left goes. Kept apart
+    // from the needs: a career loads without them.
+    void grid(std::string_view id, const std::set<std::string> &owners)
+    {
+        Value &c = touch(id);
+        if (owners.empty()) {
+            c.erase("grid");
+            return;
+        }
+        Value list = Value::array();
+        for (const std::string &addon : owners)
+            if (addon_id(addon))
+                list.push_back(Value(addon));
+        c["grid"] = std::move(list);
+    }
+
     // Lists the owners of the calendar's entries. An addon the career already needs for something stronger keeps that
     // `why` and notes this one in `calendar`, so it stays a calendar need when the other ends. With `complete`, a need
     // or note of this `why` goes when its addon is on and owns none any more, and an entry with another calendar reason

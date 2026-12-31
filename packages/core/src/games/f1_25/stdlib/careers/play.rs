@@ -222,6 +222,26 @@ pub fn missing_looks<'a>(
         .collect()
 }
 
+/// The addons of the drivers on career `c`'s grid (the index's `grid`, which the core writes) that are off or not
+/// installed in profile `order`. None for a career that is gone from the save.
+pub fn missing_grid<'a>(
+    c: &'a Career,
+    order: &[String],
+    installed: &BTreeMap<String, AddonManifest>,
+) -> Vec<&'a str> {
+    if c.is_gone() || !c.in_slots() {
+        return Vec::new();
+    }
+    c.extra
+        .get("grid")
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(serde_json::Value::as_str)
+        .filter(|id| !order.iter().any(|on| on == id) || !installed.contains_key(*id))
+        .collect()
+}
+
 /// The careers in `list` that need `addon` and are still in the save: the careers turning `addon` off
 /// would stop from loading as they were saved. An addon recorded only because it was on is not needed.
 pub fn needing<'a>(list: &'a [Career], addon: &str) -> Vec<&'a Career> {

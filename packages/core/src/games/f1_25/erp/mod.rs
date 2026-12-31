@@ -42,7 +42,7 @@ pub use self::stats::{
     ArchiveRepair, StatsRepair, repair_stats_in, repaired_note, stale_stats_in, unrepairable_message,
 };
 pub use self::ui_merge::{UiConflict, UiMerge, ui_bytes};
-pub use self::write::{BuiltIn, Cancel, Resized};
+pub use self::write::{BuiltIn, Cancel, Links, Resized};
 
 fn unread(label: impl std::fmt::Display) -> impl FnOnce(swofty_formats::Error) -> Error {
     move |e| match e {
@@ -66,6 +66,9 @@ pub struct ErpBuild<'a> {
     appended: HashMap<(String, String), String>,
     sources: HashMap<SourceKey, Node>,
     archives: HashMap<PathBuf, ErpFile>,
+    /// The one of `archives` read last, still open: ops copy many resources of one archive in a row. Closed before the
+    /// build's archives are written.
+    reading: Option<(PathBuf, std::fs::File)>,
     mipmaps: BTreeMap<String, PathBuf>,
     /// The mipmap files each origin put at a path, in the order they were.
     mipmap_layers: BTreeMap<String, Vec<(String, PathBuf)>>,
@@ -109,6 +112,7 @@ impl<'a> ErpBuild<'a> {
             appended: HashMap::new(),
             sources: HashMap::new(),
             archives: HashMap::new(),
+            reading: None,
             mipmaps: BTreeMap::new(),
             mipmap_layers: BTreeMap::new(),
             stock: HashMap::new(),

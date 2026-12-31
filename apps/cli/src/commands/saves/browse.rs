@@ -1,5 +1,5 @@
 use anyhow::Result;
-use swofty_core::saves::vault::{self, Snapshot, Vault, migrate};
+use swofty_core::saves::vault::{self, FileEntry, Snapshot, Vault, locate, migrate};
 use swofty_core::store::Store;
 
 use crate::commands::saves::open;
@@ -10,6 +10,10 @@ pub(super) fn mb(bytes: u64) -> String {
     format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0))
 }
 
+fn save_files(s: &Snapshot) -> impl Iterator<Item = &FileEntry> {
+    s.files.iter().filter(|f| !locate::leftover(&f.name))
+}
+
 fn row(s: &Snapshot) -> String {
     let mut out = format!("{}  {}", s.id, s.reason.text());
     if let Some(p) = &s.profile {
@@ -18,7 +22,8 @@ fn row(s: &Snapshot) -> String {
     if !s.absent_addons.is_empty() {
         out.push_str(&format!(", without {}", s.absent_addons.join(", ")));
     }
-    out.push_str(&format!(", {} file(s), {} bytes", s.files.len(), s.total()));
+    let (files, bytes) = save_files(s).fold((0, 0), |(n, total), f| (n + 1, total + f.size));
+    out.push_str(&format!(", {files} file(s), {bytes} bytes"));
     if !s.pinned.is_empty() {
         out.push_str(&format!(", pinned ({})", s.pinned.join(", ")));
     }
@@ -80,7 +85,7 @@ pub(super) fn show(store: &Store, id: &str, source: Option<&str>) -> Result<()> 
         println!("F1_25.exe sha256 {exe}");
     }
     println!("Steam Cloud when taken: {}", s.cloud().text());
-    for f in &s.files {
+    for f in save_files(&s) {
         println!(
             "  {} ({}): {} bytes, sha256 {}, sha1 {}",
             f.name, f.file, f.size, f.sha256, f.sha1

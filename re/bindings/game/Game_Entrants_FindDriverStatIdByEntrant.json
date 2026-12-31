@@ -34,7 +34,9 @@
     "how": "static"
    }
   ],
-  "used_by": []
+  "used_by": [
+   "native/src/core/guards/career/cutscene_driver_guard.cpp"
+  ]
  },
  "verify": [
   {
@@ -46,6 +48,16 @@
    "verdict": "agree",
    "evidence": "decomp:re/decomp/140248f90.c;xref:0x140248f1e",
    "notes": "V7723 decomp body matches name and concrete claims (offsets/consts/strings/callees checked)"
+  },
+  {
+   "date": "2027-01-01",
+   "verifier": "ae88ee684a77230b6",
+   "kind": "func",
+   "item": "0x140248f90",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own capstone disasm 0x140248f90-0x140249076 and lookup body 0x14c970d00-0x14c970e1c;xref:0x140248f1e,0x14024c68f",
+   "notes": "V300096 second reader, from exe d873a1c8 (masked body identical on Steam 26566308): script arg unread, edx=slot; slot list [[0x14601f5c8+0xb0]+0x108], car byte 0, entrant byte +0x82 stride 0x88, key at +0x50 to lookup 0x1423dbcf0 ([0x14604c2c8]+0x290); a slot past the list, empty, car 0xff or without entrant looks up key {0, slot} instead of returning null; lookup returns record pointer or null (type>2, no table, past end, null entry); 22 rel32 callers; signature unique on both Steam builds; EA exe is encrypted on disk, not checked"
   }
  ],
  "proofs": []

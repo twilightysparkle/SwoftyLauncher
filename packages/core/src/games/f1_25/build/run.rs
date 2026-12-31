@@ -9,6 +9,7 @@ use crate::Result;
 use crate::addons::build_tracks::BuildTracks;
 use crate::addons::settings::OnAddons;
 use crate::asset::{Origin, Root};
+use crate::game_folder::busy::CancelWatch;
 use crate::install::Game;
 use crate::manifest::AddonManifest;
 use crate::planner::Planner;
@@ -23,6 +24,7 @@ pub(super) struct Run<'a> {
     pub profile: &'a str,
     /// A check plans the build without keeping anything a later build depends on.
     pub checking: bool,
+    pub cancelled: &'a CancelWatch,
     /// When this pass of the build began: the files written since are flushed before the build is recorded.
     pub started: std::time::SystemTime,
     pub addons: &'a BTreeMap<String, AddonManifest>,
@@ -122,7 +124,7 @@ impl<'a> Run<'a> {
     pub fn cancel(&self) -> Result<()> {
         match self.checking {
             true => Ok(()),
-            false => crate::game_folder::busy::check(&self.store.root),
+            false => self.cancelled.check(),
         }
     }
 }

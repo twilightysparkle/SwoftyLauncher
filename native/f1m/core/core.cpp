@@ -723,6 +723,24 @@ void Core::core_method(const Call &call, Reply reply)
         reply(Status::good(), {});
         return;
     }
+    if (m == "log") {
+        // Only the page's core over its bridge connection; a plugin has no connection.
+        if (call.addon != PAGE_CORE || !call.conn) {
+            reply(Status::refused("log is the page's own"), {});
+            return;
+        }
+        const std::string level = args["level"].is_string() ? std::string(args["level"].as_string()) : std::string();
+        if ((level != "info" && level != "warn" && level != "error") || !args["source"].is_string() ||
+            !args["text"].is_string()) {
+            reply(Status::refused("log takes {\"level\": \"info\" | \"warn\" | \"error\", \"source\": \"..\", \"text\": \"..\"}"),
+                  {});
+            return;
+        }
+        page_log_.take(level, args["source"].as_string(), args["text"].as_string(), std::chrono::steady_clock::now(),
+                       [](const std::string &line) { log().put(line); });
+        reply(Status::good(), {});
+        return;
+    }
     if (m == "screen") {
         if (!args["id"].is_string()) {
             reply(Status::refused("screen takes {\"id\": \"<the screen the page shows>\"}"), {});

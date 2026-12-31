@@ -174,6 +174,9 @@ pub(crate) fn restore_held(
             .ok_or_else(|| Error::Other(format!("snapshot {id} names an odd file, {}", f.name)))?;
         plan.push((blob, to, f));
     }
+    if plan.is_empty() {
+        return Err(Error::Other(format!("snapshot {id} holds no save file")));
+    }
     let before = into.snapshot_locked(
         loc,
         Meta::new(Reason::BeforeRestore)

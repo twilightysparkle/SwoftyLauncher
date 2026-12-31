@@ -5,6 +5,7 @@ use crate::build::ahead::Ahead;
 use crate::build::frames::{
     Budget, Owner, Side, fit_frames, fit_frames_ahead, fit_frames_as, frames_key, in_track,
 };
+use crate::cache::archive_entry::ArchiveEntry;
 
 /// A zstd frame of one raw block with an 8 MiB window and no content size.
 fn wide_frame(data: &[u8]) -> Vec<u8> {
@@ -398,6 +399,62 @@ fn a_cache_file_that_stays_is_read_once_until_it_is_written_again() {
 
     replace_keeping_size_and_time(&src, &b"apex ".repeat(900), len);
     assert_ne!(build(5), first, "written in place, its size and write time kept");
+}
+
+/// Every build links its archives again, which moves their change time, so that can't tell one from another.
+#[test]
+fn an_archive_linked_from_the_cache_is_read_by_one_build_and_no_later_one() {
+    let rig = Rig::new("linked");
+    let made = rig.cache().join("made.erp");
+    std::fs::create_dir_all(rig.cache()).unwrap();
+    std::fs::write(&made, &rig.wide).unwrap();
+    let archives = rig.cache().join(crate::cache::ARCHIVES_DIR);
+    let entry = ArchiveEntry::at(&archives, "abcdef");
+    assert!(entry.keep(&made));
+    let build = |n: usize, after: &dyn Fn(&Path)| {
+        let src = rig.cache().join(format!("overlay/p/build{n}/ring.erp"));
+        std::fs::create_dir_all(src.parent().unwrap()).unwrap();
+        let linked = entry.link(&src).unwrap();
+        after(&src);
+        let mut built = rig.built(n, &src);
+        built.linked.insert(src, linked);
+        fit_frames(&mut built, &rig.cache(), true, &nothing, &|| Ok(())).unwrap();
+        std::fs::read(&built.plan.added["tracks/ring.ERP"]).unwrap()
+    };
+    let first = build(1, &|_| ());
+    let kept = digests_kept(&rig);
+    assert_eq!((kept.len(), rig.kept().len()), (1, 2));
+    assert_eq!(build(2, &|_| ()), first);
+    assert_eq!((digests_kept(&rig).len(), rig.kept().len()), (1, 2));
+
+    // Another digest in the record shows that a build goes by it: it takes the archive for one it has no refit of.
+    let digest = std::fs::read(&kept[0]).unwrap();
+    std::fs::write(&kept[0], "0".repeat(64)).unwrap();
+    assert_eq!(build(3, &|_| ()), first);
+    assert_eq!(rig.kept().len(), 3, "the archive is not read");
+
+    // A later step of the build writes another archive in its place, of the same size and write time.
+    let other = archive(Fragment::new(
+        *b"mesh",
+        rig.data.len() as u64,
+        0,
+        ZSTD,
+        wide_frame(&b"track mash ".repeat(900)),
+    ));
+    let replace = |src: &Path| {
+        let was = std::fs::metadata(src).unwrap().modified().unwrap();
+        std::fs::remove_file(src).unwrap();
+        std::fs::write(src, &other).unwrap();
+        let file = std::fs::File::options().write(true).open(src).unwrap();
+        file.set_modified(was).unwrap();
+    };
+    std::fs::write(&kept[0], &digest).unwrap();
+    assert_ne!(
+        build(4, &replace),
+        first,
+        "it is read, not taken for the linked one"
+    );
+    assert_eq!(build(5, &|_| ()), first);
 }
 
 #[test]

@@ -616,6 +616,7 @@ using Game_EntrantsUi_BuildCharacterRef_t = void *(void *out, const uint8_t *cha
 inline constexpr fn<"Game_EntrantsUi_BuildCharacterRef", Game_EntrantsUi_BuildCharacterRef_t> Game_EntrantsUi_BuildCharacterRef{}; // L2 experimental
 using Game_EntrantsUi_OnCharacterListLoaded_t = int64_t(void *ctx, const void *message);
 inline constexpr fn<"Game_EntrantsUi_OnCharacterListLoaded", Game_EntrantsUi_OnCharacterListLoaded_t> Game_EntrantsUi_OnCharacterListLoaded{}; // L2 experimental
+inline constexpr address<"Game_Entrants_FindDriverStatIdByEntrant"> Game_Entrants_FindDriverStatIdByEntrant{}; // L2 experimental
 inline constexpr address<"Game_EventDispatcher_SendPositionEvent"> Game_EventDispatcher_SendPositionEvent{}; // L2 experimental
 inline constexpr address<"Game_EventListGridSetupComponent_SetupStartingGrid"> Game_EventListGridSetupComponent_SetupStartingGrid{}; // L2 experimental, game::championship::EventListGridSetupComponent::setupStartingGrid
 using Game_EventModifier_SetWheelWetnessGripScale_t = void(void *self, uint8_t driver, float scale);

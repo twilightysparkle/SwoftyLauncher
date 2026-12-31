@@ -3,7 +3,8 @@
 //! `state/cancel-build` asks it to stop at the next safe point.
 
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::Mutex;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
@@ -220,6 +221,40 @@ pub fn check(data: &Path) -> Result<()> {
     }
 }
 
+/// [`check`] for a build that asks before every one of thousands of files: it looks for the request once in a while, as
+/// each look asks the drive.
+#[derive(Debug)]
+pub struct CancelWatch {
+    data: PathBuf,
+    every: Duration,
+    /// When it last looked, and whether the build was asked to stop by then.
+    seen: Mutex<(Option<Instant>, bool)>,
+}
+
+impl CancelWatch {
+    /// How long a request can go unseen: a player doesn't notice it.
+    pub const EVERY: Duration = Duration::from_millis(50);
+
+    pub fn new(data: &Path, every: Duration) -> Self {
+        Self {
+            data: data.to_path_buf(),
+            every,
+            seen: Mutex::new((None, false)),
+        }
+    }
+
+    pub fn check(&self) -> Result<()> {
+        let mut seen = self.seen.lock().unwrap_or_else(|e| e.into_inner());
+        if !seen.1 && seen.0.is_none_or(|at| at.elapsed() >= self.every) {
+            *seen = (Some(Instant::now()), cancel_requested(&self.data));
+        }
+        match seen.1 {
+            true => Err(Error::Cancelled),
+            false => Ok(()),
+        }
+    }
+}
+
 fn now_secs() -> f64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -229,6 +264,31 @@ fn now_secs() -> f64 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_watch_looks_for_a_cancel_once_in_a_while_and_keeps_what_it_found() {
+        use super::{CancelWatch, clear_cancel, request_cancel};
+        use std::time::Duration;
+        let data = std::env::temp_dir().join(format!("swofty-cancel-watch-{}", std::process::id()));
+        std::fs::remove_dir_all(&data).ok();
+        let (rarely, always) = (
+            CancelWatch::new(&data, Duration::from_secs(3600)),
+            CancelWatch::new(&data, Duration::ZERO),
+        );
+        assert!(rarely.check().is_ok() && always.check().is_ok());
+        request_cancel(&data).unwrap();
+        assert!(rarely.check().is_ok(), "it looked just now");
+        assert!(matches!(always.check(), Err(crate::Error::Cancelled)));
+        assert!(
+            CancelWatch::new(&data, Duration::from_secs(3600))
+                .check()
+                .is_err(),
+            "the first check looks"
+        );
+        clear_cancel(&data);
+        assert!(always.check().is_err(), "a build once asked to stop stops");
+        std::fs::remove_dir_all(&data).ok();
+    }
+
     #[test]
     fn a_build_under_a_minute_old_still_counts_its_seconds() {
         let mut build = super::Busy::new("default", Vec::new());

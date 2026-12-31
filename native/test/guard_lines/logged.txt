@@ -98,6 +98,10 @@
 [log career/cutscene_car_guard.cpp]
 [cutscene] %s is not loaded; its driver keeps the parts it was spawned with%s
 
+[log career/cutscene_driver_guard.cpp]
+%s
+[cutscene] driver guard off: %s is not the code it reads
+
 [log career/driver_head_miss_guard.cpp]
 [drivers] %s
 [drivers] menu driver: head group %u is not in the table (a driver with no look record?); it wears the first group

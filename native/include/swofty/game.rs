@@ -11757,6 +11757,11 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Game_Entrants_FindDriverStatIdByEntrant: Binding = Binding {
+        id: "Game_Entrants_FindDriverStatIdByEntrant",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Game_EventDispatcher_SendPositionEvent: Binding = Binding {
         id: "Game_EventDispatcher_SendPositionEvent",
         kind: "func",

@@ -121,6 +121,7 @@ RoomCall room_call(std::string_view capability, std::string_view method)
         // Goes on to race.control's.
         {"", "local_command", RoomCall::open},
         {"", "screen", RoomCall::page},
+        {"", "log", RoomCall::page},
         {"", "page_free", RoomCall::page},
         {SWOFTY_F1M_CAP_GAME, "state", RoomCall::open},
         {SWOFTY_F1M_CAP_GAME, "subscribe", RoomCall::open},

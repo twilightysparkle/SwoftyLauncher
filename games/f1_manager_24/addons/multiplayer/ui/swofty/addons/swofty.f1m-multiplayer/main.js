@@ -622,8 +622,10 @@ define(["./racecontrol", "require", "./mp/index", "./mp/place", "./mp/words"], f
             });
         };
         TRACE = function (line) { tell(line, { at: Date.now(), line: line }); };
+        // These lines name save slots, so they stay out of native.log, which takes no debug lines.
+        var keep = function (line) { (std.log.debug || std.log.info)(line); };
         var say = function (line) {
-            std.log.info("room launch: " + line);
+            keep("room launch: " + line);
             TRACE(line);
         };
         var opens = 0;
@@ -646,7 +648,7 @@ define(["./racecontrol", "require", "./mp/index", "./mp/place", "./mp/words"], f
             fetch: function () { return bridgeCall(bridge, "GET", "/room/launch"); },
             post: function (path, body) { return bridgeCall(bridge, "POST", path, body); },
             api: function () { return seasonsApi(std); },
-            log: function (line) { std.log.info(line); },
+            log: keep,
             trace: say,
             after: function (ms, f) { setTimeout(f, ms); },
             opened: function () { return opens > 0; },

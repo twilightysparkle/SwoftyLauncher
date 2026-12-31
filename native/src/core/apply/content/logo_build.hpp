@@ -236,8 +236,8 @@ struct Result {
     std::set<std::string> empties;
     std::vector<std::string> lines;
     int built = 0, refused = 0;
-    double encode_ms = 0;
-    size_t encodes = 0;
+    double encode_ms = 0, scan_ms = 0;
+    size_t encodes = 0, scanned = 0;
     EncodeStats slices;
     std::map<const Want *, Planned> planned;
 };
@@ -450,6 +450,7 @@ inline bool build(const Env &env, const std::vector<Want> &wants, Result &out)
     for (auto &rel : files)
         if (!opened.count(rel) && !known_empty(rel))
             unread.push_back(rel);
+    auto scan_start = std::chrono::steady_clock::now();
     std::vector<Open> ahead(unread.size());
     std::vector<char> ahead_ok(unread.size(), 0);
     run_parallel(unread.size(), [&](size_t i) {
@@ -463,6 +464,8 @@ inline bool build(const Env &env, const std::vector<Want> &wants, Result &out)
     for (size_t i = 0; i < unread.size(); i++)
         if (ahead_ok[i] && !opened.count(unread[i]))
             adopt(unread[i], std::move(ahead[i]));
+    out.scanned = unread.size();
+    out.scan_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - scan_start).count();
     std::map<std::string, std::vector<const Want *>> by_array;
     for (auto &w : wants)
         by_array[w.array].push_back(&w);

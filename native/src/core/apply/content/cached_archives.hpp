@@ -3,6 +3,7 @@
 #include "core/apply/content/erp_file.hpp"
 #include "core/apply/content/logo_cache.hpp"
 
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -117,6 +118,7 @@ struct Obtained {
     Use use = Use::stock;
     Written written;
     std::string damaged, why;
+    double check_ms = 0;
 };
 
 // Writes the archive to `to`. `resources` is how many it was given to write, left at 0 when that is not known.
@@ -132,7 +134,13 @@ inline Obtained obtain(const std::filesystem::path &dir, const std::string &file
         out.why = file + " is not a plain file name";
         return out;
     }
-    if (may_reuse && reusable(dir, file, records, out.damaged, &out.written)) {
+    auto check = [&out](auto &&fn) {
+        auto start = std::chrono::steady_clock::now();
+        auto found = fn();
+        out.check_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+        return found;
+    };
+    if (may_reuse && check([&] { return reusable(dir, file, records, out.damaged, &out.written); })) {
         out.use = Use::reused;
         return out;
     }
@@ -140,7 +148,7 @@ inline Obtained obtain(const std::filesystem::path &dir, const std::string &file
     uint64_t resources = 0;
     if (!compose(path, resources, out.why))
         return out;
-    std::string bad = fault(path, nullptr, &out.written);
+    std::string bad = check([&] { return fault(path, nullptr, &out.written); });
     if (bad.empty() && resources && out.written.count != resources)
         bad = "it holds " + std::to_string(out.written.count) + " resources and " + std::to_string(resources) + " were written";
     if (bad.empty()) {

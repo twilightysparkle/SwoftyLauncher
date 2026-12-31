@@ -38,6 +38,31 @@ impl StoodIn {
     }
 }
 
+/// A file linked to an archive of the cache, which had the size and checksum it was kept with then.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Linked {
+    /// Names the archive's bytes: the key it is kept under, which says what it was made from, its size and its checksum.
+    pub(crate) bytes: String,
+    times: Option<Times>,
+    len: u64,
+    /// The archive's own number on its volume, which another file in its place never has while the cache keeps it.
+    id: Option<(u64, u128)>,
+}
+
+impl Linked {
+    /// Whether `path`, with the size and times it has now, is still the file that was linked. Its number has to match
+    /// too: a file put in its place within one step of the clock can have the same times. One whose number can't be told
+    /// counts as another file. A write into the file itself with the same size and times goes unnoticed, but it would
+    /// change the archive in the cache too, which nothing may do.
+    pub(crate) fn untouched(&self, path: &Path, len: u64, now: Option<Times>) -> bool {
+        now.is_some()
+            && self.times == now
+            && self.len == len
+            && self.id.is_some()
+            && self.id == crate::platform::disk::file_id(path)
+    }
+}
+
 impl ArchiveEntry {
     pub fn at(dir: &Path, key: &str) -> Self {
         Self {
@@ -57,6 +82,23 @@ impl ArchiveEntry {
     /// kept with; false when there is none, its bytes changed or it cannot link.
     pub fn link_to(&self, out: &Path) -> bool {
         self.link_summed(out, sum)
+    }
+
+    /// [`ArchiveEntry::link_to`], saying what it linked.
+    pub(crate) fn link(&self, out: &Path) -> Option<Linked> {
+        let mut had = None;
+        let linked = self.link_summed(out, |path| {
+            had = sum(path);
+            had
+        });
+        let Sum { len, crc } = had.filter(|_| linked)?;
+        let key = self.path.file_stem()?.to_str()?;
+        Some(Linked {
+            bytes: format!("{key}|{len}|{crc}"),
+            times: times_of(out),
+            len,
+            id: crate::platform::disk::file_id(out),
+        })
     }
 
     /// [`ArchiveEntry::link_to`] with the size and checksum the archive has now from `sum`, which a caller that
@@ -211,6 +253,29 @@ pub(crate) fn kept_archives(dir: &Path) -> Vec<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn another_file_with_the_times_of_a_linked_one_is_not_taken_for_it() {
+        let dir = std::env::temp_dir().join(format!("swofty-archive-linked-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(&dir).unwrap();
+        let written = dir.join("written.erp");
+        std::fs::write(&written, b"ring").unwrap();
+        let entry = ArchiveEntry::at(&dir.join("cache"), "ab12cd");
+        assert!(entry.keep(&written));
+        let out = dir.join("one.erp");
+        let linked = entry.link(&out).unwrap();
+        assert!(linked.untouched(&out, 4, linked.times));
+        assert!(!linked.untouched(&out, 5, linked.times), "another size");
+        assert!(!linked.untouched(&out, 4, None), "times that can't be told");
+        std::fs::remove_file(&out).unwrap();
+        std::fs::write(&out, b"king").unwrap();
+        assert!(
+            !linked.untouched(&out, 4, linked.times),
+            "within one step of the clock"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
 
     #[test]
     fn a_kept_archive_links_out_only_while_it_has_the_size_and_checksum_it_was_kept_with() {

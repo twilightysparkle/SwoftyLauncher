@@ -15,8 +15,9 @@ use super::digests;
 use super::files::{cached_edit_linked, identity};
 use super::tracks::Tracks;
 use super::{Built, Pipeline};
-use crate::cache::archive_entry::{self, ArchiveEntry};
+use crate::cache::archive_entry::{self, ArchiveEntry, Linked};
 use crate::game_folder::baseline::hex;
+use crate::parallel::{LOOKING, over_files};
 use crate::{Error, Result, io_err};
 
 /// `0` leaves the archives' zstd frames as the addons ship them.
@@ -125,10 +126,18 @@ enum Contents {
 /// theirs anew each time, and one with nothing to pack also by its size and write time, which a link keeps, so
 /// a later build does not open it. The digest of one that stays where it is, as a track's placed archive does, is
 /// kept by its path, size, write time and change time, which moves with every write, so a later build does not read
-/// it again. A file a build hook wrote is known by its data up to the build hash's limit
+/// it again. An archive this build `linked` from the archive cache changed its change time just then, so its digest is
+/// kept by what names its bytes there. A file a build hook wrote is known by its data up to the build hash's limit
 /// for one, and above it as the other files of the folder it is in. `read` counts the bytes of the files read
 /// in full.
-fn contents(src: &Path, cache: &Path, archives: &Path, name: &str, read: &mut u64) -> Result<Contents> {
+fn contents(
+    src: &Path,
+    linked: Option<&Linked>,
+    cache: &Path,
+    archives: &Path,
+    name: &str,
+    read: &mut u64,
+) -> Result<Contents> {
     let unreadable = || Error::Other(format!("{} can't be read", src.display()));
     let meta = std::fs::metadata(src).map_err(io_err(src))?;
     let hook = cache.parent().is_some_and(|root| hook_written(root, src));
@@ -153,11 +162,15 @@ fn contents(src: &Path, cache: &Path, archives: &Path, name: &str, read: &mut u6
         return Ok(Contents::Nothing { earlier: true });
     }
     let times = digests::times(src, &meta);
-    let seen = times.zip(src.to_str()).map(|(t, path)| {
+    let linked = linked.filter(|l| l.untouched(src, meta.len(), times));
+    let by_link = linked.map(|l| frames_key(&format!("linked|{}", l.bytes), name));
+    let by_times = || {
+        let (t, path) = times.zip(src.to_str())?;
         let path = digests::key(path, cfg!(windows));
         let id = format!("read|{path}|{}|{}|{}", meta.len(), t.modified, t.changed);
-        frames_key(&id, name)
-    });
+        Some(frames_key(&id, name))
+    };
+    let seen = by_link.or_else(by_times);
     if let Some(key) = &seen
         && let Ok(digest) = std::fs::read_to_string(record(archives, key))
         && digest.len() == 64
@@ -187,7 +200,7 @@ fn contents(src: &Path, cache: &Path, archives: &Path, name: &str, read: &mut u6
     *read += meta.len();
     let digest = hex(&digest.finalize());
     if let (Some(key), Some(t)) = (seen, times)
-        && digests::settled(&t, digests::SETTLED)
+        && (linked.is_some() || digests::settled(&t, digests::SETTLED))
         && digests::times_of(src) == Some(t)
     {
         let seen = record(archives, &key);
@@ -219,6 +232,7 @@ pub(super) struct Refits {
 /// An archive of the plan to look at.
 struct Job {
     src: PathBuf,
+    linked: Option<Linked>,
     out: PathBuf,
     name: String,
     shown: String,
@@ -328,7 +342,12 @@ fn one(
     go_on: &mut dyn FnMut(usize, usize) -> bool,
 ) -> Done {
     let Job {
-        src, out, name, len, ..
+        src,
+        linked,
+        out,
+        name,
+        len,
+        ..
     } = job;
     let mut made = Done::default();
     let archives = cache.join(crate::cache::ARCHIVES_DIR);
@@ -360,7 +379,7 @@ fn one(
             return made;
         }
     }
-    let id = match contents(src, cache, &archives, name, &mut made.read) {
+    let id = match contents(src, linked.as_ref(), cache, &archives, name, &mut made.read) {
         Ok(Contents::Known(id)) => id,
         Ok(Contents::Nothing { earlier }) => {
             made.earlier = earlier;
@@ -552,7 +571,11 @@ pub(super) fn fit_frames_ahead(
     cancel: &dyn Fn() -> Result<()>,
 ) -> Result<Refits> {
     let Built {
-        plan, overlay, lines, ..
+        plan,
+        overlay,
+        lines,
+        linked,
+        ..
     } = built;
     if !on {
         lines.push(format!("frames: left as they are, {OFF_ENV}=0"));
@@ -561,13 +584,20 @@ pub(super) fn fit_frames_ahead(
     let started = Instant::now();
     let erp = |rel: &str| rel.to_ascii_lowercase().ends_with(".erp");
     let mut taken = HashSet::new();
-    let jobs: Vec<Job> = plan
+    let archives: Vec<(&String, &PathBuf)> = plan
         .data
         .iter()
         .chain(plan.added.iter())
         .filter(|(rel, _)| erp(rel))
+        .collect();
+    let lens = over_files(&archives, LOOKING, |(_, src)| {
+        std::fs::metadata(src).map_or(0, |m| m.len())
+    });
+    let jobs: Vec<Job> = archives
+        .into_iter()
+        .zip(lens)
         .enumerate()
-        .map(|(at, (rel, src))| {
+        .map(|(at, ((rel, src), len))| {
             let (name, shown) = match owner(rel, src) {
                 Some(o) => (format!("{}: {rel}", o.addon), o.shown),
                 None => (rel.clone(), rel.clone()),
@@ -580,10 +610,11 @@ pub(super) fn fit_frames_ahead(
             };
             Job {
                 src: src.clone(),
+                linked: linked.get(src).cloned(),
                 out,
                 name,
                 shown,
-                len: std::fs::metadata(src).map_or(0, |m| m.len()),
+                len,
             }
         })
         .collect();
@@ -651,7 +682,7 @@ mod tests {
             hash: [0; 16],
         };
         std::fs::write(&src, archive_of(vec![resource])).unwrap();
-        let look = || contents(&src, &cache, &archives, "a.erp", &mut 0);
+        let look = || contents(&src, None, &cache, &archives, "a.erp", &mut 0);
         assert!(matches!(look(), Ok(Contents::Nothing { earlier: false })));
         assert!(matches!(look(), Ok(Contents::Nothing { earlier: true })));
         zero_in_place(&src, 0);

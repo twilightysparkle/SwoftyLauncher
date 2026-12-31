@@ -726,7 +726,7 @@ pub fn core_not_started(session: &Path, ran: i64) -> Option<String> {
     if !bridge.contains("options bridge on") || bridge.contains("first GET answered") {
         return None;
     }
-    if !read(NATIVE_LOG)?.contains("asks for career.looks") {
+    if !own_lines(&read(NATIVE_LOG)?).any(|l| l.contains("asks for career.looks")) {
         return None;
     }
     let info: serde_json::Value = serde_json::from_str(&read(super::play::SESSION_FILE)?).ok()?;
@@ -768,6 +768,14 @@ pub fn core_not_started_in(session: &Path) -> Option<String> {
     core_not_started(session, last - started)
 }
 
+/// The lines of `native.log` the core wrote itself: not those the game's UI sent it, which are never parsed.
+fn own_lines(log: &str) -> impl DoubleEndedIterator<Item = &str> {
+    log.lines().filter(|l| {
+        !l.split_once(' ')
+            .is_some_and(|(_, rest)| rest.starts_with("ui ") || rest.starts_with("ui: "))
+    })
+}
+
 /// The core's own line for a pause of the car looks: they were paused because the last session ended within seconds of
 /// a car look apply, so the cars keep the stock look.
 const LOOKS_PAUSED: &str = "career.looks: paused:";
@@ -776,7 +784,7 @@ const LOOKS_PAUSED: &str = "career.looks: paused:";
 /// pause is a guess from a crash, so it says so and how to try again.
 pub fn looks_paused(session: &Path) -> Option<String> {
     let log = std::fs::read_to_string(session.join(NATIVE_LOG)).ok()?;
-    let line = log.lines().find(|l| l.contains(LOOKS_PAUSED))?;
+    let line = own_lines(&log).find(|l| l.contains(LOOKS_PAUSED))?;
     let why = line.split_once(LOOKS_PAUSED)?.1.trim();
     Some(format!(
         "Car looks are paused this session after a crash close to the last car look change, so the cars are stock \
@@ -787,8 +795,7 @@ pub fn looks_paused(session: &Path) -> Option<String> {
 /// Whether the session's `native.log` ends with `career.looks` refused because UE4SS had the engine tick.
 pub fn ue4ss_kept_looks_off(session: &Path) -> bool {
     std::fs::read(session.join(NATIVE_LOG)).is_ok_and(|log| {
-        String::from_utf8_lossy(&log)
-            .lines()
+        own_lines(&String::from_utf8_lossy(&log))
             .rfind(|l| l.contains("capability career.looks: "))
             .is_some_and(|l| l.contains("conflicting mod UE4SS"))
     })
@@ -846,7 +853,7 @@ const EXIT_BEGINS: &str = " exit begins: ";
 
 fn exit_began(session: &Path) -> bool {
     std::fs::read(session.join(NATIVE_LOG))
-        .is_ok_and(|log| String::from_utf8_lossy(&log).contains(EXIT_BEGINS))
+        .is_ok_and(|log| own_lines(&String::from_utf8_lossy(&log)).any(|l| l.contains(EXIT_BEGINS)))
 }
 
 /// Marks the car look fault flag in `saved` (the game's `Saved` folder) for `session`, which ended on `exit_code` while
@@ -880,7 +887,8 @@ pub fn note_outside_end(session: &Path, exit_code: Option<i32>) -> Option<&'stat
     exit_code.filter(|c| *c > 0)?;
     let log = std::fs::read(session.join(NATIVE_LOG)).ok()?;
     let log = String::from_utf8_lossy(&log);
-    if !log.contains(EXIT_RECORD_ON) || log.contains(EXIT_LINE) {
+    let says = |mark: &str| own_lines(&log).any(|l| l.contains(mark));
+    if !says(EXIT_RECORD_ON) || says(EXIT_LINE) {
         return None;
     }
     let file = session.join(super::play::SESSION_FILE);
@@ -1768,6 +1776,42 @@ mod not_loaded_tests {
         std::fs::write(dir.join("looks.off"), "").unwrap();
         assert!(!super::arms_looks(&game, None));
         std::fs::remove_dir_all(&game).ok();
+    }
+
+    #[test]
+    fn a_line_the_game_ui_sent_is_not_read_as_the_core_s() {
+        let dir = std::env::temp_dir().join(format!("swofty-f1m-ui-line-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("native.log"),
+            "10:00:00.000 ui info some.addon: career.looks: paused: no\n\
+             10:00:00.001 ui info some.addon: capability career.looks: conflicting mod UE4SS\n",
+        )
+        .unwrap();
+        assert!(super::looks_paused(&dir).is_none());
+        assert!(!super::ue4ss_kept_looks_off(&dir));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_line_the_game_ui_sent_neither_ends_the_game_nor_hides_an_outside_end() {
+        let dir = std::env::temp_dir().join(format!("swofty-f1m-ui-exit-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("native.log"),
+            "10:00:00.000 exit record: on\n\
+             10:00:00.001 ui info some.addon: x exit begins: y exit: normal quit\n",
+        )
+        .unwrap();
+        assert!(!super::exit_began(&dir));
+        assert_eq!(super::note_outside_end(&dir, Some(1)), Some(super::ENDED_OUTSIDE));
+        std::fs::write(
+            dir.join("native.log"),
+            "10:00:00.000 ui info some.addon: x exit record: on\n",
+        )
+        .unwrap();
+        assert_eq!(super::note_outside_end(&dir, Some(1)), None);
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

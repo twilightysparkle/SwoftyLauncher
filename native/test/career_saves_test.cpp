@@ -4,6 +4,7 @@
 #include "core/career/calendar_needs_logic.hpp"
 #include "core/career/career_look_logic.hpp"
 #include "core/career/career_saves_logic.hpp"
+#include "core/career/grid_needs_logic.hpp"
 #include "core/career/save_splice_logic.hpp"
 #include "core/career/sponsor_codes_logic.hpp"
 
@@ -15,6 +16,7 @@
 #include <fstream>
 #include <map>
 #include <set>
+#include <type_traits>
 #include <vector>
 
 namespace cn = career::calendar_needs;
@@ -27,6 +29,61 @@ static void expect(bool ok, const std::string &what)
 {
     printf("%s: %s\n", ok ? "ok  " : "FAIL", what.c_str());
     fails += !ok;
+}
+
+static void grid_drivers()
+{
+    namespace gn = career::grid_needs;
+    constexpr uintptr_t ENTITY = 0x100000, ROWS = 0x200000;
+    const gn::Entrants layout{0x10, 0x18, 0x10, 0x0, 0x8};
+    std::map<uintptr_t, uint32_t> words;
+    uint64_t end = ROWS;
+    auto row = [&](uint32_t driver, uint32_t vehicle) {
+        words[uintptr_t(end)] = driver;
+        words[uintptr_t(end) + 8] = vehicle;
+        end += 0x10;
+    };
+    auto read = [&](uintptr_t at, auto &v) {
+        if (at == ENTITY + 0x10 || at == ENTITY + 0x18) {
+            v = static_cast<std::remove_reference_t<decltype(v)>>(at == ENTITY + 0x10 ? ROWS : end);
+            return true;
+        }
+        if (!words.count(at))
+            return false;
+        v = static_cast<std::remove_reference_t<decltype(v)>>(words[at]);
+        return true;
+    };
+    row(321u << 16, 5u << 16);
+    row(410u << 16, 6u << 16);
+    row(14u << 16, 7u << 16);
+    row(327u << 16, gn::NO_KEY << 16);
+    row((353u << 16) | 1, 8u << 16);
+    auto grid = gn::drivers(ENTITY, layout, read);
+    expect(grid && *grid == std::set<int64_t>{14, 321, 410}, "the grid is the database drivers with a car");
+
+    const std::string ids = R"({"ids":{"driver.identity":{"a.s2013/webber":{"id":321},"a.s2014/sutil":{"id":327},)"
+                            R"("a.prog/webber":{"id":900}}},"careers":{"c:1":{"driver.identity":{"a.pinned/x":410}}}})";
+    const auto registry = gn::registry_owners(ids, "c:1");
+    const auto rows = cn::row_owners(R"({"rows":{"a.rows/entrants.drivers.driver/y":{"id":14}}})", "p", gn::ROWS);
+    expect(rows.has_value(), "row-ids.json reads");
+    const std::set<std::string> all{"a.s2013", "a.pinned", "a.rows"};
+    expect(gn::addons(*grid, registry, *rows, all) == all, "with every addon on, each grid driver names its own");
+    expect(gn::addons(*grid, registry, *rows, {}) == all, "with them off the ids still name them");
+    expect(gn::addons({900, 2}, registry, *rows, all) == std::set<std::string>{"a.prog"},
+           "a career on its mode's own drivers names no season, and a stock driver nothing");
+    words.erase(ROWS + 8);
+    expect(!gn::drivers(ENTITY, layout, read), "a grid that does not read says nothing");
+
+    cs::Index ix;
+    ix.load("");
+    ix.grid("m:1", {"a.s2013", "a.s2014"});
+    ix.grid("m:1", {"a.s2014"});
+    const std::string once = ix.to_json();
+    expect(once.find("a.s2013") == std::string::npos && once.find("a.s2014") != std::string::npos,
+           "an addon whose drivers left the grid is dropped");
+    expect(once.find("addons") == std::string::npos, "grid drivers are not needs");
+    ix.grid("m:1", {});
+    expect(ix.to_json().find("grid") == std::string::npos, "a grid with no addon drivers keeps no list");
 }
 
 static void index_model()
@@ -956,6 +1013,7 @@ static void mid_session_loads()
 int main()
 {
     index_model();
+    grid_drivers();
     missing_and_back();
     slot_list();
     online_careers();

@@ -33,7 +33,8 @@ pub use list::{
     date_text, list_save, resume_list_for, resume_rows, save_file_careers, wanted as resume_list_wanted,
 };
 pub use play::{
-    dates_line, in_save_of, look_line, missing, missing_looks, needing, play_line, stop_line, unowned_line,
+    dates_line, in_save_of, look_line, missing, missing_grid, missing_looks, needing, play_line, stop_line,
+    unowned_line,
 };
 pub use record::{Built, lost_cars, record_cars, record_session, refresh_versions};
 pub use resume::{

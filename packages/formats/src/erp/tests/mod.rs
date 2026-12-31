@@ -268,6 +268,14 @@ fn reads_matching_resources_from_a_file() {
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].fragments[0].data().unwrap(), b"!pkg sample payload");
     assert!(Erp::read_matching(&path, |_| false).unwrap().is_empty());
+
+    let file = ErpFile::open(&path).unwrap();
+    let mut from = file.reader().unwrap();
+    for res in file.erp.resources.iter().chain(file.erp.resources.iter().rev()) {
+        let (kept_open, alone) = (file.load_with(&mut from, res).unwrap(), file.load(res).unwrap());
+        assert_eq!(format!("{kept_open:?}"), format!("{alone:?}"));
+    }
+    drop(from);
     std::fs::remove_file(&path).ok();
 }
 

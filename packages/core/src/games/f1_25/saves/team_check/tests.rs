@@ -419,6 +419,19 @@ fn a_recovery_on_a_full_disk_leaves_no_profile_and_no_save() {
 }
 
 #[test]
+fn a_version_that_holds_only_a_steam_leftover_is_not_recovered() {
+    let (data, _, id, _) = versioned("recover-leftover");
+    let vault = Vault::open(&data, "launcher-default").unwrap();
+    let mut version = vault.find(&id).unwrap();
+    version.files.truncate(1);
+    version.files[0].name = "profile/NXDSMWW.BWW.stmp".into();
+    let manifest = vault.dir.join("snapshots").join(format!("{id}.json"));
+    crate::write_json(&manifest, &version).unwrap();
+    assert!(recover_into_profile(&data, "launcher-default", &id, 200).is_err());
+    no_trace(&data);
+}
+
+#[test]
 fn a_recovery_takes_the_next_name_when_one_is_taken() {
     let (data, _, id, _) = versioned("recover-taken");
     crate::store::Store::new(data.clone())

@@ -323,6 +323,74 @@ power::component_rules.layer(power::component_rules["game/components_26"], [](po
 });
 ```
 
+## Where an engine value sits
+
+| To change | Edit | Status |
+|---|---|---|
+| Power against engine speed | [`engine.revs_power_spline`](/std/systems/car-physics#typed-sections) of a handling record | Ready |
+| The rev limit | `engine.limiter_rotation_rate` there | Ready |
+| Fuel use, power and revs per fuel mix | `fuel_ecu.*` there, or the live fields of the same names | Ready |
+| Power for one car or one session | [`engine.power_scale`](/std/systems/car-physics#car-profiles) in a car profile or a live layer | Ready |
+| Wear while driving | `engine.pu_wear_scale` and the `engine.wear_*` [live fields](/std/systems/car-physics#fields) | Ready |
+| Rev lights | [the `entrants.engines` row](/std/systems/car-physics#rev-lights) of the vehicle | Ready |
+| Parts per season, career wear, grid drops | [the component set](#the-component-set-in-the-game-database) | Database operation, not tested in game |
+
+## The component set in the game database
+
+Until `power::component_rules` ships, a [database operation](/reference/ops/database) can change the rows behind it. They are in `engine_management.components`: the row `25` for `season_2025` with seven parts and the row `26` for `season_2026` with six (no `mguh`). The stock values:
+
+| Part | Per season, 2025 | Per season, 2026 | First drop | Wear rate, player | Wear rate, AI in a race |
+|---|---|---|---|---|---|
+| `ice` | 4 | 4 | 10 | 0.0010 to 0.0019 | 0.0013 to 0.0016 (2026: 0.0010 to 0.0019) |
+| `tc` | 4 | 4 | 10 | 0.0011 to 0.0013 | the same |
+| `mguh` | 4 | – | 10 | 0.0007 to 0.0018 | the same |
+| `mguk` | 4 | 3 | 10 | 0.0004 to 0.0013 | the same |
+| `es` | 2 | 3 | 10 | 0.0003 to 0.0011 | the same |
+| `ce` | 2 | 3 | 10 | 0.0002 to 0.0008 | the same |
+| `gearbox` | 24 | 24 | 5 | 0.0013 to 0.0016 | the same |
+
+| Field | Meaning |
+|---|---|
+| `allocation` | Parts a driver may use in a season before a grid drop |
+| `first_new_grid_drop`, `subsequent_grid_drop`, `parc_ferme_grid_drop` | Places for the first part over the allocation, for each one after it (5), and for a change under parc fermé (22). Each part has its own three values |
+| `wear_rates.human_min`, `.human_max` | The range the player's wear is drawn from |
+| `wear_rates.ai_race_min`, `.ai_race_max`, `.ai_pq_min`, `.ai_pq_max` | The same for AI cars, in a race and in practice and qualifying |
+| `requires_wear_warning`, `should_replace`, `is_worn` | Wear at which the part is reported (0.75), should be changed (0.9) and is used up (1.0) |
+| `event_sessions.*` | The sessions the part counts for. The gearbox is off in `p1` and `p2` |
+
+Three more tables in `engine_management` belong to it:
+
+- `wear_rate_scalars`: one factor per race length, higher for a short race: 3.5 up to 5 laps, 2.75 for 9 to 20 laps and for 25%, 2 for 35% and 50%, 1.25 for 100%.
+- `driver_wear_rates`: a factor per driver for the power unit (`component_percentage`) and the gearbox (`gearbox_percentage`), 0.735 to 1.23. The 21 rows are an older field: Ricciardo, Vettel and Latifi have one, Piastri and Antonelli don't.
+- `weekends`: `random_component_swap_chance` for each of 24 weekends, 0.02 to 0.08.
+
+This example gives every 2026 driver five combustion engines instead of four, and halves the drop for the sixth:
+
+```json
+{
+  "ops": [
+    { "op": "set", "select": "engine_management.components.components[_metadata_=26].component[_metadata_=ice]",
+      "field": "allocation", "value": "5" },
+    { "op": "set", "select": "engine_management.components.components[_metadata_=26].component[_metadata_=ice]",
+      "field": "first_new_grid_drop", "value": "5" }
+  ]
+}
+```
+
+- **It counts for every career of that season.** The game picks the set by season only, so an addon that needs its own rules for one career still waits for `power::component_rules`.
+- **Keep the seven and six part rows.** Change values; don't remove a row.
+- The table meanings come from the field names and the stock values. The code that reads the tables and hands out the grid drops is read ([below](#functions)). No value here has been changed in game yet.
+
+### Functions
+
+Names from the knowledge base, all L2, absolute addresses for the build with SHA-256 `d873a1c8…`:
+
+| Address | Name | What it does |
+|---|---|---|
+| `0x1411cb150` | `Car_Read_WearRatesConfig` | Reads the component sets, `driver_wear_rates` and `weekends` |
+| `0x1411d00e0` | `Game_EngineMgmt_AddPartInstance` | Fits a new part, with a grid drop over the limit |
+| `0x1411d0740` | `Game_EngineMgmt_AddGridPenalty` | Hands out the grid drop: engine part, gearbox or parc fermé change |
+
 ## Events and operations
 
 ```cpp

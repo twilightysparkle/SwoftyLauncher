@@ -18,6 +18,7 @@ use swofty_formats::pkg::{Node, Pkg};
 use super::grid;
 use super::place::WORLD_FALLBACKS;
 use crate::Result;
+use crate::parallel::{in_parallel, readers};
 
 pub const FILE: &str = "track-facts.json";
 pub const VERSION: u32 = 1;
@@ -430,9 +431,31 @@ fn ai_placed(code: &str, placed: &[String]) -> BTreeSet<String> {
         .collect()
 }
 
-fn stamp(hasher: &mut Sha256, path: &Path) {
+fn stamp(path: &Path) -> String {
     let (len, mtime) = std::fs::metadata(path).map_or((0, None), |m| (m.len(), m.modified().ok()));
-    hasher.update(format!("{}|{len}|{mtime:?};", path.display()));
+    format!("{}|{len}|{mtime:?};", path.display())
+}
+
+/// Each file's stamp and each stock track's AI folders as a scan first saw them, so that its inputs and the key that
+/// later skips it name one state: a file changed while the scan runs is read again by the next build.
+#[derive(Default)]
+struct Seen {
+    files: HashMap<PathBuf, String>,
+    ai: HashMap<String, BTreeSet<String>>,
+}
+
+impl Seen {
+    fn file(&mut self, path: &Path) -> &str {
+        self.files
+            .entry(path.to_path_buf())
+            .or_insert_with(|| stamp(path))
+    }
+
+    fn ai(&mut self, scan: &Scan, code: &str) -> &BTreeSet<String> {
+        self.ai
+            .entry(code.to_owned())
+            .or_insert_with(|| ai_on_disk(&scan.game.join(TRACKS_DIR).join(code).join("ai")))
+    }
 }
 
 /// Like [`stamp`], but the same for every hard link of a file: each build has a folder of its own and links the
@@ -440,7 +463,7 @@ fn stamp(hasher: &mut Sha256, path: &Path) {
 /// the drive tells no file number.
 fn stamp_file(hasher: &mut Sha256, path: &Path) {
     let Some((volume, id)) = crate::platform::disk::file_id(path) else {
-        return stamp(hasher, path);
+        return hasher.update(stamp(path));
     };
     let (len, mtime) = std::fs::metadata(path).map_or((0, None), |m| (m.len(), m.modified().ok()));
     hasher.update(format!("file {volume:x} {id:x}|{len}|{mtime:?};"));
@@ -475,6 +498,63 @@ pub struct WorldsCache {
     /// A line for each archive the last scan could not read. The tracks that read it are not kept.
     #[serde(skip)]
     pub failed: Vec<String>,
+    /// What the last scan looked at, unless an archive could not be read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub looked: Option<Looked>,
+}
+
+/// What a scan's `inputs` came from, so that a build whose files are the same knows it without reading its database and
+/// opening its tracks' archives again.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Looked {
+    /// The facts' `inputs`.
+    inputs: String,
+    /// The game-folder paths of the worlds each stock track can have, by its code: the database names them.
+    stock: BTreeMap<String, Vec<String>>,
+    /// Of all the scan's inputs, by the files' paths, sizes and write times.
+    key: String,
+}
+
+impl Looked {
+    fn new(scan: &Scan, inputs: &str, stock: BTreeMap<String, Vec<String>>, seen: &mut Seen) -> Self {
+        Self {
+            inputs: inputs.to_owned(),
+            key: Self::key(scan, &stock, seen),
+            stock,
+        }
+    }
+
+    fn key(scan: &Scan, stock: &BTreeMap<String, Vec<String>>, seen: &mut Seen) -> String {
+        let mut h = Sha256::new();
+        h.update(format!("{VERSION}|{SCAN_REV}|{};", scan.profile));
+        h.update(seen.file(&scan.db));
+        match &scan.edits {
+            Some(edits) => h.update(seen.file(edits)),
+            None => h.update("no edits;"),
+        }
+        for (code, files) in stock {
+            for rel in files {
+                h.update(seen.file(&(scan.file)(rel)));
+            }
+            let ai = seen.ai(scan, code);
+            h.update(format!("{code} ai {ai:?};"));
+        }
+        h.update(format!("placed {:?};", scan.placed));
+        for a in &scan.added {
+            h.update(format!("{a:?};"));
+            h.update(seen.file(&a.shipped));
+            h.update(seen.file(&a.placed));
+        }
+        crate::game_folder::baseline::hex(&h.finalize())
+    }
+
+    /// Whether `facts` are those of the build `scan` describes.
+    fn still(&self, scan: &Scan, facts: &Facts) -> bool {
+        facts.version == VERSION
+            && facts.profile == scan.profile
+            && facts.inputs == self.inputs
+            && self.key == Self::key(scan, &self.stock, &mut Seen::default())
+    }
 }
 
 /// The cache's path in the data folder.
@@ -593,8 +673,43 @@ fn all_worlds(
         .collect()
 }
 
+/// What the archives of an added track say. An archive that can't be read leaves a line on why.
+struct OpenedTrack {
+    /// The database row of the track, or of the one it is made from.
+    row: usize,
+    ai: std::result::Result<BTreeSet<String>, String>,
+    stand_ins: std::result::Result<BTreeMap<String, String>, String>,
+}
+
+/// Opens the archives of `added`, several at once where every drive reads from many places at no cost; `None` for a
+/// track without a row in `codes`.
+fn open_added(added: &[Added], codes: &[(usize, String)]) -> Vec<Option<OpenedTrack>> {
+    let folders: BTreeSet<&Path> = added
+        .iter()
+        .flat_map(|a| [a.placed.parent(), a.shipped.parent()])
+        .flatten()
+        .collect();
+    in_parallel(added, readers(folders), |a| {
+        let (row, _) = codes
+            .iter()
+            .find(|(_, c)| *c == a.code)
+            .or_else(|| codes.iter().find(|(_, c)| Some(c) == a.base.as_ref()))?;
+        let placed = ErpFile::open(&a.placed).map_err(|e| unread(&a.placed, &e));
+        Some(OpenedTrack {
+            row: *row,
+            ai: placed.map(|p| ai_of_names(&a.code, p.erp.resources.iter().map(|r| r.name.as_str()))),
+            stand_ins: stand_ins(&a.code, &a.shipped),
+        })
+    })
+}
+
 /// The facts for the build `scan` describes, or `None` when `previous` holds the same inputs.
 pub fn facts(scan: &Scan, previous: Option<&Facts>, cache: &mut WorldsCache) -> Result<Option<Facts>> {
+    let mut seen = Seen::default();
+    seen.file(&scan.db);
+    if let Some(edits) = &scan.edits {
+        seen.file(edits);
+    }
     let bytes = std::fs::read(&scan.db).map_err(crate::io_err(&scan.db))?;
     let mut gvdb = Gvdb::parse(&bytes)?;
     let mut hasher = Sha256::new();
@@ -603,7 +718,7 @@ pub fn facts(scan: &Scan, previous: Option<&Facts>, cache: &mut WorldsCache) -> 
     {
         let n = with_edits(&mut gvdb, &assets);
         hasher.update(format!("edits {n};"));
-        stamp(&mut hasher, edits);
+        hasher.update(seen.file(edits));
     }
     let db = Keyed::new(&gvdb);
     let grid_size = grid::grid_size(&gvdb);
@@ -612,14 +727,19 @@ pub fn facts(scan: &Scan, previous: Option<&Facts>, cache: &mut WorldsCache) -> 
     let layers: Vec<Layer> = rows.into_iter().map(|(l, _)| l).collect();
     let codes = track_codes(&db);
     hasher.update(format!("grid {grid_size};"));
-    stamp(&mut hasher, &scan.db);
+    hasher.update(seen.file(&scan.db));
     let mut jobs: Vec<Job> = Vec::new();
     let mut rows: BTreeMap<String, usize> = BTreeMap::new();
+    let mut stock: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for (row, code) in &codes {
         if scan.added.iter().any(|a| a.code == *code) {
             continue;
         }
-        let common = (scan.file)(&stock_world_file(code, "common"));
+        let common = stock_world_file(code, "common");
+        let looked = stock.entry(code.clone()).or_insert_with(|| vec![common.clone()]);
+        let common = (scan.file)(&common);
+        seen.file(&common);
+        seen.ai(scan, code);
         if !common.is_file() {
             continue;
         }
@@ -629,12 +749,14 @@ pub fn facts(scan: &Scan, previous: Option<&Facts>, cache: &mut WorldsCache) -> 
                 continue;
             };
             let p = (scan.file)(&at);
+            seen.file(&p);
+            looked.push(at);
             if p.is_file() && !files.contains(&p) {
                 files.push(p);
             }
         }
         for p in &files {
-            stamp(&mut hasher, p);
+            hasher.update(seen.file(p));
         }
         rows.insert(code.clone(), *row);
         jobs.push(Job {
@@ -646,52 +768,64 @@ pub fn facts(scan: &Scan, previous: Option<&Facts>, cache: &mut WorldsCache) -> 
     }
     let mut ai: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for job in &jobs {
-        let mut found = ai_on_disk(&scan.game.join(TRACKS_DIR).join(&job.code).join("ai"));
+        let mut found = seen.ai(scan, &job.code).clone();
         found.extend(ai_placed(&job.code, &scan.placed));
         hasher.update(format!("{} ai {found:?};", job.code));
         ai.insert(job.code.clone(), found);
     }
-    for a in &scan.added {
-        stamp(&mut hasher, &a.shipped);
-        stamp(&mut hasher, &a.placed);
+    // Both keys before the archives are opened, as for the inputs: what a job caches is under what was there first.
+    let keys: Vec<String> = scan
+        .added
+        .iter()
+        .map(|a| {
+            seen.file(&a.shipped);
+            seen.file(&a.placed);
+            job_key(&a.code, &[a.placed.clone(), a.shipped.clone()], &worlds)
+        })
+        .collect();
+    for ((a, key), opened) in scan.added.iter().zip(keys).zip(open_added(&scan.added, &codes)) {
+        hasher.update(seen.file(&a.shipped));
+        hasher.update(seen.file(&a.placed));
         hasher.update(format!("{} ui {:?};", a.code, a.ui_lists));
         hasher.update(format!("{} video {:?};", a.code, a.video));
         let placed_ai = ai_placed(&a.code, &scan.placed);
         hasher.update(format!("{} ai {placed_ai:?};", a.code));
-        let row = codes
-            .iter()
-            .find(|(_, c)| *c == a.code)
-            .or_else(|| codes.iter().find(|(_, c)| Some(c) == a.base.as_ref()));
-        let Some((row, _)) = row else {
+        let Some(OpenedTrack {
+            row,
+            ai: found,
+            stand_ins,
+        }) = opened
+        else {
             continue;
         };
-        let placed = match ErpFile::open(&a.placed) {
-            Ok(placed) => placed,
-            Err(e) => {
-                cache.failed.push(unread(&a.placed, &e));
+        let mut found = match found {
+            Ok(found) => found,
+            Err(line) => {
+                cache.failed.push(line);
                 continue;
             }
         };
-        let mut found = ai_of_names(&a.code, placed.erp.resources.iter().map(|r| r.name.as_str()));
         found.extend(placed_ai);
         ai.insert(a.code.clone(), found);
-        rows.insert(a.code.clone(), *row);
-        let files = vec![a.placed.clone(), a.shipped.clone()];
+        rows.insert(a.code.clone(), row);
         jobs.push(Job {
-            key: job_key(&a.code, &files, &worlds),
+            key,
             code: a.code.clone(),
             files: vec![a.placed.clone()],
-            stand_ins: stand_ins(&a.code, &a.shipped),
+            stand_ins,
         });
     }
     let inputs = crate::game_folder::baseline::hex(&hasher.finalize())[..16].to_owned();
+    let looked = Looked::new(scan, &inputs, stock, &mut seen);
     if previous.is_some_and(|p| p.version == VERSION && p.profile == scan.profile && p.inputs == inputs) {
+        cache.looked = cache.failed.is_empty().then_some(looked);
         return Ok(None);
     }
     let folders = package_folders(&db);
     let scanned = all_worlds(&jobs, &worlds, cache);
     cache.failed.sort();
     cache.failed.dedup();
+    cache.looked = cache.failed.is_empty().then_some(looked);
     // Facts missing an archive match no build's inputs, so the next one reads it again.
     let inputs = if cache.failed.is_empty() {
         inputs
@@ -751,6 +885,11 @@ pub fn write(data: &Path, scan: &Scan, warnings: &mut Vec<String>) -> Result<boo
     let previous = read(data);
     let cache_path = data.join(WORLDS_CACHE);
     let mut cache: WorldsCache = crate::read_json(&cache_path).unwrap_or_default();
+    if let (Some(facts), Some(looked)) = (&previous, &cache.looked)
+        && looked.still(scan, facts)
+    {
+        return Ok(false);
+    }
     let before = cache.clone();
     let made = facts(scan, previous.as_ref(), &mut cache)?;
     warnings.append(&mut cache.failed);
@@ -1073,6 +1212,7 @@ mod tests {
             "the same inputs keep the file"
         );
         assert_eq!(read(&data).unwrap(), f);
+        looked_at_shows_every_change(&data, &scan);
         let other = Scan {
             profile: "default",
             ..scan
@@ -1170,6 +1310,97 @@ mod tests {
         std::fs::remove_dir_all(&root).ok();
     }
 
+    /// That `scan`, whose facts are in `data`, is known unread as it is, and that each change of it is noticed.
+    fn looked_at_shows_every_change(data: &Path, scan: &Scan) {
+        let facts = read(data).unwrap();
+        let cache: WorldsCache = crate::read_json(&data.join(WORLDS_CACHE)).unwrap();
+        let looked = cache.looked.unwrap();
+        assert!(looked.still(scan, &facts));
+        let again = |change: &dyn Fn(&mut Scan)| {
+            let mut other = Scan {
+                profile: scan.profile,
+                db: scan.db.clone(),
+                game: scan.game,
+                file: scan.file,
+                placed: scan.placed.clone(),
+                added: scan.added.clone(),
+                edits: scan.edits.clone(),
+            };
+            change(&mut other);
+            looked.still(&other, &facts)
+        };
+        assert!(again(&|_| ()));
+        assert!(!again(&|s| s.profile = "default"));
+        assert!(!again(&|s| s.edits = Some(s.db.clone())));
+        assert!(!again(&|s| s.placed.push("a.erp".into())));
+        assert!(!again(&|s| s.added.truncate(1)));
+        assert!(!again(&|s| s.added[0].ui_lists.push("track_select".into())));
+        assert!(!looked.still(
+            scan,
+            &Facts {
+                inputs: "another".into(),
+                ..facts.clone()
+            }
+        ));
+
+        let wep = scan.game.join(TRACKS_DIR).join("melbourne/wep");
+        let ai = scan
+            .game
+            .join(TRACKS_DIR)
+            .join("melbourne/ai/f1_2025_vehicle_package");
+        for (changed, undo) in [
+            (scan.db.clone(), None),
+            (wep.join("melbourne_common.erp"), None),
+            (scan.added[0].shipped.clone(), None),
+            (scan.added[1].placed.clone(), None),
+            (ai.join("williams"), Some(())),
+        ] {
+            let was = std::fs::metadata(&changed).ok().map(|m| m.modified().unwrap());
+            let set = |at| {
+                let file = std::fs::File::options().write(true).open(&changed).unwrap();
+                file.set_modified(at).unwrap();
+            };
+            match (undo, was) {
+                (None, Some(at)) => set(at + std::time::Duration::from_secs(5)),
+                _ => std::fs::create_dir(&changed).unwrap(),
+            }
+            assert!(!looked.still(scan, &facts), "{}", changed.display());
+            match (undo, was) {
+                (None, Some(at)) => set(at),
+                _ => std::fs::remove_dir(&changed).unwrap(),
+            }
+            assert!(looked.still(scan, &facts), "{}", changed.display());
+        }
+
+        // Damaged with its size and time kept: an archive that were opened would be warned about.
+        let placed = &scan.added[0].placed;
+        let (bytes, at) = (
+            std::fs::read(placed).unwrap(),
+            std::fs::metadata(placed).unwrap().modified().unwrap(),
+        );
+        let put = |bytes: &[u8]| {
+            std::fs::write(placed, bytes).unwrap();
+            let file = std::fs::File::options().write(true).open(placed).unwrap();
+            file.set_modified(at).unwrap();
+        };
+        put(&vec![0; bytes.len()]);
+        let mut warnings = Vec::new();
+        assert!(!write(data, scan, &mut warnings).unwrap());
+        assert!(warnings.is_empty(), "{warnings:?}");
+        put(&bytes);
+
+        // The database written between being hashed and the key being made: the key is of what was hashed.
+        let db = std::fs::File::options().write(true).open(&scan.db).unwrap();
+        let was = db.metadata().unwrap().modified().unwrap();
+        let mut seen = Seen::default();
+        seen.file(&scan.db);
+        db.set_modified(was + std::time::Duration::from_secs(5)).unwrap();
+        let stale = Looked::new(scan, &facts.inputs, looked.stock.clone(), &mut seen);
+        assert!(!stale.still(scan, &facts));
+        db.set_modified(was).unwrap();
+        assert!(stale.still(scan, &facts));
+    }
+
     #[test]
     fn an_archive_that_could_not_be_read_is_read_again_by_the_next_build() {
         let root = std::env::temp_dir().join(format!("swofty-track-unread-{}", std::process::id()));
@@ -1204,6 +1435,8 @@ mod tests {
         put(&vec![0; bytes.len()]);
         assert!(write(&data, &scan, &mut warnings).unwrap());
         assert!(read(&data).unwrap().tracks["melbourne"].worlds.is_empty());
+        let cache: WorldsCache = crate::read_json(&data.join(WORLDS_CACHE)).unwrap();
+        assert_eq!(cache.looked, None);
         assert_eq!(warnings.len(), 1, "{warnings:?}");
         assert!(
             warnings[0].starts_with("tracks: melbourne_common.erp could not be read ("),

@@ -32,6 +32,7 @@
   "Addons, mods and tracks, profiles, the DB Editor and online time trials.": "Complementos, mods y circuitos, perfiles, el editor de la base de datos y contrarrelojes en línea.",
   "Addons, custom levels to play and share, and a level editor in the game.": "Complementos, niveles personalizados para jugar y compartir, y un editor de niveles en el juego.",
   "Your driver in {careers} wears a look from {addons}, which is off or not installed. F1 25 may crash when you open that career. Install it again or turn it on, then press Play again.": "Tu piloto en {careers} lleva un aspecto de {addons}, que está desactivado o no está instalado. F1 25 puede cerrarse al abrir esa trayectoria. Vuelve a instalarlo o actívalo y pulsa Jugar otra vez.",
+  "Drivers on the grid of {careers} come from addons that are off or not installed: {addons}. Install them or turn them on, then press Play again. Without them, F1 25 may show those drivers wrongly or crash in that career.": "Hay pilotos de la parrilla de {careers} que vienen de complementos desactivados o no instalados: {addons}. Instálalos o actívalos y pulsa Jugar otra vez. Sin ellos, F1 25 puede mostrar mal a esos pilotos o cerrarse en esa trayectoria.",
   "Your games": "Tus juegos",
   "Pick the game to start with. You can switch any time from the bottom left.": "Elige el juego con el que empezar. Puedes cambiarlo cuando quieras abajo a la izquierda.",
   "Looking…": "Buscando…",
@@ -2808,5 +2809,7 @@
   "Liveries, Team packs…": "Decoraciones, paquetes de equipo…",
   "Its DLL isn't available in F1 Manager yet, so it plays without it": "Su DLL aún no está disponible en F1 Manager, así que se juega sin ella",
   "Some teams may drive a standard car": "Puede que algunos equipos lleven un coche estándar",
-  "{addon}: {teams} may drive a standard car because the game has no free car slot; turn off a season you don't need right now to get its own car back.": ["{addon}: puede que {teams} lleve un coche estándar porque el juego no tiene ningún hueco de coche libre; desactiva una temporada que no necesites ahora para recuperar su coche.", "{addon}: puede que {teams} lleven un coche estándar porque el juego no tiene ningún hueco de coche libre; desactiva una temporada que no necesites ahora para recuperar sus coches."]
+  "{addon}: {teams} may drive a standard car because the game has no free car slot; turn off a season you don't need right now to get its own car back.": ["{addon}: puede que {teams} lleve un coche estándar porque el juego no tiene ningún hueco de coche libre; desactiva una temporada que no necesites ahora para recuperar su coche.", "{addon}: puede que {teams} lleven un coche estándar porque el juego no tiene ningún hueco de coche libre; desactiva una temporada que no necesites ahora para recuperar sus coches."],
+  "F1 25 is inside OneDrive": "F1 25 está dentro de OneDrive",
+  "OneDrive can lock the game's files and stop mods from being added or removed. Move F1 25 out of OneDrive, or quit OneDrive while you play.": "OneDrive puede bloquear los archivos del juego e impedir que se añadan o quiten mods. Saca F1 25 de OneDrive o cierra OneDrive mientras juegas."
 }

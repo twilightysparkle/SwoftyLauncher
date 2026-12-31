@@ -1002,6 +1002,9 @@ def cmd_rename(a, root=None, db=None):
     vkind = 'func' if rec.table == 'functions' else 'global'
     if (vkind, a.old) in bindgen.load_exceptions():
         raise SystemExit(f'binding.py rename: re/db/export_exceptions.json lists {a.old}; settle that entry first')
+    base, errs = kb.read_tsv('verify') if real else ([], [])
+    if errs:
+        raise SystemExit('\n'.join(errs))
     retired = 'retired:' + a.old
     old_path = os.path.join(root, rec.relpath)
     rec.doc['name'] = a.new
@@ -1013,7 +1016,6 @@ def cmd_rename(a, root=None, db=None):
     rec.relpath = br.relpath_for(rec.subsystem, a.new)
     rec.save(root)
     os.remove(old_path)
-    base = kb.read_tsv('verify')[0] if real else []
     if any((r['kind'], r['item']) == (vkind, a.old) for r in base):
         for r in base:
             if (r['kind'], r['item']) == (vkind, a.old):

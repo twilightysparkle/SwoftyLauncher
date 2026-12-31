@@ -299,6 +299,12 @@ unresolved [cutscene] car guard off: needs site_Game_CutScene_SpawnDriverVehicle
 armed [cutscene] car guard armed: a scene driver whose car is not loaded skips its part options instead of faulting
 not_installed [cutscene] car guard did not install (see the [core] lines)
 
+[cutscene_driver]
+off [cutscene] driver guard off (SWOFTY_CUTSCENE_DRIVER_GUARD=%s)
+unresolved [cutscene] driver guard off: needs Game_Entrants_FindDriverStatIdByEntrant, which this build does not resolve
+armed [cutscene] driver guard armed: a finishing scene that asks for a car with no driver record should get another car's driver instead of faulting
+not_installed [cutscene] driver guard did not install (see the [core] lines)
+
 [coop_list]
 off [era] co-op list guard off (SWOFTY_COOP_LIST_GUARD=%s)
 unresolved [era] co-op list guard off: needs site_Sess_GarageSlots_ListStandings and site_Sess_GarageSlots_ListAssignments, which this build does not resolve
