@@ -50,7 +50,7 @@ The names suggest that the experience for the next level is a straight line: 100
 
 ## Perks
 
-`career.owner_perks.OwnerPerkTree` has three trees: `Stewardship`, `Engineering` and `Commercial`. A perk is a row `OwnerPerkNode` inside the perk before it, so perk 1.2.1 is found inside 1.2. Every perk costs one training point. The activity in the field `activity` is how the owner learns it, a row of `schedule.activities.activity_free_time`.
+`career.owner_perks.OwnerPerkTree` has three trees: `Stewardship`, `Engineering` and `Commercial`. The first perk of a tree is a row of `career.owner_perks.OwnerPerkTree.OwnerPerkNode`. Every later perk is a row `OwnerPerkNode` inside the perk before it, so perk 1.2.1 is found inside 1.2. The label has the tree in front: `Stewardship_1.2.1`. Every perk costs one training point. The field `activity` names a row of `schedule.activities.activity_free_time`, probably the activity in which the owner learns the perk.
 
 The effect is a row of `career.my_team_rewards.reward_definitions`, named in `rewards`. A perk changes a value of the team by an amount.
 
@@ -65,7 +65,7 @@ The effect is a row of `career.my_team_rewards.reward_definitions`, named in `re
 | `1.1.1.1.1` | `DriverContract_ChanceOfSuccess_Counteroffer_Additive_OP_Stewardship` | `MyTeam_Contracts_Driver_CounterOfferSuccessChance_Additive` | 0.1 |
 | `1.2` | `RenownReward_OnFacilityUpgradeComplete_OP_Stewardship` | `MyTeam_OnFacilityUpgradeComplete_RewardRenown` | 3 |
 | `1.2.1` | `FacilityPerk_CostMult_All_OP_Stewardship` | `MyTeam_FacilityPerk_CostMult_All` | 0.85 |
-| `1.2.1.1` | `ActivityReward_OP_Stewardship` | starts an activity | - |
+| `1.2.1.1` | `ActivityReward_OP_Stewardship` | none, names the activity `corporate_OP_fanoutreach_ii` | - |
 | `1.3` | `Personnel_WorkforceGainRate_OP_Stewardship` | `MyTeam_PersonnelWorkforce_GainRateMult_OP_Stewardship` | 1.1 |
 | `1.3.1` | `Corporate_WorkforceGainRate_OP_Stewardship` | `MyTeam_CorporateWorkforce_GainRateMult_OP_Stewardship` | 1.1 |
 | `1.3.1.1` | `Engineering_WorkforceGainRate_OP_Stewardship` | `MyTeam_EngineeringWorkforce_GainRateMult_OP_Stewardship` | 1.1 |
@@ -83,7 +83,7 @@ The effect is a row of `career.my_team_rewards.reward_definitions`, named in `re
 | `1.1.1.1.2` | `ResourcePointsReward_OnPolePosition_OP_Engineering` | `MyTeam_OnPolePosition_RewardResourcePoints` | 20 |
 | `1.2` | `ResourcePointsReward_OnDevelopmentFailed_OP_Engineering` | `MyTeam_OnDevelopmentFailed_RewardResourcePoints` | 20 |
 | `1.2.1` | `RND_DevelopmentTimeScaleAll_Mult_OP_Engineering` | `MyTeam_RND_DevelopmentTimeScaleAll_Mult` | 0.85 |
-| `1.2.1.1` | `ActivityReward_OP_Engineering` | starts an activity | - |
+| `1.2.1.1` | `ActivityReward_OP_Engineering` | none, names the activity `owner_OP_teambuilding` | - |
 | `1.3` | `MoraleMult_OP_Engineering` | `MyTeam_MoraleMult_All` | 1.05 |
 | `1.3.1` | `Leverage_ActionChange_Mult_EngWorkforce_OP_Engineering` | `MyTeam_Leverage_ActionChange_Mult_EngWorkforce` | 1.5 |
 | `1.3.1.1` | `ResourePointsReward_OnCareerDay_WhileWorkforceIsAt90_OP_Engineering` | `MyTeam_OnCareerDay_WhileWorkforceIsAt90_RewardResourcPoints` | 5 |
@@ -98,7 +98,7 @@ The effect is a row of `career.my_team_rewards.reward_definitions`, named in `re
 | `1.1.1.1` | `SponsorContract_ChanceOfSuccess_Counteroffer_Additive_OP_Commercial` | `MyTeam_Contracts_SponsorChanceOfSuccess_Counteroffer_Additive` | 0.1 |
 | `1.2` | `ResourcePointsPerWeek_OP_Commercial` | `MyTeam_RND_ResourcePointsPerWeek_CostCap` | 1.25 |
 | `1.2.1` | `CostCapSpending_Mult_OP_Commercial` | `MyTeam_CostCapSpending_Mult` | 0.9 |
-| `1.2.1.1` | `ActivityReward_OP_Commercial` | starts an activity | - |
+| `1.2.1.1` | `ActivityReward_OP_Commercial` | none, names the activity `owner_OP_financialreviews` | - |
 | `1.3` | `RenownReward_OnCareerDay_WhileWorkforceIsAt90_OP_Commercial` | `MyTeam_OnCareerDay_WhileWorkforceIsAt90_RewardRenown` | 1.1 |
 | `1.3.1` | `CashReward_On_CareerDay_CorWorkforceCapacityGreaterEqual90_RewardCash_OP_Commercial` | `MyTeam_OnCareerDay_CorWorkforceCapacityGreaterEqual90_RewardCash` | 5000 |
 | `1.3.1.1` | `CashReward_OnRaceWonWhileWinningRivalry_OP_Commercial` | `MyTeam_On_RaceWon_WhileWiningRivalry_RewardCash` | 100000 |
@@ -107,7 +107,7 @@ The effect is a row of `career.my_team_rewards.reward_definitions`, named in `re
 
 ## Specialisations
 
-An owner who spends their points in one or two branches gets a specialisation. The three numbers are the share of the points a branch needs. The amounts are for tiers 1 to 5:
+`career.owner_perks.specialisations.OwnerPerkSpecialisation` holds the specialisations, probably for an owner who spends their points in one or two branches. The three numbers would then be the share of the points a branch needs. The amounts are for tiers 1 to 5:
 
 | Row | Stewardship | Engineering | Commercial | Value it changes | Amounts |
 |---|---|---|---|---|---|
@@ -123,7 +123,7 @@ An owner who spends their points in one or two branches gets a specialisation. T
 
 ## Background
 
-At the start of a My Team career the player answers four questions. `career.my_team_background.questions.BackgroundQuestion` holds them, with the result of each answer:
+At the start of a My Team career the player answers four questions. `career.my_team_background.questions.BackgroundQuestion` holds them. The result of an answer is the field `outcomes` of `career.my_team_background.questions.BackgroundQuestion.BackgroundAnswer`:
 
 | Question | Outcomes of the answers |
 |---|---|
@@ -132,7 +132,7 @@ At the start of a My Team career the player answers four questions. `career.my_t
 | `VehicleDevelopment` | `NoDevelopment`, `KeyDevelopment`, `CrucialDevelopment` |
 | `CashReserves` | `NoInitialCash`, `SomeInitialCash`, `SignificantInitialCash` |
 
-The teams Konnersport and Zenith have their own set of the same questions. The first question opens a branch of the perks:
+The teams Konnersport and Zenith have their own set of the same questions. The outcome of the first question names a tree of the perks, in `career.owner_perks.background_outcomes.OwnerPerkBackgroundOutcome`:
 
 | Outcome | Tree | `training_points` |
 |---|---|---|
@@ -145,7 +145,7 @@ The answers on the facilities and the cash lead to `career.my_team_facilities.ba
 
 ## Rewards
 
-`career.my_team_rewards.reward_definitions` has 755 rewards. Perks, sponsors, renown and events all name them by label, so a change here counts in every place that uses the reward:
+`career.my_team_rewards.reward_definitions` has 755 rewards. Perks, sponsors, renown and free time activities all name them by label, so a change here counts in every place that uses the reward:
 
 | Table | Rows |
 |---|---|
@@ -165,7 +165,7 @@ The answers on the facilities and the cash lead to `career.my_team_facilities.ba
 | `MyTeamTimedGoalSelectReward` | 6 |
 | `MyTeamSponsorDiscoveryDepartmentEventReward` | 1 |
 
-`MyTeamModReward` changes a value for as long as the reward counts. `MyTeamModOneShotReward` gives its amount each time something happens, such as a race win.
+By the names, `MyTeamModReward` changes a value for as long as the reward counts, and `MyTeamModOneShotReward` gives its amount each time something happens, such as a race win.
 
 ## Example
 
@@ -186,5 +186,5 @@ Never remove a row: the game reads them all and [crashes on a missing key](/refe
 
 ## See also
 
-- [Career money tables](/reference/gamedb/career-money-tables) for renown, sponsors and prizes.
+- [Career money tables](/reference/gamedb/career-money-tables) for renown, sponsors and the money at the start.
 - [Key schema](/reference/gamedb/schema) for the fields of the main tables, and `re/db/db_keys.tsv` for the code that reads a key.

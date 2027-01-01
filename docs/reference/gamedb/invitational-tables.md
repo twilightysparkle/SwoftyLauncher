@@ -18,7 +18,7 @@ None of these values has been changed in game yet. A row counts for the whole ga
 
 `invitational_events.InvitationalGroup` names the set for the career: `Invitationals`. The career calendar names the events in `schedule.activities.activity_invitational`, in the field `invitational_events`.
 
-An event is a row of `Championships.InvitationalEventChampionship`, with its picture, its texts and the player's car. Its rounds are rows of `Rounds.Round`, one per difficulty.
+An event is a row of `invitational_events.Invitationals.Championships.InvitationalEventChampionship`, with its picture, its texts and the player's driver. Its rounds are rows of `invitational_events.Invitationals.Rounds.Round`, one per difficulty. The other two sets are built the same way.
 
 ## Kinds of events
 
@@ -37,7 +37,7 @@ The field `race_ruleset` of a round is the kind of event. The numbers are rounds
 
 ## The events of the career
 
-`time_limit` per difficulty:
+`time_limit` per difficulty. The names are those of the rounds. `32_time_attack_austra` and `44_average_speed_monza` are no events of their own: by track and kind they belong to `32_time_attack_austria` and `44_average_speed_melbourne`.
 
 | Event | Track | `race_ruleset` | Easy | Medium | Hard |
 |---|---|---|---|---|---|
@@ -84,9 +84,9 @@ The field `race_ruleset` of a round is the kind of event. The numbers are rounds
 | `52_autocross_miami` | `miami` | `AutocrossChallenge` | 360 | 360 | 360 |
 | `53_time_attack_miami` | `miami` | `TimeAttack` | 308 | 288 | 268 |
 
-The limit is in seconds for a time event. Other kinds use the field too, probably with another meaning.
+The limit is probably in seconds. What it does outside a time attack has not been checked.
 
-A round also holds its `weather`, `time_of_day`, `race_length` and the assists it forces, such as `raceStarts` or `cornerCuttingMode`.
+A round also holds its `weather`, `time_of_day`, `race_length` and the settings it forces, such as `raceStarts` or `cornerCuttingMode`.
 
 ## Settings per kind
 
@@ -116,7 +116,7 @@ These tables are inside a round. The values are the range over all rounds of the
 
 ## Example
 
-A longer time limit for one event:
+A longer time limit for the easy round of one event:
 
 ```json
 {

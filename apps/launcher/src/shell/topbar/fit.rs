@@ -2,6 +2,8 @@
 //! the wordmark, the game's name and the tabs' labels, and last the tabs fold into one menu.
 //! Widths are in layout units.
 
+use crate::features::update::{BESIDE_ICON_WIDTH, BESIDE_WIDTH};
+use crate::shell::play_bar::LAUNCH_GAP;
 use crate::ui::scale::text_scale;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -109,13 +111,15 @@ pub(super) struct Parts {
     /// The game's name length and the width of the Play control beside it.
     pub game: f32,
     pub play: f32,
+    /// Whether an Update stands beside Play: its icon, and its word where [`update_word`] says so.
+    pub update: bool,
     /// The length of the longest launch status.
     pub status: f32,
     /// Signed in: the lengths of the name and of the status line.
     pub who: Option<(f32, f32)>,
 }
 
-fn width(parts: &Parts, step: Step) -> f32 {
+fn width(parts: &Parts, step: Step, update_word: bool) -> f32 {
     let logo = LOGO + if step.wordmark() { WORDMARK } else { 0. } + LOGO_MARGIN;
     let tabs = if step.nav_menu() {
         MENU
@@ -142,6 +146,11 @@ fn width(parts: &Parts, step: Step) -> f32 {
         } else {
             0.
         };
+    let update = match (parts.update, update_word) {
+        (false, _) => 0.,
+        (true, true) => LAUNCH_GAP + BESIDE_WIDTH,
+        (true, false) => LAUNCH_GAP + BESIDE_ICON_WIDTH,
+    };
     let status = match step.status() {
         StatusSpot::Word => STATUS_DOT + 6. + parts.status * STATUS_CHAR * text_scale(),
         StatusSpot::Dot => STATUS_DOT,
@@ -154,15 +163,36 @@ fn width(parts: &Parts, step: Step) -> f32 {
         }
         Some(_) => FACE + CHEVRON - 10.,
     };
-    PAD_LEFT + logo + tabs + 24. + status + game + parts.play + 3. * ICON + account + 6. * GAP + PAD_RIGHT
+    PAD_LEFT
+        + logo
+        + tabs
+        + 24.
+        + status
+        + game
+        + parts.play
+        + update
+        + 3. * ICON
+        + account
+        + 6. * GAP
+        + PAD_RIGHT
 }
 
 /// The fullest bar that fits in `bar` layout units.
 pub(super) fn choose(bar: f32, parts: &Parts) -> Step {
+    fullest(bar, parts, update_word(bar, parts))
+}
+
+fn fullest(bar: f32, parts: &Parts, update_word: bool) -> Step {
     Step::ALL
         .into_iter()
-        .find(|s| width(parts, *s) <= bar)
+        .find(|s| width(parts, *s, update_word) <= bar)
         .unwrap_or(Step::NavMenu)
+}
+
+/// Whether the Update beside Play shows its word. The tabs' labels come before it, everything else gives way to it.
+pub(super) fn update_word(bar: f32, parts: &Parts) -> bool {
+    let (with, without) = (fullest(bar, parts, true), fullest(bar, parts, false));
+    parts.update && (with.nav_labels() || (with == without && with != Step::NavMenu))
 }
 
 #[cfg(test)]
@@ -189,6 +219,7 @@ mod tests {
             locked: if who.is_some() { 0 } else { 2 },
             game: letters("F1 25"),
             play: 184.,
+            update: false,
             status: letters("Will rebuild"),
             who,
         }
@@ -251,7 +282,7 @@ mod tests {
         let parts = f1(Some((12., 22.)));
         for bar in (900..2000).step_by(10) {
             let step = choose(bar as f32, &parts);
-            assert!(step == Step::NavMenu || width(&parts, step) <= bar as f32);
+            assert!(step == Step::NavMenu || width(&parts, step, false) <= bar as f32);
         }
     }
 
@@ -259,5 +290,24 @@ mod tests {
     fn the_smallest_window_still_shows_the_tabs_as_icons() {
         let at_min = 1024. / 0.85;
         assert!(choose(at_min, &f1(Some((6., 14.)))) <= Step::NavIcons);
+    }
+
+    #[test]
+    fn an_update_beside_play_keeps_the_tabs_names_and_fits_the_smallest_window() {
+        let mut parts = f1(Some((6., 14.)));
+        parts.update = true;
+        for bar in [1650., 1800., 1976.] {
+            assert!(
+                update_word(bar, &parts) && choose(bar, &parts).nav_labels(),
+                "{bar}"
+            );
+        }
+        // The first window, less its three window buttons.
+        let first = (1440. - 3. * 34.) / 0.85;
+        assert!(choose(first, &parts).nav_labels());
+        assert!(!update_word(first, &parts));
+        let at_min = 1024. / 0.85;
+        let word = update_word(at_min, &parts);
+        assert!(width(&parts, choose(at_min, &parts), word) <= at_min);
     }
 }

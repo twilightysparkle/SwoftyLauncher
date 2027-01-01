@@ -12,28 +12,30 @@ For a tree of your own use [Career](/std/systems/career).
 
 ## Four systems
 
-| System | Probably for | Aerodynamics | Chassis | Durability | Engine |
+| System | Used by | Aerodynamics | Chassis | Durability | Engine |
 |---|---|---|---|---|---|
 | `upgrades.2022` | Driver career, 2025 rules | 24 | 23 | 21 | 16 |
 | `upgrades.2026` | Driver career, 2026 rules | 25 | 23 | 18 | 17 |
 | `upgrades.myteam_2025` | My Team, 2025 rules | 24 | 23 | 21 | 16 |
 | `upgrades.myteam_om_xm` | My Team, 2026 rules | 25 | 23 | 18 | 17 |
 
-The numbers are the upgrades per department in the tree of one team. The tree `user_defined` of `upgrades.2022` and `upgrades.myteam_2025` has 17 engine upgrades instead of 16. Each system holds one tree per team in `trees.<team>`, with a table `upgrade` per department: `trees.mclaren.engine.upgrade`, for example. `trees.<team>.teams_linked_to` names the teams that use a tree, by season.
+A career names its system in `championships.Championship.ComUpgrades.upgrades_path`. A driver career takes it from a row of `championships.shared_components.SharedComponents`.
+
+The numbers are the upgrades per department in the tree of one team. The tree `user_defined` of `upgrades.2022` and `upgrades.myteam_2025` has 17 engine upgrades instead of 16. Each system holds one tree per team, such as `upgrades.2022.trees.mclaren`, with one table of upgrades per department, such as `upgrades.2022.trees.mclaren.engine.upgrade`. `upgrades.2022.trees.mclaren.teams_linked_to` names the teams that use this tree, by season.
 
 ## Cost and time
 
-The price of an upgrade depends on its size only. It is the same in all systems, teams and departments:
+In the trees of the teams the price of an upgrade depends on its size only. It is the same in all systems, teams and departments. These are fields of `upgrades.2022.trees.mclaren.engine.upgrade` and of every other table of upgrades in the trees:
 
-| `upgrade_size` | `cost` | `cost_to_develop` | `num_days_to_research` | `num_days_to_develop` |
+| `upgrade_size` | `cost` | `cost_to_develop` | `fitting_times.num_days_to_research` | `fitting_times.num_days_to_develop` |
 |---|---|---|---|---|
 | `Minor` | 500 | 1000 | 20 | 25 |
 | `Major` | 1000 | 1000 | 30 | 25 |
 | `Ultimate` | 1500 | 1000 | 40 | 25 |
 
-The two times are in `fitting_times`. `cost` is in resource points and `cost_to_develop` probably in money.
+`cost` is in resource points and `cost_to_develop` probably in money.
 
-More fields of an upgrade:
+More fields of `upgrades.2022.trees.mclaren.engine.upgrade`:
 
 | Field | Value |
 |---|---|
@@ -45,7 +47,7 @@ More fields of an upgrade:
 
 ## Effect on the car
 
-`trees.<team>.upgrade_type_metadata.upgrade_type_metadata` holds one row per upgrade type. `affect_on_vehicle` is the full effect, once every upgrade of the type is on the car. The rating goes from `performance_rating_base` to `performance_rating_fully_upgraded`, here for McLaren:
+`upgrades.2022.trees.mclaren.upgrade_type_metadata.upgrade_type_metadata` holds one row per upgrade type, and every other tree has the same table. `affect_on_vehicle` is the full effect, once every upgrade of the type is on the car. The rating goes from `performance_rating_base` to `performance_rating_fully_upgraded`, here for McLaren:
 
 | `upgrade_type` | `affect_on_vehicle` | Rating 2025 | Rating 2026 |
 |---|---|---|---|
@@ -101,7 +103,7 @@ The trees keep older names: `force_india` is Aston Martin, `tororosso` is Racing
 
 ## Settings of a tree
 
-`trees.<team>.tweakables`, for McLaren in 2025:
+The settings of McLaren in 2025, as fields of `upgrades.2022.trees.mclaren.tweakables`:
 
 | Field | Value |
 |---|---|
@@ -121,7 +123,7 @@ The trees keep older names: `force_india` is Aston Martin, `tororosso` is Racing
 
 ## Rule changes
 
-`regulation_changes_schedules.regulation_changes_schedule` has 21 plans in `upgrades.2022` and `upgrades.2026` and 3 in the two My Team systems, one of which a career gets. A plan has a row per season with a rule change: when the rumour starts, when it is confirmed, and which departments it hits. The first plan of `upgrades.2022`:
+`upgrades.2022.regulation_changes_schedules.regulation_changes_schedule` has 21 plans. The same table has 21 in `upgrades.2026` and 3 in each of the two My Team systems. A career probably gets one of them. A plan has a row per season with a rule change: when the rumour starts, when it is confirmed, and which departments it hits. The first plan of `upgrades.2022`, from `upgrades.2022.regulation_changes_schedules.regulation_changes_schedule.regulation_change_season`:
 
 | Season | `2_rumour_weekend` | `3_confirmation_weekend` | Aerodynamics | Chassis | Durability | Engine |
 |---|---|---|---|---|---|---|
@@ -132,11 +134,11 @@ The trees keep older names: `force_india` is Aston Martin, `tororosso` is Racing
 | 6 | 18 | 19 |  | yes |  | yes |
 | 8 | 19 | 20 | yes |  |  |  |
 
-Season 0 is the first season of the career.
+Season 0 is probably the first season of the career.
 
 ## Engine suppliers
 
-`engine_suppliers.trees.engine_supplier_upgrades` holds the engines a My Team career can buy, with the rating they start with and the share of upgrades that survives a rule change. These are the values of `upgrades.myteam_2025`:
+`upgrades.myteam_2025.engine_suppliers.trees.engine_supplier_upgrades` holds the engines a My Team career can buy, with the rating they start with and the share of upgrades that survives a rule change. These are its values:
 
 | Supplier | `engine` rating | `durability` rating | Least share kept (%) | Most share kept (%) |
 |---|---|---|---|---|
@@ -147,11 +149,11 @@ Season 0 is the first season of the career.
 
 The other systems have their own ratings. The 2026 systems have `redbull_ford` and `audi` in place of `renault`, both with 10 and 60 as the shares.
 
-`delivery_schedules` holds the dates on which a supplier sends its upgrades.
+The upgrades of a supplier have prices of their own, from 100,000 to 600,000 in `cost`. Those for the engine are in `upgrades.myteam_2025.engine_suppliers.trees.engine_supplier_upgrades.engine.upgrade`. `upgrades.myteam_2025.engine_suppliers.delivery_schedules` holds the dates on which a supplier sends them.
 
 ## Challenges
 
-`rnd_challenges.rnd_challenge_info` lists the development challenges of the career, with the season they can start in:
+`upgrades.2022.rnd_challenges.rnd_challenge_info` lists the development challenges of the career, with the season they can start in. The list is the same in all four systems:
 
 | Row | `rnd_challenge` | `unlock_season` |
 |---|---|---|

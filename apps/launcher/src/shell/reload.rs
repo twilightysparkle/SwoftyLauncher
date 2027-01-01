@@ -53,6 +53,7 @@ impl Shell {
         self.prefs.vr_profiles = config.vr_profiles;
         self.prefs.launch = config.launch;
         self.prefs.update_check = config.updates.check;
+        self.prefs.update_before_play = config.updates.before_play;
         if matches!(self.navigation.page, Page::Section(i) if i >= self.lib().sections.len()) {
             self.navigation.page = Page::Addons;
         }

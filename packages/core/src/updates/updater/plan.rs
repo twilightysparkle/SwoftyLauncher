@@ -34,6 +34,14 @@ pub fn gate(phase: &Phase, pending: bool, game_busy: bool) -> Gate {
     }
 }
 
+/// The gate Play follows. When updates need not come before playing, one to install or try again leaves Play as it is.
+pub fn play_gate(gate: Gate, before_play: bool) -> Gate {
+    match gate {
+        Gate::Update | Gate::Retry if !before_play => Gate::Play,
+        gate => gate,
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct Plan {
     pub launcher: Option<Release>,

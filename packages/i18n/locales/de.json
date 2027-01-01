@@ -1210,6 +1210,8 @@
   "Update failed: {e}": "Update fehlgeschlagen: {e}",
   "Update available: {changes}. The launcher restarts afterwards.": "Update verfügbar: {changes}. Der Launcher startet danach neu.",
   "Update turned-off addons": "Ausgeschaltete Addons aktualisieren",
+  "Update before playing": "Vor dem Spielen aktualisieren",
+  "When the launcher or Simplified for Swofty has an update, Update takes the place of Play. Turned off, Play stays and Update shows beside it.": "Wenn es für den Launcher oder Simplified for Swofty ein Update gibt, tritt „Update“ an die Stelle von „Spielen“. Ausgeschaltet bleibt „Spielen“, und „Update“ erscheint daneben.",
   "Updated 1 of 1 addon": "1 von 1 Addon aktualisiert",
   "Updated Project Halo 0.1.2": "Project Halo 0.1.2 aktualisiert",
   "Updated {done} of {count} addon": ["{done} von {count} Addon aktualisiert", "{done} von {count} Addons aktualisiert"],

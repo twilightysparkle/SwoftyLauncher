@@ -270,6 +270,9 @@ fn is_on(v: &bool) -> bool {
 pub struct UpdateConfig {
     #[serde(default = "yes")]
     pub check: bool,
+    /// An update to the launcher or its managed addon takes the place of Play. When off, it shows beside Play.
+    #[serde(default = "yes", skip_serializing_if = "is_on")]
+    pub before_play: bool,
     /// The player went back from the redesign to the normal launcher, so updates never move them onto it again.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub old_design: bool,
@@ -289,6 +292,7 @@ impl Default for UpdateConfig {
     fn default() -> Self {
         Self {
             check: true,
+            before_play: true,
             old_design: false,
             design_seconds: 0,
             design_answered: false,

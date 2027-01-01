@@ -56,7 +56,7 @@ The two current F1 ranges:
 
 ## Compounds per track
 
-`track_data.game_setup.TrackDataSet_N` has 20 rows, one per season and weekend format, such as `f1_2025` and `sprint_f1_2026`. Each has one row per track, and its `TyreData` row names the compounds:
+`track_data.game_setup.TrackDataSet_N` has 20 rows, most of them for one season and weekend format, such as `f1_2025` and `sprint_f1_2026`. They have rows per track, and the `TyreData` row of a track names the compounds:
 
 | Field | Stock in `f1_2026` |
 |---|---|
@@ -106,8 +106,8 @@ The other nine are the `_sprint`, `_monaco` and `_sprint_monaco` versions. In a 
 
 ## Grip and wear per track
 
-- `tracks.Track_N.Tyres_0.tyre_grip_modifier` is the track's grip: 1 at `silverstone` and `losail`, 0.988 at `spa_francorchamps`, 0.95 at `monaco` and `montreal`. Lower rows can set another value per car package (`track_grip_modifiers_N`).
-- `tracks.Track_N.tyre_wear` is `Low`, `Medium` or `High`, a row of `tracks.attributes.TyreWear_N` with only a text. The numbers are in `tyres.tyre_wear_scales`.
+- `tracks.Track_N.Tyres_0.tyre_grip_modifier` is the track's grip: 1 at `silverstone` and `losail`, 0.988 at `spa_francorchamps`, 0.95 at `monaco` and `montreal`. A row `tracks.Track_N.Tyres_N.track_grip_modifiers_N` can set another value per car package. Only `madrid` has one.
+- `tracks.Track_N.tyre_wear` is `Low`, `Medium` or `High` (empty on four short layouts), a row of `tracks.attributes.TyreWear_N` with only a text. The numbers are in `tyres.tyre_wear_scales`.
 
 ## Example
 

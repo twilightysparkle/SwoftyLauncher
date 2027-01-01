@@ -21,7 +21,14 @@ None of these values has been changed in game yet. A row counts for the whole ga
 | `MaterialFabricationPlanner` | 0 / 0 / -15 / -30 | 0 / -15 / -15 / -30 | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 |
 | `QualityAssuranceTester` | 0 / 0 / -15 / -30 | 0 / -15 / -15 / -30 | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 |
 
-The fields are `relationship.specialist_perk.upgradePercentageDiscount`, `…upgradeTimeDecrease`, `…failureChanceDecrease` and `…practiceProgrammePercentageIncrease`.
+The columns are these fields:
+
+| Column | Field |
+|---|---|
+| Upgrade price | `specialist_manager.specialists.specialist.relationship.specialist_perk.upgradePercentageDiscount` |
+| Upgrade time | `specialist_manager.specialists.specialist.relationship.specialist_perk.upgradeTimeDecrease` |
+| Failure chance | `specialist_manager.specialists.specialist.relationship.specialist_perk.failureChanceDecrease` |
+| Practice programmes | `specialist_manager.specialists.specialist.relationship.specialist_perk.practiceProgrammePercentageIncrease` |
 
 ## Relationship
 
@@ -29,10 +36,10 @@ A level needs experience. All six specialists have the same values:
 
 | Field | Value |
 |---|---|
-| `relationship.levelStart` | 0 |
-| `relationship.levelMin` | 0 |
-| `relationship.levelMax` | 3 |
-| `relationship.levelThresholds` | 1500, 1500, 1500, 1500 |
+| `specialist_manager.specialists.specialist.relationship.levelStart` | 0 |
+| `specialist_manager.specialists.specialist.relationship.levelMin` | 0 |
+| `specialist_manager.specialists.specialist.relationship.levelMax` | 3 |
+| `specialist_manager.specialists.specialist.relationship.levelThresholds` | 1500, 1500, 1500, 1500 |
 
 `specialist_manager.dataGroup.settings.rewards_and_punishment.levelScaling` holds what an objective is worth at each level. The values are the same for 2025 and 2026. A number in brackets says how often the value comes in the list:
 
@@ -45,7 +52,7 @@ A level needs experience. All six specialists have the same values:
 
 Each field is a list of 25 numbers, probably one per race weekend. An objective would then be worth less towards the end of a season.
 
-A specialist counts these objectives on the track:
+A specialist counts these objectives on the track, in `specialist_manager.specialists.specialist`:
 
 | Specialist | `dynamic_objectives_counting_towards_progress` |
 |---|---|
@@ -56,11 +63,11 @@ A specialist counts these objectives on the track:
 | `MaterialFabricationPlanner` | `11_avoid_going_offtrack_objective`, `12_spend_less_time_offtrack_objective` |
 | `QualityAssuranceTester` | `10_charge_battery_objective`, `13_avoid_car_collisions_objective`, `14_avoid_frontwing_damage` |
 
-The objectives themselves are in [Objective and accolade tables](/reference/gamedb/objective-tables).
+How many objectives a race brings is in [Objective and accolade tables](/reference/gamedb/objective-tables).
 
 ## When a specialist is there
 
-`specialist_manager.dataGroup.settings.cadences` has five plans per season set. A plan holds one list per specialist in `weekendsAvailable`, with a 1 for each race weekend on which they are there. The first plan of 2025:
+`specialist_manager.dataGroup.settings.cadences.cadence` has five plans per season set. A plan holds one list per specialist in `specialist_manager.dataGroup.settings.cadences.cadence.schedule.weekendsAvailable`, with a 1 for each race weekend on which they are there. The first plan of 2025:
 
 | Specialist | Weekends |
 |---|---|
@@ -101,5 +108,5 @@ Never remove a row: the game reads them all and [crashes on a missing key](/refe
 
 ## See also
 
-- [Objective and accolade tables](/reference/gamedb/objective-tables) for the objectives on the track.
+- [Objective and accolade tables](/reference/gamedb/objective-tables) for the number of objectives in a race.
 - [Key schema](/reference/gamedb/schema) for the fields of the main tables, and `re/db/db_keys.tsv` for the code that reads a key.

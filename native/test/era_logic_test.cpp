@@ -2294,10 +2294,12 @@ int main()
                    "a second list of the F2 leaderboard that would pass the 26 vehicles is left out");
         }
         std::string bl = era::time_trial_budget_line({custom, f1_2025, bdx}, with_2012, 0);
-        expect(bl == "the Time Trial session's list f1_custom_team (leaderboard 0, f1) draws 11 cars from 2 list(s) of its "
-                     "leaderboard; "
-                     "with the game's 4 entries 15 of the 26-slot vehicle table; left out until the session unloads: bdx_s5_2012 "
-                     "(12 cars)",
+        expect(bl ==
+                   "the Time Trial session's list f1_custom_team (leaderboard 0, f1) names 11 distinct cars in 2 list(s) of its "
+                   "leaderboard; "
+                   "with the game's 4 entries at least 15 of the 26-slot vehicle table; left out until the session unloads: "
+                   "bdx_s5_2012 "
+                   "(12 cars)",
                "the budget line names the list, leaderboard, cars, vehicles and what it left out (" + bl + ")");
         {
             alignas(8) uint8_t slots[4 * era::OVERRIDE_SLOT] = {};
@@ -2331,7 +2333,7 @@ int main()
         expect(with_pool.cars == 12 && with_pool.dropped == std::vector<size_t>{2},
                "entrants system pool refs always count (11 + 1 new) and never leave; the 12-car list still does");
         std::string pl = era::time_trial_budget_line({custom, pool, bdx}, with_pool, 3);
-        expect(pl.find("from 1 list(s) of its leaderboard and the entrants system pools (4)") != std::string::npos &&
+        expect(pl.find("in 1 list(s) of its leaderboard and the entrants system pools (4)") != std::string::npos &&
                    pl.find("16 of the 26-slot") != std::string::npos,
                "the budget line names the pools and their cars (" + pl + ")");
         {
@@ -2362,7 +2364,8 @@ int main()
             bt.budget = 15;
             bt.vehicles = 27;
             expect(era::budget_mismatch(bt) ==
-                       "Time Trial fill at Sess_Setup_VehicleComponents made 27 vehicles where the budget expected 15",
+                       "Time Trial fill at Sess_Setup_VehicleComponents made 27 vehicles; the list budget counted 15 "
+                       "distinct cars (the game can make one for each list entry)",
                    "a fill that made more vehicles than the budget expected logs a line");
             bt.vehicles = 15;
             expect(era::budget_mismatch(bt).empty(), "a fill that matches the budget logs nothing more");

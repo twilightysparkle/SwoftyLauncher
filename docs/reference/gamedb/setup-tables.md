@@ -69,6 +69,7 @@ A setup has one value per slider, and the value is a **step**, not the number on
 | `rear_wing` | 23 (23) | 23 (23) | 25 (25) | 24 (24) |
 | `on_throttle` | 4 (30) | 16 (90) | 10 (60) | 14 (80) |
 | `off_throttle` | 9 (55) | 9 (55) | 8 (50) | 6 (40) |
+| `mid_corner` | 8 (50) | 8 (50) | 3 (25) | 8 (50) |
 | `front_camber` | 1 (-3.4) | 0 (-3.5) | 0 (-3.5) | 0 (-3.5) |
 | `rear_camber` | 1 (-1.9) | 0 (-2) | 0 (-2) | 0 (-2) |
 | `front_toe` | 8 (0.08) | 2 (0.02) | 4 (0.04) | 2 (0.02) |
@@ -85,13 +86,13 @@ A setup has one value per slider, and the value is a **step**, not the number on
 
 `brake_bias` is left out of the table, because what `reverse_direction` does to its number has not been checked.
 
-The AI drives other setups than the player gets offered. In 2026 it has a much stiffer rear anti-roll bar and nearly the softest rear springs. In both seasons it runs full brake pressure.
+The AI drives other setups than the player gets offered. In the `balanced` setup of 2026 it has a much stiffer rear anti-roll bar and nearly the softest rear springs. In both seasons it runs full brake pressure.
 
 A car package of your own needs its own row with all 420 values. [Car setups of a vehicle package](/reference/ops/database#car-setups-of-a-vehicle-package) shows how, and what happens without one.
 
 ## Example
 
-Less wing for the balanced setup of the 2026 cars, and a softer rear anti-roll bar for the AI:
+Less wing for the player's balanced setup of the 2026 cars, and a softer rear anti-roll bar for the AI's:
 
 ```json
 {

@@ -8,11 +8,11 @@ Every value below is the stock value of the shipping database. Meanings come fro
 None of these values has been changed in game yet. A row counts for the whole game, so it also changes the modes your addon doesn't touch. For your own season add rows of its own, and leave the game's rows as they are.
 :::
 
-Almost everything is in `driver_market.driver_market.DataGroup_N`. It has two rows, `2025` and `2026`, one per season a career can start in. The paths below start inside such a row, except the ones that start with `driver_contracts` or `driver_market`.
+Almost everything is in `driver_market.driver_market.DataGroup_N`. It has two rows, `2025` and `2026`, one per season a career can start in.
 
 ## Retirements
 
-`driver_retirements.DriverRetirementSchedule_N` has six schedules (`statId` 0 to 5). That looks like one of them being picked per career, which has not been checked. Each has eight drivers, and each driver has two dates: `Retirement`, always 14 December, and `Announcement`.
+`driver_market.driver_market.DataGroup_N.driver_retirements.DriverRetirementSchedule_N` has six schedules (`statId` 0 to 5). That looks like one of them being picked per career, which has not been checked. Each has eight drivers, and each driver has two dates: `Retirement`, always 14 December, and `Announcement`.
 
 The years of the 2025 start:
 
@@ -31,7 +31,7 @@ In schedules 0 and 3 of the 2025 start, `nico_hulkenberg` retires on 14 December
 
 ## Firings
 
-`driver_firings.DriverFiredSchedule_N` has four schedules. A row names a `driver` and a `season_index`. The rows are labelled `Season_1_…` for index 0, so 0 is the first season.
+`driver_market.driver_market.DataGroup_N.driver_firings.DriverFiredSchedule_N` has four schedules. A row names a `driver` and a `season_index`. The rows are labelled `Season_1_…` for index 0, so 0 is the first season.
 
 The 2025 start:
 
@@ -44,7 +44,7 @@ The 2025 start:
 
 ## Free drivers at the start of My Team
 
-`drivers_available_from_team_setup.DriverAvailableFromTeamSetupGroup_N` has three groups with five or six drivers each:
+`driver_market.driver_market.DataGroup_N.drivers_available_from_team_setup.DriverAvailableFromTeamSetupGroup_N` has three groups with five or six drivers each:
 
 | Group | 2025 | 2026 |
 |---|---|---|
@@ -54,7 +54,7 @@ The 2025 start:
 
 ## The rating a team wants
 
-`team_driver_rating_range_requirements.TeamDriverRatingRangeRequirement_N` gives each team a `rating_range`:
+`driver_market.driver_market.DataGroup_N.team_driver_rating_range_requirements.TeamDriverRatingRangeRequirement_N` gives each team a `rating_range`:
 
 | Team | 2025 | 2026 |
 |---|---|---|
@@ -72,7 +72,7 @@ The 2025 start:
 | `gm_cadillac_26` | | 87 |
 | `zenith_25` | 87 | 82 |
 
-The rows of 2026 name the 2026 teams, such as `mclaren_26`.
+The rows of 2026 name the 2026 teams, such as `mclaren_26`. Only `zenith_25` keeps its name.
 
 `driver_contracts.NCS.rating_ranges.RatingRange_N` has 15 rows that turn such a number into a span. `minus_range_value` and `plus_range_value` look like the points below and above it:
 
@@ -98,7 +98,7 @@ The rows of 2026 name the 2026 teams, such as `mclaren_26`.
 
 | Table | Stock value |
 |---|---|
-| `driver_minimum_influence_requirements.DriverMinimumInfluenceRequirement_N`, `influence_value` | 50 for `lewis_hamilton`, 0 for the row `default` |
+| `driver_market.driver_market.DataGroup_N.driver_minimum_influence_requirements.DriverMinimumInfluenceRequirement_N`, `influence_value` | 50 for `lewis_hamilton`, 0 for the row `default` |
 | `driver_market.driver_perk_salary_bonus.PerkSalaryBonus_0`, `perk_level_bonus` | 0, 25,000, 250,000, 500,000, 500,000 |
 | `driver_market.driver_icon_caps.DriverIconCap_N`, `cap_chance` | nine chances per row. `off`: all 0. `sometimes`: 0.25, 0.5, 0.25 for the third to fifth. `often`: the same for the sixth to eighth |
 
@@ -141,6 +141,6 @@ Never remove a row: the game reads them all and [crashes on a missing key](/refe
 
 ## See also
 
-- [Career money tables](/reference/gamedb/career-money-tables) for contracts and salaries.
+- [Career money tables](/reference/gamedb/career-money-tables) for the performance clauses in a contract.
 - [Driver and AI tables](/reference/gamedb/driver-ai-tables) for the ratings themselves.
 - [Key schema](/reference/gamedb/schema) for every field, and `re/db/db_keys.tsv` for the code that reads a key.

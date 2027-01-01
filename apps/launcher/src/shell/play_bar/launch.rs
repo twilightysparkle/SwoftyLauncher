@@ -15,7 +15,7 @@ use swofty_core::updates::updater::Gate;
 use swofty_i18n::{tr, trf, trn};
 
 use super::picker::art;
-use super::status_row;
+use super::{LAUNCH_GAP, status_row};
 use crate::features::tour::GAME_PICKER;
 use crate::shell::games::{Side, SideState};
 use crate::shell::topbar::{Popover, StatusSpot, letters};
@@ -219,6 +219,7 @@ impl Shell {
         &self,
         name: bool,
         spot: StatusSpot,
+        update_word: bool,
         p: Palette,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -227,6 +228,7 @@ impl Shell {
         let game = self.games.active;
         let (line, tone) = self.launch_line(p);
         let status = self.launch_status(p);
+        let update = self.update_beside(&self.play_state());
         let (beside, on_art) = match spot {
             StatusSpot::Art => (None, status),
             _ => (status, None),
@@ -310,10 +312,11 @@ impl Shell {
             .occlude()
             .h(px(52.))
             .flex_shrink_0()
-            .gap(px(6.))
+            .gap(px(LAUNCH_GAP))
             .children(beside.map(|s| status_beside(s, spot == StatusSpot::Word)))
             .child(current)
             .child(self.play_button(p, cx))
+            .children(update.map(|gate| self.update_beside_button(gate, update_word, p, cx)))
             .child(self.tours.target(crate::shell::topbar::ANCHOR_GAME))
             .into_any_element()
     }

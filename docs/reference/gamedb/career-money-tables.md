@@ -66,7 +66,7 @@ To add a brand of your own, see [Adding a sponsor](/reference/data/sponsors). Th
 | Table | What it holds |
 |---|---|
 | `career.my_team_sponsors.MyTeamSponsorsDataGroup_N.my_team_sponsors.title_sponsor_N` | 15 title sponsors per data group. `signing_bonus` is 7,095,000 to 8,089,000, `lump_sum` 420,000 to 960,000. Each names a standard, an easier and a harder season goal |
-| `career.my_team_sponsors.weekly_income_per_decal_thresholds.MyTeamSponsorsWeeklyIncomePerDecalThreshold_N` | Weekly income per decal of the secondary sponsors, see below |
+| `career.my_team_sponsors.weekly_income_per_decal_thresholds.MyTeamSponsorsWeeklyIncomePerDecalThreshold_N` | Weekly income per decal, probably of the secondary sponsors, see below |
 | `sponsors.sponsor_goals.sponsor_goal_N` | 116 goals with their condition, the time they count for (`remember_until`) and the name of their reward |
 | `sponsors.sponsor_rewards.sponsor_reward_N` | 143 rewards: money (`sponsor_reward`) and loyalty points (`loyalty_xp`) |
 
@@ -87,7 +87,7 @@ The rewards without loyalty points, by the time their goal runs:
 | a weekend | 25,000 to 300,000 | 10 laps 25,000, 44 points 300,000 |
 | a season | 2,200,000 to 6,000,000 | top 10 2,200,000, champion 6,000,000 |
 
-The season goals of the title sponsors pay 4,180,000 to 17,763,300 and give 50 (easier), 100 (standard) or 150 (harder) loyalty points. The one exception is `monnaie_sgoalreward_standard`, which gives 150.
+The season goals of the title sponsors pay 4,180,000 to 16,957,500 and give 50 (easier), 100 (standard) or 150 (harder) loyalty points. The one exception is `monnaie_sgoalreward_standard`, which gives 150.
 
 ## Driver contracts
 
@@ -117,7 +117,7 @@ The season goals of the title sponsors pay 4,180,000 to 17,763,300 and give 50 (
 
 These tables are in `career.my_team_renown_and_form`.
 
-`MyTeamRenownAndFormDataGroup_N.initial_renown_and_form.InitialTeamRenownAndForm_N` sets where each team starts. The 2026 rows have the same numbers and add Cadillac:
+`career.my_team_renown_and_form.MyTeamRenownAndFormDataGroup_N.initial_renown_and_form.InitialTeamRenownAndForm_N` sets where each team starts. The 2026 rows have the same numbers and add Cadillac:
 
 | Team | `renown_points` | `form_points` |
 |---|---|---|
@@ -132,7 +132,7 @@ These tables are in `career.my_team_renown_and_form`.
 | Haas | 100 | 1.1 |
 | Sauber, Cadillac | 100 | -1.6 |
 
-`form_calculation.CalculationElement_N` has 24 parts of the form value. The main `multiplier` values are the same for the current and the previous season:
+`career.my_team_renown_and_form.form_calculation.CalculationElement_N` has 24 parts of the form value. The main `multiplier` values are the same for the current and the previous season:
 
 | Result | `multiplier` |
 |---|---|
@@ -146,7 +146,7 @@ These tables are in `career.my_team_renown_and_form`.
 
 `PreviousSeasonDNFs` has the `type` `CurrentSeasonDNFs`, so it seems to count the current season's retirements a second time.
 
-`renown_grants.RenownGrant_N` lists what a team gets when it reaches a renown tier. `performance_bonuses.PerformanceBonusTier_N` lists the bonus of each tier. Both name rows of `career.my_team_rewards.reward_definitions`. The money rows there are `MyTeamCashReward_N`:
+`career.my_team_renown_and_form.renown_grants.RenownGrant_N` lists what a team gets when it reaches a renown tier. `career.my_team_renown_and_form.performance_bonuses.PerformanceBonusTier_N` lists the bonus of each tier. Both name rows of `career.my_team_rewards.reward_definitions`. The money rows there are `MyTeamCashReward_N`:
 
 | Row | `amount` |
 |---|---|

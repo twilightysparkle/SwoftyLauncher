@@ -25,7 +25,7 @@ None of these values has been changed in game yet. A row counts for the whole ga
 | `50%_race` | F2 | 2 | 30,65,0 | 2 to 3 | 2 | 2 |
 | `100%_race` | F2 | 2 | 30,65,0 | 2 to 3 | 4 | 3 |
 
-The durations are probably laps. `trigger_laps` holds three values, with 0 for an unused one. A five-lap race has 40 there, so the values are more likely a share of the race in percent than a lap number. `end_buffer` is 1 in every row. `min_proportion_around_lap` and `max_proportion_around_lap` are 20 and 40, or 3 and 20 in the short races.
+The durations are probably laps. `trigger_laps` holds three values, with 0 for an unused one. A five-lap race has 40 there, so the values are more likely a share of the race in percent than a lap number. `end_buffer` is 1 in every row. `min_proportion_around_lap` and `max_proportion_around_lap` are 20 and 40, or 3 and 20 in both five-lap rows and in the `25%_race` row of F2.
 
 `objectives.dynamic_objectives.relevance_criteria.invalidating_assists.invalidating_assist_N` names four settings that rule out objectives:
 
@@ -50,7 +50,7 @@ The table doesn't say which objective each one rules out. Automatic ERS and an E
 | `pace` | `fastest_laps`, `pole_positions`, `top_5_qualifying` |
 | `focus` | `championship_wins`, `top_3_championship`, `top_5_championship` |
 
-`accolades.AccoladeDataGroup_N` has the rows `f1_career_2025` and `f1_career_2026`. Under `driver_data`, each `AccoladeDriver_N` row gives a driver five accolades with the number they start with and three tiers. The row `user_defined` is for a driver of your own. Two rows of `f1_career_2025`:
+`accolades.AccoladeDataGroup_N` has the rows `f1_career_2025` and `f1_career_2026`. Each row of `accolades.AccoladeDataGroup_N.driver_data.AccoladeDriver_N` is a driver. Five rows of `accolades.AccoladeDataGroup_N.driver_data.AccoladeDriver_N.AccoladeDriverGoal_N` give them their accolades, with the number they start with and three tiers. The row `user_defined` is for a driver of your own. Two rows of `f1_career_2025`:
 
 | Driver | Accolade | `initial_value` | `first_tier` | `second_tier` | `third_tier` |
 |---|---|---|---|---|---|
@@ -65,13 +65,13 @@ The table doesn't say which objective each one rules out. Automatic ERS and an E
 | `max_verstappen` | `fastest_laps` | 33 | 5 | 7 | 9 |
 | `max_verstappen` | `championship_wins` | 4 | 5 | 6 | 8 |
 
-The tiers are levels, not counts: a driver with 63 wins has the tiers 6, 8 and 10. Where the count behind a level is stored hasn't been found.
+For most accolades the tiers are levels, not counts: a driver with 63 wins has the tiers 6, 8 and 10. Where the count behind a level is stored hasn't been found. `championship_wins`, `top_3_championship` and `top_5_championship` are different: their `first_tier` is always one above `initial_value`, so these tiers are probably counts. With 4 titles Verstappen has 5, 6 and 8.
 
 For a season of your own, `initial_value` is the field that gives a real driver the wins and poles they had at that time.
 
 ## Accolades of a team
 
-`accolades.accolade_types.AccoladeTypeTeam_N` has five kinds. The player's own team (`user_defined` under `team_data`) has a set for each answer at the start of My Team, named in `background_outcomes`:
+`accolades.accolade_types.AccoladeTypeTeam_N` has five kinds. The player's own team (`user_defined` in `accolades.AccoladeDataGroup_N.team_data.AccoladeTeam_N`) has a set for each answer at the start of My Team. The answer is named in `accolades.AccoladeDataGroup_N.team_data.AccoladeTeam_N.AccoladeTeamGoal_N.background_outcomes`:
 
 | Accolade | `background_outcomes` | Tiers |
 |---|---|---|

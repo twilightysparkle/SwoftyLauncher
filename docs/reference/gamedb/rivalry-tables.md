@@ -14,7 +14,7 @@ None of these values has been changed in game yet. A row counts for the whole ga
 |---|---|
 | `eTeammate` | `RivalryTypeData_0` |
 | `eChampionship` | `CompletionRivalryTypeData_0` |
-| `eConstructor` (My Team) | `CompletionRivalryTypeData_1` |
+| `eConstructor` (probably My Team) | `CompletionRivalryTypeData_1` |
 | `eDriverRating` | `DriverRatingRivalryTypeData_0` |
 
 ## When a rivalry starts and ends
@@ -63,9 +63,9 @@ Points rivalries (`eChampionship`, `eConstructor`) have a data row for each leve
 | `amount_of_weekends_weighting` | `eConstructor` | 10 | 10 | 10 |
 | `rival_championship_position_weighting` | `eConstructor` | 10 | 10 | 10 |
 
-`percentage_for_victory` is a factor, not a percentage: 1.2 fits 120 percent. How it works together with `points_for_victory` has not been checked. `CompletionRivalryTypeData_0` has one more `ChampionshipData_0` outside the levels, with 0 in both fields.
+`percentage_for_victory` is probably a factor, not a percentage: 1.2 fits 120 percent. How it works together with `points_for_victory` has not been checked. `CompletionRivalryTypeData_0` has one more `ChampionshipData_0` outside the levels, with 0 in both fields.
 
-`eDriverRating` compares the driver ratings, in `DriverRatingData_0`:
+`eDriverRating` compares the driver ratings, in `rivals.RivalryTypeData.DriverRatingRivalryTypeData_0.IntensityData_N.DriverRatingData_0`:
 
 | Field | `Regular` | `Heated` | `CareerDefining` |
 |---|---|---|---|
@@ -78,7 +78,7 @@ Its kind row also has `rating_to_minus_from_rivals`, 50.
 
 ## Teammates
 
-The teammate rivalry has no victory fields. It has weights for comparing the two drivers, in `TeammateWeightings_0`:
+The teammate rivalry has no victory fields. It has weights for comparing the two drivers, in `rivals.RivalryTypeData.RivalryTypeData_0.TeammateWeightings_0`:
 
 | Field | Weight |
 |---|---|

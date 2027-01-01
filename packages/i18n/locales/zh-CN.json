@@ -12,6 +12,8 @@
   "Some of its files were gone, so the launcher installed {name} {version} again.": "部分文件缺失，启动器已重新安装 {name} {version}。",
   "Stop F1 25 from starting for the room?": "不再为房间启动 F1 25？",
   "Update turned-off addons": "更新已关闭的插件",
+  "Update before playing": "开始游戏前先更新",
+  "When the launcher or Simplified for Swofty has an update, Update takes the place of Play. Turned off, Play stays and Update shows beside it.": "启动器或 Simplified for Swofty 有更新时，“Update”会取代“开始游戏”。关闭后，“开始游戏”保持不变，“Update”显示在旁边。",
   "{count} addon": ["{count} 个插件"],
   "{count} changed setting": ["{count} 项已更改的设置"],
   "{count} minute ago": ["{count} 分钟前"],

@@ -22,7 +22,7 @@ The game has two sets. `career.my_team_facilities` belongs to My Team as it is i
 | `workforce_per_phase` | 0, 215, 405, 600 | 0, 145, 270, 400 | 0, 70, 135, 200 |
 | `workforce_group_thresholds` | 0, 180, 280, 400, 490, 580, 640, 690, 740 | 0, 125, 190, 230, 290, 350, 410, 440, 470, 500 | 0, 80, 100, 120, 140, 160, 180, 210, 230, 250 |
 
-`cost_conversion` is a curve from a number of staff to money. The curve is written as `@v2@minx:…,maxx:…,miny:…,maxy:…` with the points behind it, as fractions of `maxx` and `maxy`:
+`cost_conversion` is a curve, probably from a number of staff to money. The curve is written as `@v2@minx:…,maxx:…,miny:…,maxy:…` with the points behind it, as fractions of `maxx` and `maxy`:
 
 | Facility | Staff (`maxx`) | Money (`maxy`) | Last point |
 |---|---|---|---|
@@ -30,11 +30,11 @@ The game has two sets. `career.my_team_facilities` belongs to My Team as it is i
 | `Personnel` | 700 | 1,000,000 | 917,500 |
 | `Corporate` | 350 | 500,000 | 457,500 |
 
-The fields that end in `_attribute` name rows of the My Team attributes, such as `MyTeam_FacilityPerk_CostMult_Engineering`. They connect a facility to the perks that change it.
+The fields of `career.my_team_facilities.Facility` that end in `_attribute` name rows of the My Team attributes, such as `MyTeam_FacilityPerk_CostMult_Engineering`. Only `running_cost_mult_attribute` of `Corporate` names another one, `SetupDataTokenBonus`. They probably connect a facility to the perks that change it.
 
 ## Start of a My Team career
 
-The choice at the start of a career sets how developed the facilities are. `background_outcomes.FacilitiesBackgroundOutcome` holds three levels. The numbers are engineering, personnel and corporate:
+The choice at the start of a career sets how developed the facilities are. `career.my_team_facilities.background_outcomes.FacilitiesBackgroundOutcome` holds three levels. The numbers are engineering, personnel and corporate:
 
 | Row | `num_upgrades` | `phase` | `starting_workforce` | `workforce_capacity` |
 |---|---|---|---|---|
@@ -42,9 +42,9 @@ The choice at the start of a career sets how developed the facilities are. `back
 | `AdvancedFacilitiesOutcome` | 9 / 4 / 4 | 2 / 2 / 2 | 234 / 148 / 80 | 234 / 148 / 80 |
 | `StateOfArtFacilitiesOutcome` | 17 / 8 / 8 | 2 / 2 / 2 | 300 / 182 / 94 | 300 / 182 / 94 |
 
-These rows are named `…UIData`, so they may only be what the screen shows.
+The numbers are in `career.my_team_facilities.background_outcomes.FacilitiesBackgroundOutcome.PerFacilityOutcomeUIData`. By that name they may only be what the screen shows.
 
-The choice for the money has a multiplier on the corporate income, in `FacilitiesBackgroundOutcomeCorporateIncome`:
+The choice for the money has a multiplier on the corporate income, in `career.my_team_facilities.background_outcomes.FacilitiesBackgroundOutcomeCorporateIncome`:
 
 | Row | `corporate_income_multiplier` |
 |---|---|
@@ -54,7 +54,7 @@ The choice for the money has a multiplier on the corporate income, in `Facilitie
 
 ## Three-level facilities
 
-`facilities.facilities.Facilities.Facility.groups.Group.areas.Area` holds the steps of the second set. `chassis`, `maintenance`, `marketing`, `engine` and `aero` are in the `Facilities` row `base`, `personnel` is in the rows `2021` and `2022`, and only `2022` has the pit equipment. An `Area` row is labelled with the name in the table plus `_spec_1`, `_spec_2` or `_spec_3` for its level. The field `purchase_cost` is the price, and `install_duration` is 5, 10 and 15 for levels 1, 2 and 3 of every area:
+`facilities.facilities.Facilities.Facility.groups.Group.areas.Area` holds the steps of the second set. `chassis`, `maintenance`, `marketing`, `engine` and `aero` are in the row `base` of `facilities.facilities.Facilities`, `personnel` is in the rows `2021` and `2022`, and only `2022` has the pit equipment. The label of an area is the name in the table plus `_spec_1`, `_spec_2` or `_spec_3` for its level. The four resource point areas also have a free `_spec_0`. The field `purchase_cost` is the price, and `install_duration` is 5, 10 and 15 for levels 1, 2 and 3 of every area:
 
 | Facility | Area | Level 1 | Level 2 | Level 3 |
 |---|---|---|---|---|
@@ -81,7 +81,7 @@ The choice for the money has a multiplier on the corporate income, in `Facilitie
 | `personnel` | `personnel_development_analysis_suite` | 600,000 | 2,000,000 | 5,500,000 |
 | `personnel` | `personnel_development_pit_equipment` | 800,000 | 2,500,000 | 5,500,000 |
 
-What an area gives is in `outcomes`, a list of effect labels. Some of them are rows of the `outcomes` tables:
+What an area gives is in `facilities.facilities.Facilities.Facility.groups.Group.areas.Area.outcomes`, a list of effect labels. Some of them are rows of the tables in `facilities.facilities.Facilities.outcomes`:
 
 | Table | Effect |
 |---|---|
@@ -89,10 +89,10 @@ What an area gives is in `outcomes`, a list of effect labels. Some of them are r
 | `ResourcePointsGeneration` | Resource points per week: 25 as the base, 50 for each step |
 | `DriverStatisticAdjustment` | Percent on a driver statistic: 3, 3, 4 for the three steps |
 | `UnlockRushMechanic` | Rushed upgrades in a department |
-| `UnlockDualDevelopmentMechanic` | Double developments in a department |
+| `UnlockDualDevelopmentMechanic` | Double developments in a department, but no area names these rows |
 | `UnlockSecretUpgrades` | Hidden upgrades of a department |
 
-`Facilities.Facility.running_costs.RunningCost` holds the running costs per level:
+`facilities.facilities.Facilities.Facility.running_costs.RunningCost` holds the running costs per level:
 
 | Facility | Level 0 | Level 1 | Level 2 | Level 3 |
 |---|---|---|---|---|
@@ -100,7 +100,7 @@ What an area gives is in `outcomes`, a list of effect labels. Some of them are r
 | `maintenance` | 10,000 | 25,000 | 55,000 | 110,000 |
 | `marketing`, `personnel` | 0 | 13,000 | 28,000 | 57,500 |
 
-The facility `maintenance` is the durability department. `powertrain_factory_resource_points_generationl` is spelled like that in the game.
+The facility `maintenance` is the durability department. `powertrain_factory_resource_points_generationl` is spelled like that in the game for levels 1 to 3.
 
 ## Example
 
@@ -121,5 +121,5 @@ Never remove a row: the game reads them all and [crashes on a missing key](/refe
 
 ## See also
 
-- [Career money tables](/reference/gamedb/career-money-tables) for prizes, salaries and the budget.
+- [Career money tables](/reference/gamedb/career-money-tables) for the money at the start, the budgets and the sponsors.
 - [Key schema](/reference/gamedb/schema) for the fields of the main tables, and `re/db/db_keys.tsv` for the code that reads a key.

@@ -26,7 +26,7 @@ None of these values has been changed in game yet. A row counts for the whole ga
 
 | Field of a group | Stock values |
 |---|---|
-| `conditions` | the condition of `game_value_conditions` that has to be true, such as `email_weather_dry_all` |
+| `conditions` | the row of `game_value_conditions.condition_groups.condition_group` that has to be true, such as `email_weather_dry_all` |
 | `receiver` | `Driver` in 111 groups, `TeamOwner` in 86 |
 | `num_days_cooldown` | 0 in 145 groups, 4000 in 35. The rest are between 14 and 290 |
 
@@ -34,7 +34,7 @@ None of these values has been changed in game yet. A row counts for the whole ga
 
 ## What an email says
 
-A message names texts and people. The 232 messages use these values:
+A message names texts and people. The 232 rows of `emails.triggers.trigger_N.group_N.messages.message_N` use these values:
 
 | Field | Values |
 |---|---|

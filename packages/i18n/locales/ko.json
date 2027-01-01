@@ -1210,6 +1210,8 @@
   "Update failed: {e}": "업데이트 실패: {e}",
   "Update available: {changes}. The launcher restarts afterwards.": "업데이트 가능: {changes}. 업데이트 후 런처가 다시 시작됩니다.",
   "Update turned-off addons": "꺼진 애드온 업데이트",
+  "Update before playing": "플레이 전에 업데이트",
+  "When the launcher or Simplified for Swofty has an update, Update takes the place of Play. Turned off, Play stays and Update shows beside it.": "런처나 Simplified for Swofty에 업데이트가 있으면 플레이 자리에 Update가 표시됩니다. 끄면 플레이가 그대로 있고 그 옆에 Update가 표시됩니다.",
   "Updated 1 of 1 addon": "애드온 1개 중 1개 업데이트됨",
   "Updated Project Halo 0.1.2": "Project Halo 0.1.2 업데이트됨",
   "Updated {done} of {count} addon": ["애드온 {count}개 중 {done}개 업데이트됨"],

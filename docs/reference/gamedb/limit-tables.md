@@ -43,7 +43,7 @@ The race and sprint times are lists of three equal numbers. The setup mode `f2` 
 | Level of the team owner | `career.owner_perks.level_and_xp.level_cap` | 20 |
 | Level of the driver perks | `personal_development.personal_development_limits.personal_development_limit.max_level` | 3 |
 | Relationship level of a specialist | `specialist_manager.specialists.specialist.relationship.levelMax` | 3 |
-| Staff per facility at the start | `career.my_team_facilities.Facility.base_workforce_capacity` | 60 to 160 |
+| Room for staff per facility, before upgrades | `career.my_team_facilities.Facility.base_workforce_capacity` | 60 to 160 |
 | Upgrades at the same time, three-level facilities | `facilities.facilities.Facilities.outcomes.SimultaneousDevelopments.max` | -1 to 2 |
 | Budget per kind of spending | `bank.budgets.Budget.BudgetPool.cap` | 0 to 100,000,000 |
 | Rivalries of a kind at once | `rivals.RivalryTypeData.RivalryTypeData.num_rivalries` | 1 |
@@ -51,7 +51,7 @@ The race and sprint times are lists of three equal numbers. The setup mode `f2` 
 | Races in a season length | `schedule.dynamic_event_data.default_ui_track_list_data.custom_dynamic_available_track_list_data.max_num_tracks` | 3 to 24 |
 | Trophies in the favourites | `trophies.favourite_trophy_count_new` | 15 |
 
-A value of -1 probably means that there is no limit. `bank.budgets.Budget.BudgetPool` has a row per kind of spending, each with a `cap` and the switch `enforce_cap`: `ResearchAndDevelopment` 1,500,000, `Facilities` 4,000,000, `DriverContracts` 100,000,000 and `ActivitiesAndDepartmentEvents` 500,000.
+A value of -1 probably means that there is no limit. `bank.budgets.Budget.BudgetPool` has a row per kind of spending, each with a `cap` and the switch `enforce_cap`: `ResearchAndDevelopment` 1,500,000, `Facilities` 4,000,000, `DriverContracts` 100,000,000, `ActivitiesAndDepartmentEvents` 500,000 and `Other` 0.
 
 A higher level often needs more than the limit:
 

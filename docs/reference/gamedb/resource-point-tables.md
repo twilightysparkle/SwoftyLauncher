@@ -10,9 +10,9 @@ None of these values has been changed in game yet. A row counts for the whole ga
 
 ## Per team
 
-`resource_points.data_group_N` has two rows, `f1_career_2025` and `f1_career_2026`. Each has a `teams` table. A team has a start value of its own and a second set under `per_driver_mode`:
+`resource_points.data_group_N` has two rows, `f1_career_2025` and `f1_career_2026`. The teams are rows of `resource_points.data_group_N.teams.team_N`. A team has a start value of its own and a second set under `resource_points.data_group_N.teams.team_N.per_driver_mode`:
 
-| Team | `num_initial_spendable_resource_points` | `per_driver_mode`: the same field | `per_driver_mode`: `num_spendable_resource_points_awarded_per_week` |
+| Team | `num_initial_spendable_resource_points` | `per_driver_mode.num_initial_spendable_resource_points` | `per_driver_mode.num_spendable_resource_points_awarded_per_week` |
 |---|---|---|---|
 | `mercedes` | 1750 | 1000 | 300 |
 | `ferrari` | 1750 | 900 | 300 |
@@ -60,7 +60,7 @@ These fit the career settings for the player's and the AI's development pace.
 
 ## Driver perks
 
-`personal_development.personal_development_limits.personal_development_limit_N` has two perks with levels 0 to 3:
+`personal_development.personal_development_limits.personal_development_limit_N` has two perks. Their levels 0 to 3 are rows of `personal_development.personal_development_limits.personal_development_limit_N.level_data_N`:
 
 | Perk | Level 1 | Level 2 | Level 3 |
 |---|---|---|---|
@@ -71,7 +71,7 @@ The large number is `cost`. The modifiers fit 10 to 30 percent less engine wear 
 
 ## Example
 
-More points for a finished tyre programme and a faster development for the AI:
+A higher cap for a finished tyre programme, a higher increased rate for the AI, and more points at the start for your own team in 2026:
 
 ```json
 {

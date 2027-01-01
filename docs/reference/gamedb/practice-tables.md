@@ -10,13 +10,13 @@ None of these values has been changed in game yet. A row counts for the whole ga
 
 ## Two folders
 
-The game has two copies of every table: `practice_programmes_25` for the seasons 2023 to 2025, and `practice_programmes_26` for 2026. `practice_programmes.practice_programme_folder` says which season uses which folder, in the field `seasons`. All paths below work with both.
+The game has two copies of every table: `practice_programmes_25` for the seasons 2023 to 2025, and `practice_programmes_26` for 2026. `practice_programmes.practice_programme_folder` says which season uses which folder, in the field `seasons`. The paths below name the folder of 2025. With `practice_programmes_26` at the front they work for 2026.
 
-`programmes.practice_programme` lists the programmes: `track_acclimatisation`, `tyre_wear_management`, `qualifying_pace_evaluation`, `fuel_management`, `race_pace_evaluation`, `ers_management`, `free`.
+`practice_programmes_25.programmes.practice_programme` lists the programmes: `track_acclimatisation`, `tyre_wear_management`, `qualifying_pace_evaluation`, `fuel_management`, `race_pace_evaluation`, `ers_management`, `free`.
 
 ## Target times per track
 
-Each programme has one row per track. The target is a factor on a reference lap time, so a smaller number is a harder target. Baku and Monaco have their own values, all other tracks are equal:
+Five of the programmes have one row per track. The target is probably a factor on a reference lap time, so a smaller number is a harder target. Baku and Monaco have their own values, all other tracks are equal:
 
 | Programme | Field | 2025 | 2025, Baku and Monaco | 2026 | 2026, Baku and Monaco |
 |---|---|---|---|---|---|
@@ -33,11 +33,11 @@ The tables:
 
 | Programme | Table |
 |---|---|
-| ERS management | `ers_management.per_track_settings.ers_management_track_settings` |
-| Fuel management | `fuel_management.per_track_settings.fuel_management_track_settings` |
-| Qualifying pace | `quali_pace.per_track_settings.quali_pace_track_settings` |
-| Race pace | `race_pace_evaluation.per_track_settings.race_pace_track_settings` |
-| Tyre wear | `tyre_wear_track_settings` |
+| ERS management | `practice_programmes_25.ers_management.per_track_settings.ers_management_track_settings` |
+| Fuel management | `practice_programmes_25.fuel_management.per_track_settings.fuel_management_track_settings` |
+| Qualifying pace | `practice_programmes_25.quali_pace.per_track_settings.quali_pace_track_settings` |
+| Race pace | `practice_programmes_25.race_pace_evaluation.per_track_settings.race_pace_track_settings` |
+| Tyre wear | `practice_programmes_25.tyre_wear_track_settings` |
 
 A new track has no rows here, so give it its own. What the game does with a programme that finds none isn't known. `sepang` has two rows in the race pace table, so a selector by its label is not unique there.
 
@@ -62,7 +62,7 @@ These values are the same for every track and in both folders:
 
 ## Passive objectives
 
-Passive objectives run next to the programme. By their fields they pay with a discount on an upgrade. `passive_objectives.passive_objective` holds them, with the programmes they can appear in:
+Passive objectives run next to the programme. By their fields they pay with a discount on an upgrade. `practice_programmes_25.passive_objectives.passive_objective` holds them, with the programmes they can appear in:
 
 | Objective | `enabled` | Programmes |
 |---|---|---|
@@ -85,7 +85,7 @@ Passive objectives run next to the programme. By their fields they pay with a di
 
 The table shows 2025. In 2026 `drs` is off and lists no programme, the other rows have the same programmes. Each row has `minimum_discount` 40 and `maximum_discount` 60, and the upgrades it can pay for in `upgrade_categories`. In 2026 those lists no longer have `MotorGeneratorUnitHeatDurability`.
 
-`passive_objectives` itself holds the limits, the same in both folders:
+`practice_programmes_25.passive_objectives` itself holds the limits, the same in both folders:
 
 | Field | Value |
 |---|---|
@@ -108,7 +108,7 @@ The table shows 2025. In 2026 `drs` is off and lists no programme, the other row
 | `weightReductionLapTimeMult` | 1.03 |
 | `weightReductionLapsNeeded` | 1 |
 
-The tyre temperature objective has its own limits in `pp_tyre_temperature_data`, and the racing line objective in `pp_racing_line_data` (`distance_limit` 2, `grace_period` 2):
+The tyre temperature objective has its own limits in `practice_programmes_25.passive_objectives.passive_objective.pp_tyre_temperature_data`, and the racing line objective in `practice_programmes_25.passive_objectives.passive_objective.pp_racing_line_data` (`distance_limit` 2, `grace_period` 2):
 
 | Tyre | Limit in 2025 |
 |---|---|
@@ -118,7 +118,7 @@ The tyre temperature objective has its own limits in `pp_tyre_temperature_data`,
 | `compound_intermediate_temp` | 100 |
 | `compound_wet_temp` | 100 |
 
-`pp_tyre_temperature_track_offset` adds an offset per track. The game has one, Monaco with 2.
+`practice_programmes_25.passive_objectives.passive_objective.pp_tyre_temperature_track_offset` adds an offset per track. The game has one, Monaco with 2.
 
 ## Example
 

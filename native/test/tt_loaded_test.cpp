@@ -74,8 +74,11 @@ int main()
             "[boards] content follows the loaded list: game/f1_2025 (box f1_2025; box pressed was sw_f1_2015, active was content "
             "swofty.swofty-seasons-2015/sw_2015)",
         "the follow line names the board content, the box, the press and what was active");
-    expect(tl::board_content("") == "game/f1_2025" && tl::board_content(SW15) == SW15,
-           "the board content is the package, else the game's board");
+    expect(tl::board_content("", "f1_2025") == "game/f1_2025" && tl::board_content("", "f1_2026") == "game/f1_2025" &&
+               tl::board_content(SW15, "sw_f1_2015") == SW15,
+           "the board content is the package, else the game's own box");
+    expect(tl::board_content("", "f2_2025") == "game/f2_2025" && tl::board_content("", "f2_2024") == "game/f2_2024",
+           "an F2 box is never named as F1 25");
     f = tl::follow(own26, "", "stock box sw_f1_2020", "sw_f1_2020");
     expect(f.action == tl::Action::follow && f.box == "f1_2026",
            "an addon box pressed and the F1 26 list loaded follows to f1_2026");

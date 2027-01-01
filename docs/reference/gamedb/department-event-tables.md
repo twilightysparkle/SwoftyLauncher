@@ -1,6 +1,6 @@
 # Department event tables
 
-These tables hold the events that a career team's departments bring to the player: a problem or an offer, two or three answers, and what follows. An addon changes them with [database operations](/reference/ops/database).
+These tables hold the events that a career team's departments bring to the player: a problem or an offer, up to four answers, and what follows. An addon changes them with [database operations](/reference/ops/database).
 
 Every value below is the stock value of the shipping database. Meanings come from the field names, unless a row says otherwise.
 
@@ -33,7 +33,7 @@ Career add-ons can bring new events without touching these rows, see [Career con
 
 ## How often an event comes
 
-`event_random_parameters.EventRandomParameters` holds the chance:
+`career.department_events.event_random_parameters.EventRandomParameters.CumulativeRandomParameters` holds the chance:
 
 | Set | Row | `base_probability` | `probability_increment` | `min_cycles_between_procs` | `max_cycles_between_procs` |
 |---|---|---|---|---|---|
@@ -46,13 +46,13 @@ Career add-ons can bring new events without touching these rows, see [Career con
 | `2022_Driver` | `DefaultEventTriggerCumulativeRandomParameters` | 0.01 | 0.0005 | 20 | 25 |
 | `2022_Driver` | `IncreasedEventTriggerCumulativeRandomParameters` | 0.01 | 0.0005 | 5 | 10 |
 
-By the names a chance starts at `base_probability` and grows by `probability_increment` until an event comes. The minimum is the shortest pause, and after the maximum an event comes for sure.
+By the names a chance starts at `base_probability` and grows by `probability_increment` until an event comes. The minimum is probably the shortest pause, and after the maximum an event probably comes for sure.
 
-The rows `Reduced…`, `Default…` and `Increased…` belong to the career option `department_event_frequency`. The row `RareEvent…` belongs to events with `rarity` `Rare`.
+The rows `Reduced…`, `Default…` and `Increased…` probably belong to the career option `department_event_frequency`. The row `RareEvent…` probably belongs to events with `rarity` `Rare`.
 
 ## Events
 
-An event is a row of `DepartmentEvents.department_event_groups.DepartmentEventGroup.events.DepartmentEvent`. A group holds one story with all of its parts. This is `deptevent2_DataProtection`:
+An event is a row of `career.department_events.DepartmentEvents.department_event_groups.DepartmentEventGroup.events.DepartmentEvent`. Most groups hold one story with all of its parts, but `MyTeamV2` alone has 192 events and `SponsorDiscovery` 83. This is `deptevent2_DataProtection`:
 
 | Field | Value |
 |---|---|
@@ -90,7 +90,7 @@ By rarity:
 | `Common` | 500 |
 | `Rare` | 10 |
 
-`cooldown` is 200 for most events, probably in days. `ui_view` is `NoButtons` for the parts that only tell the end of a story, and `PressInterview` for questions from the press.
+`cooldown` is 200 for most events, probably in days. `ui_view` is `NoButtons` for 299 events with one answer or none, such as the endings of a story, and `PressInterview` for questions from the press.
 
 ## Outcomes and follow-ups
 
@@ -98,9 +98,9 @@ A group has three more tables:
 
 | Table | What it holds |
 |---|---|
-| `outcomes.Outcome` | The answers the player can choose, with their text |
-| `follow_up_event_triggers.FollowUpEventTrigger` | The next event after an answer, its chance and the days until then |
-| `trigger_outcome_event_pairs.TriggerOutcomeEventPair` | Pairs of an answer and the event it belongs to |
+| `career.department_events.DepartmentEvents.department_event_groups.DepartmentEventGroup.outcomes.Outcome` | The answers the player can choose, with their text |
+| `career.department_events.DepartmentEvents.department_event_groups.DepartmentEventGroup.follow_up_event_triggers.FollowUpEventTrigger` | The next event after an answer, its chance and the days until then |
+| `career.department_events.DepartmentEvents.department_event_groups.DepartmentEventGroup.trigger_outcome_event_pairs.TriggerOutcomeEventPair` | Pairs of an answer and, in most rows, the follow-up from the table above that it belongs to |
 
 The first follow-ups of `deptevent2_DataProtection`:
 

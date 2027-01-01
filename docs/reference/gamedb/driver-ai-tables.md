@@ -14,7 +14,7 @@ None of these values has been changed in game yet. A row counts for the whole ga
 
 This is Norris's pace of 2025, `0:0.94, 0.6:0.99, 1:0.9`: 94 at the start, 99 at his best and 90 at the end.
 
-`driver_statistics_info.StatisticInfo_N` sets how much a rating counts in the overall rating, and its value for a driver without a row:
+`driver_statistics.driver_statistics.driver_statistics_info.StatisticInfo_N` sets how much a rating counts in the overall rating, and its value for a driver without a row:
 
 | Rating | Weight | Default |
 |---|---|---|
@@ -24,11 +24,11 @@ This is Norris's pace of 2025, `0:0.94, 0.6:0.99, 1:0.9`: 94 at the start, 99 at
 | `pace` | 2 | 25 |
 | `focus` | 0 | 80 |
 
-There are two more sets of the ratings and their tables: `live_driver_statistics` for the ratings updates and `story_mode_driver_statistics` for Braking Point (48 drivers). Neither has the focus table below.
+There are two more sets of the ratings and of the tables below: `driver_statistics.live_driver_statistics`, probably for the ratings updates, and `driver_statistics.story_mode_driver_statistics` for Braking Point (48 drivers). In the live set only some of the ratings differ, the tables are the same. The story has values of its own in both.
 
 ## From rating to driving
 
-`driver_characteristic_overrides.DriverCharacteristicOverride_N` turns three ratings into six AI characteristics, each with its own curve (`distribution`). The table reads the curves as straight lines between their points:
+`driver_statistics.driver_statistics.driver_characteristic_overrides.DriverCharacteristicOverride_N` turns three ratings into six AI characteristics, each with its own curve (`distribution`). The table reads the curves as straight lines between their points:
 
 | Rating | Characteristic | Rating 50 gives | Rating 90 gives |
 |---|---|---|---|
@@ -42,7 +42,7 @@ There are two more sets of the ratings and their tables: `live_driver_statistics
 
 ## Focus
 
-`dynamic_driver_statistics_info.DynamicStatisticInfo_0` changes `focus` after each weekend:
+`driver_statistics.driver_statistics.dynamic_driver_statistics_info.DynamicStatisticInfo_0` changes `focus` with the results of a weekend:
 
 | Field | Stock |
 |---|---|
@@ -58,7 +58,7 @@ There are two more sets of the ratings and their tables: `live_driver_statistics
 `ai.driver_variation.in_race.graphs.driver_variation_in_race_N` has 84 curves of an AI driver's form over a session, with 1 as normal. The names say what they are for: `gradual_rise_1`, `bad_race_day_1`, `mid_race_slump`, `great_start_then_drops_off_1`, `fuel_saving_1`, `almost_perfect_race_1`.
 
 - Flags on each row say where the game may use it. 53 rows are free for a race (`available_for_random_race`), 5 for practice, 18 for one-shot qualifying and 7 for each of Q1, Q2 and Q3.
-- `ai.driver_variation.in_race.game_modes.game_mode_N` turns the system on per session kind, for `single_player` and `multiplayer`. It is off only in a time trial.
+- `ai.driver_variation.in_race.game_modes.game_mode_N` turns the system on per session kind, with `single_player` for a game alone. It is off only in a time trial.
 - `ai.driver_variation.in_race.lap_time_variations.lap_time_variations_0` has a `value` of 4.
 
 To keep a curve out of races, set its `available_for_random_race` to `False`. Leave some rows on `True`: what the game does with none is unknown.
@@ -90,7 +90,7 @@ To keep a curve out of races, set its `available_for_random_race` to `False`. Le
 | `collision_assistance` | `relTriggerSpeed`, `absTriggerSpeed` | 2, 7.5 |
 | `collision_assistance` | `collisionMassModifier_human`, `collisionMassModifier_ai` | 50, 45 |
 
-`assists.sms_steer.sms_steer_N` has 31 steering sets with 47 values each for the gamepad steering. The first is `default`; others keep older versions, such as `F1_24_Pre_July2023`.
+`assists.sms_steer.sms_steer_N` has 31 steering sets with 47 values each, probably for the gamepad steering. The first is `default`; most others keep older versions, such as `F1_24_Pre_July2023`.
 
 ## Example
 

@@ -11,14 +11,14 @@ None of these values has been changed in game yet. A row counts for the whole ga
 ## How it fits together
 
 1. A **game value** is something the game can measure, such as a race result.
-2. A **condition** compares a game value with a number.
+2. A **condition** compares a game value with a fixed value.
 3. A **condition group** joins several conditions. An email, an interview question or a department event names a group in a field such as `condition_group`.
 
 All of them are in `game_value_conditions`.
 
 ## Conditions
 
-`conditions` has one table per type of value:
+`game_value_conditions.conditions` has one table per type of value:
 
 | Table | Rows | What it compares |
 |---|---|---|
@@ -87,7 +87,7 @@ The operators the game uses:
 
 ## Condition groups
 
-`condition_groups.condition_group` has 504 rows, and `condition_groups.story.condition_group` another 198 for the story mode. A group has four lists of condition names:
+`game_value_conditions.condition_groups.condition_group` has 504 rows, and `game_value_conditions.condition_groups.story.condition_group` another 198 for the story mode. A group has four lists of condition names:
 
 | Field | The group passes when |
 |---|---|
@@ -106,11 +106,11 @@ The table follows from the field names. An empty list asks nothing. `email_p1_tu
 
 ## Decisions
 
-`decisions.decision` weighs several conditions. Each `decisions.contributions.decision_contribution` adds a number when its condition is true (`when_true`) or false (`when_false`). The sum is compared with `positive_threshold` and `negative_threshold`. The game uses it to decide whether a press interview comes.
+`game_value_conditions.decisions.decision` weighs several conditions. Each `game_value_conditions.decisions.contributions.decision_contribution` adds a number when its condition is true (`when_true`) or false (`when_false`). The sum is compared with `positive_threshold` and `negative_threshold`. The game uses it to decide whether a press interview comes.
 
 ## Game values
 
-A condition can only ask for a value that has a row in `game_values`. The table of a row is its kind, and its fields say what exactly it measures:
+A condition asks for a value by name, and the values are the rows of `game_value_conditions.game_values`. The table of a row is its kind, and its fields say what exactly it measures. This list has the 69 kinds whose names are known. 253 of the 1003 conditions that compare a value ask for one that isn't in it:
 
 | Table | Rows | Fields |
 |---|---|---|

@@ -14,6 +14,8 @@ use crate::services::game::{self};
 
 /// Play's width beside the game in the top bar, without the menu arrow.
 pub(crate) const PLAY_WIDTH: f32 = 150.;
+/// The space between the game, Play and what stands beside it.
+pub(crate) const LAUNCH_GAP: f32 = 6.;
 use crate::shell::Shell;
 use crate::ui::theme::Palette;
 use swofty_core::install::Source;

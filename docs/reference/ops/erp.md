@@ -409,6 +409,8 @@ python3 tools/gfx_material.py dump <archive> <material name>
 
 The operation fails when the material has no constant of that name, when the constant is a bindless heap index (`me_*HeapIndex`, which the game fills in at load), or when a list has the wrong number of values. A material's constants depend on its shader; `tools/gfx_material_layouts.json` lists them for every shader in the game.
 
+[Car materials](/reference/data/car-materials) lists the values of paint, carbon, tyres and lights, with what the stock cars use.
+
 ## Removing resources
 
 `remove-resource` takes `resource` out of `erp`. Removing a resource `erp` does not have is a no-op, logged. The in-game loader cannot take a resource out of a stock archive, so a build with any `remove-resource` delivers every ERP operation by rewriting the archives, and prints:

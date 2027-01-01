@@ -98,6 +98,24 @@ fn reads_the_tag_from_the_latest_redirect() {
 }
 
 #[test]
+fn an_update_that_need_not_come_first_leaves_play_but_a_running_one_shows() {
+    let all = [
+        Gate::Play,
+        Gate::Update,
+        Gate::Installing,
+        Gate::Retry,
+        Gate::Restarting,
+    ];
+    for gate in all {
+        assert_eq!(play_gate(gate, true), gate);
+    }
+    let beside: Vec<Gate> = all.into_iter().filter(|g| play_gate(*g, false) != *g).collect();
+    assert_eq!(beside, [Gate::Update, Gate::Retry]);
+    assert_eq!(play_gate(Gate::Update, false), Gate::Play);
+    assert_eq!(play_gate(Gate::Retry, false), Gate::Play);
+}
+
+#[test]
 fn checks_every_minute_and_backs_off_when_limited() {
     let mut t = Track::default();
     assert!(t.probe_due(0));

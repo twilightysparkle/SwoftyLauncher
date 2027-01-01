@@ -286,10 +286,10 @@ inline std::string time_trial_budget_line(const std::vector<TtList> &lists, cons
             kept++;
     }
     std::string line = "the Time Trial session's list " + selected + " (leaderboard " + leaderboard_text(leaderboard) +
-                       ") draws " + std::to_string(b.cars) + " cars from " + std::to_string(kept) +
+                       ") names " + std::to_string(b.cars) + " distinct cars in " + std::to_string(kept) +
                        " list(s) of its leaderboard" +
                        (pool ? " and the entrants system pools (" + std::to_string(pool) + ")" : std::string()) +
-                       "; with the game's " + std::to_string(TT_OWN_ENTRIES) + " entries " +
+                       "; with the game's " + std::to_string(TT_OWN_ENTRIES) + " entries at least " +
                        std::to_string(b.cars + TT_OWN_ENTRIES) + " of the " + std::to_string(TT_TABLE) + "-slot vehicle table";
     if (!b.dropped.empty()) {
         line += "; left out until the session unloads:";

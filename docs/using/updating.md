@@ -25,6 +25,12 @@ Running the [installer](/guide/installation#install-with-the-installer) again al
 
 If you built from source or installed through Nix, the launcher can't replace its own files. A strip across the top of the page names the new version and links to its release page, and **Play** stays available.
 
+### Play first, update later
+
+Turn off **Update before playing** under **About** in [Settings](/using/settings#about) to choose yourself when to update. The launcher still looks for updates, but **Play** stays and a smaller **Update** button shows beside it. In a short top bar it is just the icon. Point at it to see the versions, and select it when you want to install them. It hides while a game runs or the launcher builds your mods.
+
+[Addon updates](#addon-updates) still take the place of **Play**. An older launcher may not support the newest F1 25; see [After a game update](#after-a-game-update).
+
 ### From a terminal
 
 | Command | Does |

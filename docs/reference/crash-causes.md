@@ -57,7 +57,7 @@ To find a reference without a row, compare the built database with the stock one
 | `+0x649859`, `+0x649819`, reading `0x10` | `Ai_Ers_DecidePushReasons` | An AI ERS table (`ERSBoost`) with the corner ids of another track | Give the track its own table, or none | Fixed |
 | `+0x45f160f`, `+0x45eed9f` | `Game_TrackSpace_LoadXml`, as the track loads | A pit lane volume list whose end lies outside every main volume, left over from a longer lap | Let both ends of the pit lane's volumes lie inside a main volume | Suspected |
 | `Ne heap error 0x16 in heap 'TRACK_INFO'`, as the session ends | The TrackInfo destructor | More than 100 TrackInfo height tiles | Ship at most 99, or set `SWOFTY_TRACKINFO_TILES=on` | Fixed |
-| Graphics device removed, as the track loads | `Render_Check_GfxResult` | A stock model written again with other mesh sizes, when it has more than one draw block | Keep the stock model and move or hide its instances | Suspected |
+| Graphics device removed, or the graphics card hangs, as the track or the pit crew loads | `Render_Check_GfxResult` | A model made smaller, whose **draw table** still has an old entry. A model lists its parts twice: in the part records, and in a table with the first index and the count of each part. A tool that leaves out the last row of the table lets it point past the end of the index list | Write every row of the draw table again, the last one too: first index + count can't be larger than the index list. Or keep the stock model and move or hide its instances | Fixed on a track. Read on a pit crew model |
 
 ## Native addons
 

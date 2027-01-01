@@ -241,6 +241,25 @@ weather::climates.layer(weather::climates["game/silverstone"], [](weather::Clima
 });
 ```
 
+## What each kind of weather means for the track
+
+All tracks share one weather file. It has these numbers for each kind of weather, from 0 to 1:
+
+| Kind | Rain | Track wetness | Puddles |
+|---|---|---|---|
+| Clear, light cloud, overcast | 0 | 0 | 0 |
+| Light rain | 0.33 | 0.33 | 0 |
+| Heavy rain | 0.66 | 0.66 | 0.8 |
+| Storm | 0.77 | 0.66 | 0.8 |
+
+- **A storm is no wetter than heavy rain.** Only the rain is stronger.
+- **Light rain leaves no puddles.**
+- **Between two kinds** the file moves the numbers in a straight line over the time of the change. A longer change (`transition`) should therefore give a track that gets wet or dries slowly.
+
+The tyre decides what the water does to the grip: each compound has a curve, `WetnessGrip`, that turns the water on the tyre into a grip factor. Cars with a handling file of 2024 or newer lose some more grip through `WetnessDownslopeFactor`.
+
+The numbers were read from the weather file and the grip rules from the game's code. Neither was measured in game.
+
 ## Events and operations
 
 ```cpp
@@ -258,7 +277,7 @@ weather::script(sessions::Session::practice_1, std::array{ weather::Slot{ Kind::
 
 - **Ready** for setup and seeds: `Sess_GameWeatherSystem_SetupSession`, the seed functions and the dataset build are L2, shipped in Career Mode Editor.
 - **Partial:** the dataset layout is L1.
-- **Unknown:** the track wetness and drying model, and how rain intensity changes grip.
+- **Partly known:** the track wetness of each kind of weather and the tyre's grip curve, see [What each kind of weather means for the track](#what-each-kind-of-weather-means-for-the-track). How the track dries hasn't been described yet.
 - **The front-end scene loader** rebuilds dataset 0 as clear (0x1428c1ce0).
 - **A forced seed persists in saves.**
 - **Career Mode Editor** wraps `Sess_GameWeatherSystem_SetupSession` at priority 0 and the core at -100. A setup runs Career Mode Editor's seed push, the core's handlers, the game's build, the core's rebuild of the datasets a handler scripts, then Career Mode Editor's rebuild of the datasets it plans.

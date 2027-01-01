@@ -12,6 +12,8 @@
   "Some of its files were gone, so the launcher installed {name} {version} again.": "Faltaban algunos de sus archivos, así que el launcher ha vuelto a instalar {name} {version}.",
   "Stop F1 25 from starting for the room?": "¿Impedir que F1 25 se inicie para la sala?",
   "Update turned-off addons": "Actualizar complementos desactivados",
+  "Update before playing": "Actualizar antes de jugar",
+  "When the launcher or Simplified for Swofty has an update, Update takes the place of Play. Turned off, Play stays and Update shows beside it.": "Cuando hay una actualización del launcher o de Simplified for Swofty, Update ocupa el lugar de Jugar. Desactivado, Jugar se queda y Update aparece al lado.",
   "{count} addon": ["{count} complemento", "{count} complementos"],
   "{count} changed setting": ["{count} ajuste cambiado", "{count} ajustes cambiados"],
   "{count} minute ago": ["hace {count} minuto", "hace {count} minutos"],

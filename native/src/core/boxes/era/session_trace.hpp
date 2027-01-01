@@ -73,8 +73,8 @@ inline std::string budget_mismatch(const SessionTrace &t)
     bool before_fill = t.where == "StateLoadSession Entering" || t.where == "StateLoadSession Updating";
     if (before_fill && t.vehicles < 0 && t.gm_session == t.previous)
         return {};
-    return "Time Trial fill at " + t.where + " made " + std::to_string(seen) + " vehicles where the budget expected " +
-           std::to_string(t.budget);
+    return "Time Trial fill at " + t.where + " made " + std::to_string(seen) + " vehicles; the list budget counted " +
+           std::to_string(t.budget) + " distinct cars (the game can make one for each list entry)";
 }
 
 inline std::string count_text(int64_t n) { return n < 0 ? std::string("-") : std::to_string(n); }

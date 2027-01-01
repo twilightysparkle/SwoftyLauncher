@@ -556,7 +556,7 @@ impl Shell {
         let current = update::current_build();
         let available = u.available_launcher(&current);
         let plan = u.plan();
-        let gate = self.update_gate(&self.play_state());
+        let gate = self.install_gate(&self.play_state());
         let status = match &u.phase {
             updater::Phase::Installing => tr("Updating…").to_owned(),
             updater::Phase::Restarting => tr("Restarting…").to_owned(),
@@ -631,6 +631,15 @@ impl Shell {
                     .on_click(move |_, _, cx| cx.open_url(&url)),
             );
         }
+        let before_play = SettingRow::new(tr("Update before playing"))
+            .description(tr("When the launcher or Simplified for Swofty has an update, Update takes the place of Play. Turned off, Play stays and Update shows beside it."))
+            .control(
+                Switch::new("settings-update-before-play")
+                    .checked(self.prefs.update_before_play)
+                    .on_click(cx.listener(|this, on: &bool, window, cx| {
+                        this.set_update_before_play(*on, window, cx)
+                    })),
+            );
         let config = self.store.config();
         let design = (update::Channel::current() == update::Channel::Design).then(|| {
             let row = SettingRow::new(tr("Launcher design"));
@@ -658,7 +667,8 @@ impl Shell {
         });
         let mut launcher = Group::new(tr("Swofty Launcher"))
             .row(SettingRow::new(tr("Version")).control(ValuePill::new(format!("v{current}"))))
-            .row(updates);
+            .row(updates)
+            .row(before_play);
         if let Some(design) = design {
             launcher = launcher.row(design);
         }

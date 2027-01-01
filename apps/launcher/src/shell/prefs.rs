@@ -27,6 +27,8 @@ pub(crate) struct Prefs {
     pub(crate) send_room_crash_logs: bool,
     /// `updates.check` from config.json, read when the library loads.
     pub(crate) update_check: bool,
+    /// `updates.before_play` from config.json: on unless turned off, a launcher update takes the place of Play.
+    pub(crate) update_before_play: bool,
     pub(crate) launch: swofty_core::session::LaunchConfig,
     pub(crate) vr_profiles: BTreeSet<String>,
     pub(crate) collapsed_addon_sections: BTreeMap<String, BTreeSet<String>>,
@@ -50,6 +52,7 @@ impl Prefs {
             room_addons_auto: config.room_addons_auto,
             send_room_crash_logs: config.send_room_crash_logs,
             update_check: config.updates.check,
+            update_before_play: config.updates.before_play,
             launch: config.launch.clone(),
             vr_profiles: config.vr_profiles.clone(),
             collapsed_addon_sections: config.collapsed_addon_sections.clone(),
@@ -249,6 +252,19 @@ impl Shell {
             window.notify(Notification::error(e.to_string()), cx);
         }
         self.prefs.update_off_addons = config.update_off_addons;
+        cx.notify();
+    }
+
+    pub(crate) fn set_update_before_play(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let mut config = self.store.config();
+        config.updates.before_play = on;
+        match self.store.save_config(&config) {
+            Ok(()) => self.prefs.update_before_play = on,
+            Err(e) => {
+                crate::app::app_log::action("save settings").failed(&e);
+                window.notify(Notification::error(e.to_string()), cx);
+            }
+        }
         cx.notify();
     }
 

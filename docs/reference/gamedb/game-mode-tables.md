@@ -12,24 +12,19 @@ For a mode of your own use [Sessions](/std/systems/sessions). It adds the rows a
 
 ## Setup modes
 
-A setup mode is the set of rules a weekend runs under. `game_setup.game_setup_modes.game_setup_mode` has 14 rows: `f1_26`, `f1`, `classic`, `f2`, `f1_generic`, `f1_beta`, `f1_esports`, `f1_world`, `f1_elimination`, `multiclass`, `f1_tr`, `solo_battle`, `f1a_mp`, `f1_generic_26`.
+A setup mode is the set of rules a weekend runs under. `game_setup.game_setup_modes.game_setup_mode` has a row per mode, such as `f1_26`, `f1`, `classic`, `f2`, `f1_beta`, `multiclass` and `solo_battle`. The table has more rows, which are left out on this page.
 
 Many of the fields are switches. This table shows where the stock value differs between the modes:
 
 | Field | What it says | Stock |
 |---|---|---|
-| `free_for_all` | Every driver for themselves, no teams | on in `classic`, `f1_generic`, `f1_world`, `f1_elimination`, `f1_tr`, `f1_generic_26` |
-| `enable_pitstops` | Pit stops | off in `f1_elimination`, `f1_tr` |
-| `always_drive_through_pit_lanes` | The player always drives through the pit lane | on in `f1_elimination`, `f1_tr`, `f1a_mp` |
+| `free_for_all` | Every driver for themselves, no teams | on in `classic` |
 | `has_tyre_warmers` | Tyre blankets | off in `classic`, `f2` |
-| `tyre_regulations.tyre_setup_enabled` | Tyre choice | off in `f1_elimination`, `f1_tr` |
-| `use_session_strategy_system` | Race strategy | off in `f1_elimination`, `f1_tr` |
 | `reduce_penalty_severity` | Milder penalties | on in `f2` |
 | `use_f2_trophy` | F2 trophy | on in `f2` |
-| `podium_tunnel_enabled` | Tunnel before the podium | off in `classic`, `f2`, `f1_elimination`, `f1_tr` |
-| `podium_video_wall_enabled` | Video wall at the podium | off in `classic`, `f2`, `f1_elimination`, `f1_tr` |
-| `use_garage_heads` | Faces in the garage | on in `f1_26`, `f1`, `f1_beta`, `f1_esports`, `multiclass`, `solo_battle`, `f1a_mp` |
-| `use_gamertag_for_ai` | AI drivers have player names | on in `f1_generic`, `f1_world`, `f1_elimination`, `f1_tr`, `f1_generic_26` |
+| `podium_tunnel_enabled` | Tunnel before the podium | off in `classic`, `f2` |
+| `podium_video_wall_enabled` | Video wall at the podium | off in `classic`, `f2` |
+| `use_garage_heads` | Faces in the garage | on in `f1_26`, `f1`, `f1_beta`, `multiclass`, `solo_battle` |
 | `team_derived_car_numbers` | Car numbers come from the team | on in `f2` |
 | `grid_rundown_enabled` | Grid order before the start | on everywhere |
 | `night_starts_enabled` | Night starts | on everywhere |
@@ -49,22 +44,20 @@ More fields that a new mode has to get right:
 | Field | Value |
 |---|---|
 | `entrant_setup_modes` | The entrant lists of the mode |
-| `restricted_tracks` | Tracks the mode doesn't offer: `madrid` in most modes, `imola` in `f1a_mp`, none in `f1_26`, `f2` and `f1_generic_26` |
+| `restricted_tracks` | Tracks the mode doesn't offer: `madrid` in most modes, none in `f1_26` and `f2` |
 | `performance_types` | `realistic`, `equal` or both |
 | `available_grid_types` | How the grid can be set: `weightedRandom`, `weightedRandomReverse`, `random`, `custom` |
 | `drs_allowed_lap_group` | The DRS rule set, see [Race tables](/reference/gamedb/race-tables) |
 | `race_length_for_strategy` | A race length for the strategy: `35_percent` in `f2`, `25_percent` in all others |
 | `stat_id` | The number of the mode. At most 31, see [Database operations](/reference/ops/database) |
 
-`tyre_regulations` holds a list of race lengths per race of the weekend. By the names these are the races with the rule on two dry compounds. In `f1` they are:
+`tyre_regulations` holds a list of race lengths per race of the weekend. By the names these are probably the race lengths at which the tyre rule counts. In `f1` they are:
 
 | Field | Value |
 |---|---|
 | `tyre_regulations.race0_length_requirement` | `9_laps`, `25_percent`, `35_percent`, `50_percent`, `100_percent` |
 | `tyre_regulations.race1_length_requirement` | `9_laps`, `25_percent`, `35_percent`, `50_percent`, `100_percent` |
 | `tyre_regulations.race2_length_requirement` | `9_laps`, `25_percent`, `35_percent`, `50_percent`, `100_percent` |
-
-By the same reading the field is empty where a race never has the rule, for example in `f1_elimination`.
 
 ## Practice
 
@@ -90,7 +83,6 @@ By the same reading the field is empty where a race never has the rule, for exam
 |---|---|---|---|---|
 | `none` | False | -1 | 0 / 0 / 0 | 0 |
 | `one_shot` | True | -1 | 1 / 2 / 3 | 1 |
-| `short_esports` | False | 12 | 2 / 4 / 6 | 2 |
 | `short` | False | -1 | 2 / 4 / 6 | 2 |
 | `full` | False | -1 | 2 / 4 / 6 | 3 |
 | `full_f2` | False | 30 | 2 / 4 / 6 | 3 |

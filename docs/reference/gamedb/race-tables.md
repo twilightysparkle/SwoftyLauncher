@@ -12,9 +12,9 @@ None of these values has been changed in game yet. Change one at a time and chec
 
 | Table | What it sets | Stock |
 |---|---|---|
-| `rules.stop_go_penalty` | `penalty_duration`: seconds a car stands still. Only 5 and 10 have an animation | 10 |
+| `rules.stop_go_penalty` | `penalty_duration`: seconds a car stands still | 10 |
 | `rules.speeding_in_the_pit_lane.penalty_level_N` | `level` for the first and each later time, in a race and (`_PQ`) in practice and qualifying | 4, 4, 2, 2 |
-| `rules.crossing_pit_white_line.long_race.penalty_level_N`, `.short_race.` | `level` for the first and each later time | 2, 4 |
+| `rules.crossing_pit_white_line.long_race.penalty_level_N`, `rules.crossing_pit_white_line.short_race.penalty_level_N` | `level` for the first and each later time | 2, 4 |
 | `rules.illegal_blocking.regular_setting.penalty_level_N` | `level` for blocking, and for blocking under the safety car | 4, 7 |
 | `rules.multiple_warnings` | `penalty_frequency`: warnings per penalty | 3 |
 | `rules.formation_lap` | `maximum_duration`: seconds | 240 |
@@ -53,21 +53,21 @@ A `level` is a step on the game's own scale, not seconds. Which step gives which
 | `angle_from_racing_line` | – | – | 1.2 |
 | `time_lost_by_opposing_player` | 0.4 s | 2.5 s | 1 |
 
-`regular_setting.grace_period_duration` is 4 seconds.
+`rules.car_to_car_collision.regular_setting.grace_period_duration` is 4 seconds.
 
 ### Rules per session
 
-`rules.rule_manager_settings.settings_profile_N` has 32 rows, one per session kind and rules setting: `Practice`, `Qualifying`, `Race`, `Race_Rules_Off`, `Race_Corner_Cutting_Only`, `Race_eSports`, `Race_Red_Flag`, `Formation_Lap` and others. A row turns each rule on or off:
+`rules.rule_manager_settings.settings_profile_N` has a row per session kind and rules setting: `Practice`, `Qualifying`, `Race`, `Race_Rules_Off`, `Race_Corner_Cutting_Only`, `Race_Red_Flag`, `Formation_Lap` and others. A row turns each rule on or off:
 
-| Field | `Race` | `Race_Rules_Off` | `Race_eSports` |
-|---|---|---|---|
-| `car_to_car_collision` | `Regular` | `Off` | `Off` |
-| `corner_cutting` | `Default` | `Off` | `Default` |
-| `illegal_blocking` | `Regular` | `Off` | `Off` |
-| `blue_flags_enabled` | `True` | `False` | `True` |
-| `jump_starts_enabled` | `True` | `False` | `True` |
-| `drive_through_penalties_enabled` | `True` | `False` | `True` |
-| `stop_go_penalties_enabled` | `True` | `False` | `True` |
+| Field | `Race` | `Race_Rules_Off` |
+|---|---|---|
+| `car_to_car_collision` | `Regular` | `Off` |
+| `corner_cutting` | `Default` | `Off` |
+| `illegal_blocking` | `Regular` | `Off` |
+| `blue_flags_enabled` | `True` | `False` |
+| `jump_starts_enabled` | `True` | `False` |
+| `drive_through_penalties_enabled` | `True` | `False` |
+| `stop_go_penalties_enabled` | `True` | `False` |
 
 Most `rules.<rule>` groups also have an `is_active` switch for every session at once.
 
@@ -111,10 +111,10 @@ The three numbers of `damage_rate_multiplier` look like the three damage setting
 
 ## Breakdowns
 
-`canned_events.Per-race DNFs.Per-race DNF_N` has one row per track with the fewest and the most breakdowns of a race (`Failures.minimum`, `Failures.maximum`) and of each temporary fault (`Faults.<type>.minimum`, `.maximum`). The maximum is 3 on every track.
+`canned_events.Per-race DNFs.Per-race DNF_N` has one row per track with the fewest and the most breakdowns of a race (`Failures.minimum`, `Failures.maximum`) and of each temporary fault (`Faults.<type>.minimum`, `Faults.<type>.maximum`). `Failures.maximum` is 3 on every track.
 
-- `canned_events.Failures.RaceLengthPercentages` scales both numbers: 0.4 for 9, 10 and 15 laps, 0.6 for 20 laps. Faults use 0.4 for all four.
-- `MinimumLapCount` is 10 in `canned_events.Failures`, `.Faults` and `.Accidents`.
+- `canned_events.Failures.RaceLengthPercentages` scales both numbers: 0.4 for 9, 10 and 15 laps, 0.6 for 20 laps. `canned_events.Faults.RaceLengthPercentages` has 0.4 for all four.
+- `MinimumLapCount` is 10 in `canned_events.Failures`, `canned_events.Faults` and `canned_events.Accidents`.
 
 ## Pit stops
 
@@ -129,13 +129,13 @@ The three numbers of `damage_rate_multiplier` look like the three damage setting
 | 100% | 2.24 to 2.30 | 0% |
 
 - An F2 stop takes 4 to 4.3 seconds, without mistakes. A new front wing takes 5.2 seconds (F2: 9.3).
-- `pit_crew_training.settings.settings_N` turns mistakes on (`pit_crew_mistakes_enabled`): on in the driver and My Team careers, off outside a career and in the challenge career.
+- `pit_crew_training.settings.settings_N` turns mistakes on (`pit_crew_mistakes_enabled`): on in `driver_career` and `my_team_career`, off in `non_career`.
 - `pit_crew_training.mistakes.mistake_info_N` is the time each of ten mistakes costs: 0.5 to 1 second for a wheel that comes off slowly, up to 2 for one that goes on slowly, up to 3 for the front wing.
 - `pit_lane.pit_times.team_pit_times_N` has the times of ten teams, with and without all upgrades. See [Teams](/std/systems/teams).
 
 ## Tyre wear per track
 
-`tyres.tyre_wear_scales.TrackTyreWearScaleSet_N` has the rows `f1`, `f2` and `classic`, each with one row per track and a number per compound. In the `f1` set a softer compound has a lower number:
+`tyres.tyre_wear_scales.TrackTyreWearScaleSet_N` has the rows `f1`, `f2` and `classic`, each with rows per track and a number per compound. In the `f1` set a softer compound has a lower number:
 
 | Track (`f1`) | `Softer` | `Medium` | `Harder` |
 |---|---|---|---|

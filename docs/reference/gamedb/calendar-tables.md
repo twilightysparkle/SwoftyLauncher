@@ -49,7 +49,7 @@ The dates of the two full calendars. A weekend starts on this day:
 | 23 | `rw_losail` | 27 November 2025 | `rw_losail_26` | 26 November 2026 |
 | 24 | `rw_abu_dhabi` | 4 December 2025 | `rw_abu_dhabi_26` | 3 December 2026 |
 
-The date is split into `date_time.day`, `date_time.month` (the English name) and `date_time.year`. The time fields are 0 in every row.
+The date is split into `schedule.all_track_events.fixed_event.date_time.day`, `month` (the English name) and `year`. The time fields are 0 in every row.
 
 ::: warning
 A row you add needs every `date_time` field, the year included. Without them the game [crashes when it reads the date](/reference/crash-causes).
@@ -81,7 +81,7 @@ The table also has `F2_2025_full` and `F2_2026_full`, with 14 races each. None o
 A career keeps its rounds and its race dates in its save. Keep every row, label and `stat_id` that an earlier version of your add-on added, activities included, and don't renumber them. A saved race date can be lost when its row is gone, and a career with fewer race dates than rounds gets stuck before its last round.
 :::
 
-The lists whose name ends in `_full_plus` have three more races than the full ones: `rw_austria_reverse`, `rw_silverstone_reverse`, `rw_zandvoort_reverse` for 2025, and the matching `_26` rows for 2026. The short calendar for 2025 is: `rw_melbourne`, `rw_suzuka`, `rw_bahrain`, `rw_austria`, `rw_silverstone`, `rw_spa_francorchamps`, `rw_monza`, `rw_brazil`, `rw_las_vegas`, `rw_losail`.
+The 2025 and 2026 lists whose name ends in `_full_plus` have three more races than the full ones: `rw_austria_reverse`, `rw_silverstone_reverse`, `rw_zandvoort_reverse` for 2025, and the matching `_26` rows for 2026. The short calendar for 2025 is: `rw_melbourne`, `rw_suzuka`, `rw_bahrain`, `rw_austria`, `rw_silverstone`, `rw_spa_francorchamps`, `rw_monza`, `rw_brazil`, `rw_las_vegas`, `rw_losail`.
 
 ## Season lengths
 
@@ -160,11 +160,11 @@ As an example, the recruitment drive for the corporate staff, `owner_start_recru
 | `requirement` | `not_pre_season` |
 | `in_progress_rewards` | `MediumCorporateGainRateMult` |
 
-`rewards` holds what an activity gives at its end, and `in_progress_rewards` what counts while it runs. `activity_tracks` is probably a bit mask of the lanes an activity takes up in the calendar. A race weekend has 15, so it would block all four.
+`rewards` holds what an activity gives at its end, and `in_progress_rewards` what counts while it runs. `activity_tracks` is probably a bit mask of the parts of the team an activity keeps busy. Going by the labels of the rows, 1 is the owner, 2 engineering, 4 personnel and 8 corporate. A race weekend has 15, so it would block all four.
 
 ## Outcomes
 
-`schedule.activity_outcomes` holds results that an activity can name in `outcome`. For money, `activity_outcome_cash`:
+`schedule.activity_outcomes` holds results that an activity could name in `outcome`. That field is empty in every activity of the game, so these rows don't seem to be in use. For money, `schedule.activity_outcomes.activity_outcome_cash`:
 
 | Row | `cash_facility_values` | `negative_cash_value` |
 |---|---|---|

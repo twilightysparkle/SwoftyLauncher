@@ -43,11 +43,13 @@ impl Shell {
             },
             game: fit::letters(self.games.active.info().name),
             play: self.play_width(),
+            update: self.update_beside(&self.play_state()).is_some(),
             status: self.launch_status_letters(),
             who,
         };
         let units = (layout_width - window_controls_width(window)) / crate::ui::scale::current();
         let step = fit::choose(units, &parts);
+        let update_word = fit::update_word(units, &parts);
         let current = self.current_tab();
         let focus = self
             .navigation
@@ -143,7 +145,7 @@ impl Shell {
             .items_center()
             .gap(px(fit::GAP))
             .child(self.bell(notices, action_focus(0), p, cx))
-            .child(self.launch_control(step.game_name(), step.status(), p, cx))
+            .child(self.launch_control(step.game_name(), step.status(), update_word, p, cx))
             .child(send_logs)
             .child(settings)
             .child(self.account_block(step, status, action_focus(2), p, cx));

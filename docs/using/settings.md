@@ -131,3 +131,5 @@ When you press **Play** with less than 3 GB free on F1 25's own drive (the drive
 ## About
 
 Shows the launcher's version, whether an update is available, and links to the documentation and the Discord server.
+
+**Update before playing** is on by default: when the launcher or Simplified for Swofty has an update, **Update** takes the place of **Play**. Turned off, **Play** stays and **Update** shows beside it; see [Play first, update later](/using/updating#play-first-update-later).
