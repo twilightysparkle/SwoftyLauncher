@@ -11,7 +11,7 @@ use super::manager_careers::stays_line;
 use super::manager_page::{hint, room_name};
 use crate::shell::Shell;
 use crate::ui::scale::{font_px, line_px, px};
-use crate::ui::theme::Palette;
+use crate::ui::theme::{Palette, ScrollArea};
 use crate::ui::tokens::space::GUTTER;
 use crate::ui::{Callout, PageHeader};
 
@@ -85,9 +85,8 @@ impl Shell {
             .disabled(m.working.is_some())
             .on_click(cx.listener(|this, _, _, cx| this.manager_open_rejoin(cx)));
         v_flex()
-            .id("f1m-mp-closed")
             .size_full()
-            .overflow_y_scroll()
+            .scroll_in_frame("f1m-mp-closed")
             .px(px(GUTTER))
             .pt(px(4.))
             .pb(px(32.))

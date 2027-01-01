@@ -8,7 +8,7 @@ use crate::shell::notices::{Notification, Notify};
 use crate::ui::scale::{Hit, font_px, line_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::scroll::Scrollbar;
+use gpui_kit::component::scroll::ScrollbarAxis;
 use gpui_kit::component::{ActiveTheme, Disableable, Icon, TitleBar, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -19,6 +19,7 @@ use swofty_i18n::{tr, trn};
 use crate::shell::Shell;
 use crate::shell::play_bar::link;
 use crate::ui::badge;
+use crate::ui::scroll::ScrollBar;
 use crate::ui::theme::{Palette, palette};
 
 const MAX_LINES: usize = 20_000;
@@ -506,7 +507,11 @@ impl Console {
             .text_size(font_px(12.))
             .line_height(px(ROW))
             .child(list)
-            .child(Scrollbar::new(&self.scroll))
+            .child(ScrollBar::new(
+                "console-scrollbar",
+                &self.scroll,
+                ScrollbarAxis::Both,
+            ))
             .into_any_element()
     }
 

@@ -8,8 +8,9 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use super::{
-    ActivityReport, DmPage, Events, Friend, FriendRequest, Friends, Invite, Me, Message, NewReport,
-    Notifications, Profile, ProfileEdit, RecentPlayer, Report, Reports, RoomChat, RoomMessage, UserCard,
+    ActivityReport, DmPage, Events, Friend, FriendRequest, Friends, Invitation, Invite, Me, Message,
+    NewReport, Notifications, Profile, ProfileEdit, RecentPlayer, Report, Reports, RoomChat, RoomMessage,
+    UserCard,
 };
 use crate::online::server::api::{Api, ApiError};
 use crate::online::server::sign_in::{Ban, Ends};
@@ -118,7 +119,7 @@ pub enum Requested {
     Friend(Friend),
 }
 
-/// Why the server did not take an answer to a co-publish invitation.
+/// Why the server did not take an answer to an invitation to publish.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct InviteRefusal {
     /// The server's sentence, when it sent one.
@@ -418,14 +419,15 @@ impl Client {
         self.post::<Value>(&path, &json!({})).map(drop)
     }
 
-    /// Accepts or declines the invitation to publish an addon.
-    pub fn answer_publisher_invite(
+    /// Accepts or declines an invitation to publish.
+    pub fn answer_invitation(
         &self,
+        invitation: Invitation,
         invite_id: &str,
         accept: bool,
     ) -> std::result::Result<(), InviteRefusal> {
         let verb = if accept { "accept" } else { "decline" };
-        let path = format!("/v1/publisher-invites/{}/{verb}", percent(invite_id));
+        let path = format!("/v1/{}/{}/{verb}", invitation.route(), percent(invite_id));
         match self.api.call_raw("POST", &path, Some(&json!({}))) {
             Ok((200..=299, _, _)) => Ok(()),
             Ok((status, _, body)) => Err(InviteRefusal::read(status, &body)),

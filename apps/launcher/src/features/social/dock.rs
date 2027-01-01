@@ -20,7 +20,7 @@ use crate::shell::games::SideState;
 use crate::ui::kit::{Btn, DisplayText, Look, count_badge, find, surface, tab};
 use crate::ui::motion::{self, Enter, Motion};
 use crate::ui::scale::{font_px, px};
-use crate::ui::theme::Palette;
+use crate::ui::theme::{Palette, ScrollArea};
 use crate::ui::tokens::radius;
 
 pub(crate) const DOCK_OPEN: f32 = 320.;
@@ -490,7 +490,7 @@ impl Shell {
             None => self
                 .person_face(
                     "me",
-                    &self.account.display_name().unwrap_or_default(),
+                    &self.player_display_name().unwrap_or_default(),
                     None,
                     48.,
                     p,
@@ -683,11 +683,10 @@ impl Shell {
                 )
             });
         div()
-            .id("dock-people")
             .flex_1()
             .min_h(px(90.))
-            .overflow_y_scroll()
-            .track_scroll(&self.social.ui.rail)
+            .scroll_in_frame("dock-people")
+            .along(&self.social.ui.rail)
             .child(list)
             .into_any_element()
     }
@@ -1224,11 +1223,10 @@ impl Shell {
         }
         let id = friend.to_owned();
         div()
-            .id("dock-dm-scroll")
             .min_h(px(110.))
             .max_h(self.social.dock.list_max)
-            .overflow_y_scroll()
-            .track_scroll(&self.social.ui.messages)
+            .scroll_in_frame("dock-dm-scroll")
+            .along(&self.social.ui.messages)
             .child(
                 v_flex()
                     .min_h_full()

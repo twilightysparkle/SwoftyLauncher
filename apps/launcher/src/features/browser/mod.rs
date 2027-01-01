@@ -3,6 +3,7 @@
 
 mod authors;
 mod bar;
+mod beta;
 mod card;
 mod detail;
 mod detail_cards;
@@ -62,6 +63,8 @@ const ACTIVITY_KEPT: usize = 50;
 const ICONS_DIR: &str = "icons";
 const AVATARS_DIR: &str = "avatars";
 const CARD_W: f32 = 340.;
+/// The usual height of a row of cards with the gap under it.
+const ROW_H: f32 = 298.;
 const GAP: f32 = 14.;
 const HELMET: &[u8] = include_bytes!("../../../assets/helmet.svg");
 const VERIFYING: u8 = 1;

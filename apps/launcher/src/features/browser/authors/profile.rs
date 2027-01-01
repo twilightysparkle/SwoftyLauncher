@@ -56,9 +56,7 @@ impl Shell {
         let profile = b.profiles.get(id);
         let creator = b.creator(id);
         let name = b.publisher_name(id);
-        let avatar = profile
-            .and_then(|pr| pr.avatar.clone())
-            .or_else(|| creator.as_ref().and_then(|c| c.avatar.clone()));
+        let avatar = b.publisher_picture(id);
         let bio = profile
             .map(|pr| pr.bio.clone())
             .or_else(|| creator.as_ref().map(|c| c.bio.clone()))
@@ -200,6 +198,7 @@ impl Shell {
             .pb(px(24.))
             .gap(px(GAP))
             .child(head)
+            .children(self.author_connections(id, p, cx))
             .child(
                 h_flex()
                     .pt(px(6.))

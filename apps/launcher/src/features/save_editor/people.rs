@@ -15,7 +15,7 @@ use swofty_i18n::{tr, trf, trn};
 use super::{EditAt, initials, team_colour};
 use crate::shell::Shell;
 use crate::ui::scale::{Hit, font_px, px};
-use crate::ui::theme::Palette;
+use crate::ui::theme::{Palette, ScrollArea};
 use crate::ui::{EmptyState, label, tag};
 
 const CARD_W: f32 = 250.;
@@ -517,10 +517,9 @@ impl Shell {
             .child(div().h(px(4.)).w_full().bg(colour))
             .child(
                 v_flex()
-                    .id("career-panel")
                     .flex_1()
                     .min_h_0()
-                    .overflow_y_scroll()
+                    .scroll_in_frame("career-panel")
                     .p(px(16.))
                     .gap(px(18.))
                     .child(head)

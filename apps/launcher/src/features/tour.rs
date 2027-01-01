@@ -330,6 +330,9 @@ fn coach(
             if matches!(ev.keystroke.key.as_str(), "escape" | "enter") {
                 this.finish_tour(window, cx);
                 cx.stop_propagation();
+            } else if crate::ui::scroll::is_scroll_key(&ev.keystroke) {
+                // The page behind stays where the callout points.
+                cx.stop_propagation();
             }
         }))
         .child(shade(0., 0., w, top))

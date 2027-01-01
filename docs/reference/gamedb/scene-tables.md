@@ -113,6 +113,8 @@ A selection is a row of `animation.random_asset_group_selections.randomAssetGrou
 | `uses_tyre_warmers` | `False` | `True` |
 | `vehicle_packages` | `f2_2024,f2_2025,f2_2023` | `f1_classic` |
 
+The F1 cars have no row here. For a car of your own with an open cockpit, add a row with your package in `vehicle_packages` and `able_to_hide_incar_bodies` set to `False`. Without it, AI drivers were only a helmet and gloves, and with it they had a body (seen in game). [AI drivers without a body](/reference/mods/car-model-faults#ai-drivers-without-a-body) has the operation.
+
 ## Example
 
 Another team boss for one team:

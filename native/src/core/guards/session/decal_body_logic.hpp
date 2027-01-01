@@ -10,6 +10,8 @@ constexpr uint64_t VEHICLE = 0x10;
 constexpr uint64_t STATE = 0xd8;
 constexpr uint64_t DEACTIVATE = 0xda;
 constexpr uint64_t COMPONENT = 0x8;
+constexpr uint64_t COMPONENT_CAR = 0x28;
+constexpr uint64_t CAR_MODEL = 0xe0;
 constexpr uint64_t LIVERY = 0x12a;
 constexpr uint64_t LIST = 0x188;
 constexpr uint64_t REQUESTED = 0x1d0;
@@ -25,6 +27,8 @@ constexpr uint8_t STATE_PART = 3;
 constexpr uint8_t STATE_BAKE = 4;
 constexpr uint8_t STATE_READY = 9;
 constexpr uint64_t WAIT_MS = 10000;
+constexpr uint64_t LOOK_MS = 30000;
+constexpr uint64_t SKIP_MS = 60000;
 constexpr uint32_t TRIES = 3;
 constexpr size_t SERVICES = 64;
 constexpr size_t NAME_MAX_CHARS = 200;
@@ -72,19 +76,29 @@ struct Step {
     Act act = Act::none;
     uint32_t tries = 0;
     Cause cause = Cause::none;
+    uint32_t waited = 0;
+};
+
+// The material's map of bodies: entry is 1 where "body" resolves, 0 where it does not, -1 where that cannot be told.
+struct Bodies {
+    int entry = -1;
+    bool map = false, counted = false;
+    uint32_t slots = 0, used = 0;
 };
 
 class Tracker {
 public:
-    Step step(uint64_t service, const Look &look, uint64_t now)
+    // held: the front end's scene change is pending, outside a running session. A car with no body entry is looked up
+    // once more after LOOK_MS of that and goes on after SKIP_MS of it.
+    Step step(uint64_t service, const Look &look, uint64_t now, bool held = false)
     {
         if (!look.read)
             return {};
         Entry *e = find(service);
         if (look.state != STATE_PART) {
             Step out;
-            if (e && e->tries && look.state == STATE_BAKE)
-                out = {Act::resolved, e->tries, Cause::none};
+            if (e && (e->tries || e->looked) && look.state == STATE_BAKE)
+                out = {Act::resolved, e->tries + e->looked, Cause::none};
             if (e)
                 *e = {};
             return out;
@@ -95,10 +109,14 @@ public:
         }
         if (!e) {
             if (look.cause != Cause::none)
-                take() = {service, look.list, now, now, 0, look.cause, 0};
+                take() = {service, look.list, now, now, held && look.cause == Cause::no_entry ? now : 0, 0, look.cause, 0, false};
             return {};
         }
         e->seen = now;
+        if (!held || look.cause != Cause::no_entry)
+            e->held = 0;
+        else if (!e->held)
+            e->held = now;
         if (look.cause == Cause::none) {
             e->since = 0;
             return {};
@@ -107,6 +125,15 @@ public:
             e->since = now;
             e->cause = look.cause;
             return {};
+        }
+        if (e->held && !e->looked && now - e->held >= LOOK_MS) {
+            e->looked = true;
+            return {Act::retry, 1, look.cause, uint32_t((now - e->held) / 1000)};
+        }
+        if (e->held && e->looked && now - e->held >= SKIP_MS) {
+            const Step out{Act::skip, 1, look.cause, uint32_t((now - e->held) / 1000)};
+            *e = {};
+            return out;
         }
         if (now - e->since < WAIT_MS)
             return {};
@@ -136,10 +163,11 @@ public:
 
 private:
     struct Entry {
-        uint64_t service = 0, list = 0, since = 0, seen = 0;
+        uint64_t service = 0, list = 0, since = 0, seen = 0, held = 0;
         uint32_t tries = 0;
         Cause cause = Cause::none;
         uint8_t told = 0;
+        bool looked = false;
     };
 
     Entry *find(uint64_t service)
@@ -165,30 +193,43 @@ private:
     std::array<Entry, SERVICES> entries_{};
 };
 
-template <class Read> void material(Read &read, uint64_t service, char (&out)[NAME_MAX_CHARS])
+// A game string for the log: printable ASCII as it is, '?' for anything else.
+template <class Read> void text(Read &read, uint64_t at, char (&out)[NAME_MAX_CHARS])
 {
-    auto say = [&](const char *words) {
-        size_t i = 0;
-        for (; words[i] && i + 1 < NAME_MAX_CHARS; i++)
+    auto unread = [&] {
+        constexpr char words[] = "(not read)";
+        for (size_t i = 0; i < sizeof words; i++)
             out[i] = words[i];
-        out[i] = 0;
     };
-    uint64_t at = 0;
-    if (!read(service + NAME, at) || !at)
-        return say("(not read)");
+    if (!at)
+        return unread();
     for (size_t i = 0; i + 1 < NAME_MAX_CHARS; i++) {
         char c = 0;
         if (!read(at + i, c))
-            return say("(not read)");
-        out[i] = c;
+            return unread();
+        out[i] = !c || (c >= 0x20 && c < 0x7f && c != '\'') ? c : '?';
         if (!c)
             return;
-        const bool plain = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '.' ||
-                           c == '/' || c == '-' || c == '=' || c == ':' || c == '<' || c == '>';
-        if (!plain)
-            return say("(text)");
     }
     out[NAME_MAX_CHARS - 1] = 0;
+}
+
+template <class Read> void material(Read &read, uint64_t service, char (&out)[NAME_MAX_CHARS])
+{
+    uint64_t at = 0;
+    if (!read(service + NAME, at))
+        at = 0;
+    text(read, at, out);
+}
+
+// The car model's name the game builds the material's name from.
+template <class Read> void model(Read &read, uint64_t service, char (&out)[NAME_MAX_CHARS])
+{
+    uint64_t component = 0, car = 0, at = 0;
+    if (!read(service + COMPONENT, component) || !component || !read(component + COMPONENT_CAR, car) || !car ||
+        !read(car + CAR_MODEL, at))
+        at = 0;
+    text(read, at, out);
 }
 
 struct Handle {

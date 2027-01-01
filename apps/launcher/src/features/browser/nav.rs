@@ -16,7 +16,7 @@ use super::*;
 use crate::features::addons::view_width;
 use crate::shell::{Page, Shell};
 use crate::ui::scale::{font_px, px};
-use crate::ui::theme::Palette;
+use crate::ui::theme::{Palette, ScrollArea};
 
 /// The narrowest the search is put in the tab bar at.
 const SEARCH_MIN: f32 = 240.;
@@ -198,11 +198,10 @@ impl Shell {
             ));
         }
         v_flex()
-            .id("discover-side")
             .w(px(SIDE_W))
             .h_full()
             .flex_shrink_0()
-            .overflow_y_scroll()
+            .scroll_in_frame("discover-side")
             .border_r_1()
             .border_color(p.border)
             .px(px(12.))

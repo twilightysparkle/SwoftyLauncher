@@ -159,7 +159,7 @@ impl Shell {
             });
         }
         // The launcher's update and the addon updates are separate lines; both show when both are pending.
-        let launcher = self.update_status(self.update_gate(state), status_row(), p, cx);
+        let launcher = self.update_status(self.status_gate(state), status_row(), p, cx);
         let addons = self.addon_update_status(state, status_row(), p, cx);
         match (launcher, addons) {
             (Some(launcher), Some(addons)) => {
@@ -206,28 +206,33 @@ impl Shell {
                 let Some(b) = &self.game.build else {
                     return row;
                 };
-                let text = match self.launching.cancelling {
-                    true => tr("Cancelling the build…").to_owned(),
-                    false => format!(
+                let text = if self.launching.cancelling {
+                    tr("Cancelling the build…").to_owned()
+                } else {
+                    format!(
                         "{} · {} · {}",
+                        b.profile,
                         crate::ui::format::capitalised(&b.progress()),
-                        duration(b.seconds().max(1)),
-                        b.profile
-                    ),
+                        duration(b.seconds())
+                    )
                 };
                 row.child(dot(p.warning))
-                    .child(div().min_w_0().truncate().child(text))
-                    .when_some(self.wrapper_log(), |d, log| {
+                    .when_some(self.build_log(), |d, log| {
                         d.child(
                             link("launch-log", tr("Log"), p)
                                 .on_click(move |_, _, cx| cx.open_with_system(&log)),
                         )
                     })
+                    .child(div().min_w_0().truncate().child(text))
             }
             PlayState::Launching => row
                 .child(dot(p.warning))
-                .child(format!(
-                    "{} {}",
+                .when_some(self.launch_log(), |d, log| {
+                    d.child(
+                        link("launch-log", tr("Log"), p).on_click(move |_, _, cx| cx.open_with_system(&log)),
+                    )
+                })
+                .child(div().min_w_0().truncate().child(
                     match self.launching.launch.as_ref().and_then(|l| l.stage.as_deref()) {
                         Some(stage) => stage.to_owned(),
                         None if !self.prefs.use_profiles && self.launch_mode().is_vr() => {
@@ -240,17 +245,7 @@ impl Shell {
                         ),
                         None => trf!("Starting with profile {name}…", name = self.library.profile.name),
                     },
-                    self.launching
-                        .launch
-                        .as_ref()
-                        .map(|l| duration(l.since.elapsed().as_secs()))
-                        .unwrap_or_default()
-                ))
-                .when_some(self.launch_log(), |d, log| {
-                    d.child(
-                        link("launch-log", tr("Log"), p).on_click(move |_, _, cx| cx.open_with_system(&log)),
-                    )
-                }),
+                )),
             PlayState::Crashed(session) => {
                 let dir = session.dir.clone();
                 let ending = self
@@ -497,13 +492,53 @@ impl Shell {
             .is_some_and(|v| v.awaiting_import_for(&self.library.profile.name))
     }
 
-    pub(super) fn wrapper_log(&self) -> Option<std::path::PathBuf> {
-        let log = self.store.root.join("state/wrapper-run.log");
-        log.is_file().then_some(log)
+    fn build_log(&self) -> Option<std::path::PathBuf> {
+        let active = self.launching.launch.as_ref().map(|run| run.log.as_path());
+        build_log_path(&self.store.root, active)
     }
 
     pub(super) fn launch_log(&self) -> Option<std::path::PathBuf> {
         let log = self.store.root.join("state/launcher-run.log");
         log.is_file().then_some(log)
+    }
+}
+
+fn build_log_path(root: &std::path::Path, active: Option<&std::path::Path>) -> Option<std::path::PathBuf> {
+    if let Some(log) = active {
+        return log.is_file().then(|| log.to_owned());
+    }
+    // Builds started outside the launcher do not have a Launch handle.
+    ["state/wrapper-run.log", "state/launcher-run.log"]
+        .map(|name| root.join(name))
+        .into_iter()
+        .filter(|path| path.is_file())
+        .max_by_key(|path| path.metadata().and_then(|m| m.modified()).ok())
+}
+
+#[cfg(test)]
+mod build_log_tests {
+    use super::build_log_path;
+    use std::fs::{self, File};
+    use std::time::{Duration, SystemTime};
+
+    #[test]
+    fn prefer_the_active_run_then_the_newest_log() {
+        let root = std::env::temp_dir().join(format!("swofty-build-logs-{}", std::process::id()));
+        fs::create_dir_all(root.join("state")).unwrap();
+        let wrapper = root.join("state/wrapper-run.log");
+        let launcher = root.join("state/launcher-run.log");
+        assert_eq!(build_log_path(&root, None), None);
+        let old = SystemTime::now() - Duration::from_secs(60);
+        File::create(&wrapper).unwrap().set_modified(old).unwrap();
+        assert_eq!(build_log_path(&root, Some(&launcher)), None);
+        File::create(&launcher).unwrap();
+        assert_eq!(build_log_path(&root, None), Some(launcher.clone()));
+        File::create(&wrapper)
+            .unwrap()
+            .set_modified(SystemTime::now() + Duration::from_secs(60))
+            .unwrap();
+        assert_eq!(build_log_path(&root, None), Some(wrapper));
+        assert_eq!(build_log_path(&root, Some(&launcher)), Some(launcher));
+        fs::remove_dir_all(root).unwrap();
     }
 }

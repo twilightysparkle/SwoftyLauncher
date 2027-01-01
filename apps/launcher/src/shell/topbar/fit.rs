@@ -74,18 +74,18 @@ pub(super) const GAP: f32 = 8.;
 const LOGO: f32 = 44.;
 const WORDMARK: f32 = 6. + 80.;
 const LOGO_MARGIN: f32 = 22.;
-const TAB_PAD: f32 = 30.;
+const TAB_PAD: f32 = 26.;
 const TAB_ICON: f32 = 20. + 9.;
 const TAB_GAP: f32 = 4.;
 const TAB_CHAR: f32 = 7.9;
 const LOCK: f32 = 6. + 13.;
 const MENU: f32 = 150.;
-const GAME_ART: f32 = 6. + 40. + 8. + 14. + 12. + 6.;
+const GAME_ART: f32 = 6. + 36. + 8. + 14. + 12. + 6.;
 const GAME_CHAR: f32 = 10.5;
 const GAME_TEXT_MIN: f32 = 54.;
 const STATUS_DOT: f32 = 8. + 10.;
 const STATUS_CHAR: f32 = 6.6;
-const ICON: f32 = 40.;
+const ICON: f32 = super::ACTION_HEIGHT;
 const FACE: f32 = 6. + 36. + 8.;
 const NAME_CHAR: f32 = 7.6;
 const CHEVRON: f32 = 10. + 14. + 12.;
@@ -117,6 +117,14 @@ pub(super) struct Parts {
     pub status: f32,
     /// Signed in: the lengths of the name and of the status line.
     pub who: Option<(f32, f32)>,
+}
+
+/// Only grow the progress line into spare room. Its contents must not move the other controls.
+pub(super) fn game_text_width(bar: f32, parts: &Parts, step: Step, update_word: bool) -> Option<f32> {
+    step.game_name().then(|| {
+        let spare = (bar - width(parts, step, update_word)).max(0.);
+        ((parts.game * GAME_CHAR).max(GAME_TEXT_MIN) + spare).min(170.)
+    })
 }
 
 fn width(parts: &Parts, step: Step, update_word: bool) -> f32 {
@@ -250,6 +258,21 @@ mod tests {
         let chinese = ["主页", "库", "发现", "捐赠", "计时赛", "多人游戏", "合作模式"];
         let step = choose(first, &f1_in(chinese, Some((4., 4.))));
         assert!(step.nav_labels(), "{step:?}");
+    }
+
+    #[test]
+    fn progress_uses_only_the_room_left_by_navigation() {
+        let parts = f1(Some((6., 14.)));
+        let base = width(&parts, Step::Full, false);
+        assert_eq!(
+            game_text_width(base + 10., &parts, Step::Full, false),
+            Some(GAME_TEXT_MIN + 10.)
+        );
+        assert_eq!(
+            game_text_width(base + 300., &parts, Step::Full, false),
+            Some(170.)
+        );
+        assert_eq!(game_text_width(base, &parts, Step::GameArt, false), None);
     }
 
     #[test]

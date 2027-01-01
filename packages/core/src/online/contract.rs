@@ -189,7 +189,7 @@ fn shape(raw: &[u8]) -> Value {
         let value = match name.as_str() {
             "host" | "content-length" => continue,
             "x-swofty-notes" => {
-                assert_eq!(value, "copublish");
+                assert_eq!(value, "copublish, groups");
                 continue;
             }
             "authorization" => {

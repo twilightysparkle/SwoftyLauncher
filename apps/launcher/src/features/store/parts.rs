@@ -7,7 +7,7 @@ pub(super) const YELLOW: u32 = 0xffc933;
 pub(super) const PINK: u32 = 0xff5fa2;
 pub(super) const HOT_PINK: u32 = 0xff2d95;
 pub(super) const PURPLE: u32 = 0x9b30ff;
-pub(super) const PLUS_NAME: u32 = 0xd45af0;
+pub(crate) const PLUS_NAME: u32 = 0xd45af0;
 pub(super) const GREEN: u32 = 0x4cc38a;
 pub(super) const WHITE: u32 = 0xffffff;
 

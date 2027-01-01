@@ -60,6 +60,8 @@ By these numbers a 2026 car with a Mercedes engine has about 2 % less power in `
 
 `DerateStartSpeed` belongs to a mode, in metres per second. The 2026 cars have 75, or 270 km/h, and 100, or 360 km/h, in the overtake mode.
 
+Don't set `MaxDeployPower` to 0: the battery in the HUD then shows -2147483648 % (seen in game). For a car without ERS, [remove the section](/std/systems/car-physics#removing-a-section) instead.
+
 ## Mass
 
 `Mass` in `Chassis` is the car without fuel. On the grid a car of 803 kg with 13.2 kg of fuel had 816.2 kg. This one was measured in game.
@@ -92,6 +94,8 @@ A hit adds damage to the left or the right side of the wing. `SideDetachScale` (
 | `frontspoiler_fm` | 1 x `FullDetachScale` of both sides |
 
 At the full `FullDetachScale` everything comes off. The names are nodes of the car's model, so a car of your own needs nodes with these names to lose the same pieces.
+
+A car whose model has no front wing collects this damage too, and the AI drives to the pits for it (seen in game). See [Damage without a wing](/reference/mods/car-model-faults#damage-without-a-wing).
 
 ## Handling version
 

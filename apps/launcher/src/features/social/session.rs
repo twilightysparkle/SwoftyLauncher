@@ -275,11 +275,16 @@ impl Shell {
             self.social.load = Load::Loading;
         }
         let client = Client::new(&token);
+        let root = self.store.root.clone();
         cx.spawn(async move |this, cx| {
             let fetched = cx
                 .background_executor()
                 .spawn(async move {
                     let me = client.me();
+                    if let Ok(me) = &me {
+                        let user = &me.profile.user;
+                        swofty_core::home::remember_profile_name(&root, &user.id, &user.name);
+                    }
                     let unavailable = me.as_ref().is_err_and(|e| matches!(e, SocialError::Unavailable));
                     Fetched {
                         friends: if unavailable {

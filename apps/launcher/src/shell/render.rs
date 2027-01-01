@@ -2,7 +2,7 @@ use crate::features::ads::release;
 use crate::shell::notices::Notify;
 use crate::ui::motion::{Enter, Motion};
 use crate::ui::scale::{font_px, px};
-use crate::ui::theme::palette;
+use crate::ui::theme::{ScrollArea, palette};
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -85,9 +85,8 @@ impl Render for Shell {
             Page::News => self.news_page(p, short, cx),
             Page::Importer => self.importer_page(p, cx),
             Page::Tools => v_flex()
-                .id("tools-page-scroll")
                 .size_full()
-                .overflow_y_scroll()
+                .scroll_in_frame("tools-page-scroll")
                 .child(div().flex_shrink_0().child(self.tools_page(p, cx)))
                 .into_any_element(),
             Page::Addons => self.addons_page(p, cx),

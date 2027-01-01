@@ -25,7 +25,7 @@ use crate::shell::{Page, Shell};
 use crate::ui::kit::muted;
 use crate::ui::kit::{find, tab};
 use crate::ui::motion::{Enter, Motion};
-use crate::ui::theme::Palette;
+use crate::ui::theme::{Palette, ScrollArea};
 use crate::ui::tokens::space::{GAP, GUTTER};
 use category::{GameCategory, RailGroup, group_label};
 use form::SettingsSection;
@@ -295,18 +295,16 @@ impl Shell {
             }));
         v_flex()
             .size_full()
-            .px(px(GUTTER))
             .pt(px(GAP))
             .gap(px(GAP))
-            .child(strip)
+            .child(div().flex_shrink_0().px(px(GUTTER)).child(strip))
             .child(
                 div()
-                    .id(scroll)
                     .flex_1()
                     .min_h_0()
                     .w_full()
-                    .overflow_y_scroll()
-                    .child(v_flex().w_full().pb(px(GAP)).child(content)),
+                    .scroll_in_frame(scroll)
+                    .child(v_flex().w_full().px(px(GUTTER)).pb(px(GAP)).child(content)),
             )
             .into_any_element()
     }

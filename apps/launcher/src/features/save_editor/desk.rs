@@ -21,7 +21,7 @@ use super::page::nav_row;
 use crate::shell::Shell;
 use crate::shell::notices::{Notification, post};
 use crate::ui::scale::{Hit, font_px, px};
-use crate::ui::theme::Palette;
+use crate::ui::theme::{Palette, SCROLLBAR_GAP, ScrollArea};
 use crate::ui::{Callout, Chip, EmptyState, label, tag};
 
 /// What the Inbox shows of the open career, read again whenever the career changes.
@@ -371,9 +371,9 @@ impl Shell {
             .map(|o| self.desk_orphans_panel(o, p, cx));
         let bin = self.save_editor.desk.show_bin.then(|| self.inbox_bin(p, cx));
         v_flex()
-            .id("career-inbox")
             .size_full()
-            .overflow_y_scroll()
+            .scroll_in_frame("career-inbox")
+            .pr(px(SCROLLBAR_GAP))
             .gap(px(12.))
             .pb(px(20.))
             .child(bar)

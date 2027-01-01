@@ -104,7 +104,7 @@ pub(super) fn wanted_pictures(
         .iter()
         .flat_map(|a| a.owner().into_iter().chain(&a.publishers))
         .filter_map(|p| p.avatar.as_ref())
-        .chain(creators.iter().filter_map(|c| c.avatar.as_ref()))
+        .chain(creators.iter().flat_map(Creator::pictures))
         .map(|url| Picture::Avatar(url.clone()));
     let mut taken = BTreeSet::new();
     icons

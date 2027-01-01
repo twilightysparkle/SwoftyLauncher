@@ -346,10 +346,10 @@ impl Shell {
         let invited = ready && self.games.invited == Some(side.game());
         div()
             .id("play")
-            .h(px(52.))
+            .h(px(crate::shell::topbar::ACTION_HEIGHT))
             .w(px(super::PLAY_WIDTH))
             .flex_shrink_0()
-            .rounded(px(10.))
+            .rounded(px(8.))
             .when(invited, |d| d.shadow(super::invited_ring(p)))
             .bg(bg)
             .text_color(fg)

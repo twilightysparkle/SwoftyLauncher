@@ -19,7 +19,7 @@ use super::state::{Conversation, Pending};
 use crate::shell::Shell;
 use crate::ui::motion::{Enter, Motion};
 use crate::ui::scale::{Hit, font_px, line_px, px};
-use crate::ui::theme::Palette;
+use crate::ui::theme::{Palette, ScrollArea};
 
 /// The longest message the server takes.
 pub(crate) const MAX_BODY: usize = 1000;
@@ -326,11 +326,10 @@ impl Shell {
             );
         }
         div()
-            .id("chat-scroll")
             .flex_1()
             .min_h_0()
-            .overflow_y_scroll()
-            .track_scroll(&self.social.ui.messages)
+            .scroll_in_frame("chat-scroll")
+            .along(&self.social.ui.messages)
             .child(
                 v_flex()
                     .px(px(20.))

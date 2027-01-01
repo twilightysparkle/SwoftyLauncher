@@ -197,6 +197,15 @@ pub(super) fn section_head(
     start: Option<AnyElement>,
     end: Option<AnyElement>,
 ) -> Div {
+    colored_head(title, None, start, end)
+}
+
+pub(super) fn colored_head(
+    title: impl Into<SharedString>,
+    color: Option<Hsla>,
+    start: Option<AnyElement>,
+    end: Option<AnyElement>,
+) -> Div {
     h_flex()
         .w_full()
         .min_h(px(64.))
@@ -206,6 +215,13 @@ pub(super) fn section_head(
         .gap(px(12.))
         .items_center()
         .child(h_flex().flex_1().min_w_0().children(start))
-        .child(div().flex_shrink_0().display_bold(34.).child(title.into()))
-        .child(h_flex().flex_1().min_w_0().justify_end().children(end))
+        .child(
+            div()
+                .min_w_0()
+                .truncate()
+                .display_bold(34.)
+                .when_some(color, |d, c| d.text_color(c))
+                .child(title.into()),
+        )
+        .child(h_flex().flex_1().justify_end().children(end))
 }

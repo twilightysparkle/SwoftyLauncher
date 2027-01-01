@@ -476,6 +476,12 @@ pub enum NotificationKind {
     CopublishDeclined,
     CopublishRemoved,
     CopublishLeft,
+    /// Someone asks you to join their publisher; `data.invite_id` answers it, as for `CopublishInvite`.
+    GroupInvite,
+    GroupAccepted,
+    GroupDeclined,
+    GroupRemoved,
+    GroupLeft,
     #[default]
     #[serde(other)]
     Other,
@@ -492,6 +498,59 @@ impl NotificationKind {
                 | Self::CopublishRemoved
                 | Self::CopublishLeft
         )
+    }
+
+    /// Whether it is about who is in a publisher account.
+    pub fn group(self) -> bool {
+        matches!(
+            self,
+            Self::GroupInvite
+                | Self::GroupAccepted
+                | Self::GroupDeclined
+                | Self::GroupRemoved
+                | Self::GroupLeft
+        )
+    }
+
+    /// Whether it is about publishing, an addon or a publisher account.
+    pub fn publishing(self) -> bool {
+        self.copublish() || self.group()
+    }
+}
+
+/// An invitation to publish that is answered with Accept or Decline.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Invitation {
+    /// To publish an addon with someone.
+    Copublish,
+    /// To join a publisher account.
+    Group,
+}
+
+impl Invitation {
+    /// The invitation a notification of `kind` carries.
+    pub fn of(kind: NotificationKind) -> Option<Self> {
+        match kind {
+            NotificationKind::CopublishInvite => Some(Self::Copublish),
+            NotificationKind::GroupInvite => Some(Self::Group),
+            _ => None,
+        }
+    }
+
+    /// Where its answer goes, under `/v1`.
+    pub fn route(self) -> &'static str {
+        match self {
+            Self::Copublish => "publisher-invites",
+            Self::Group => "group-invites",
+        }
+    }
+
+    /// The field of the notification's data that names what the invitation is to.
+    pub fn subject_key(self) -> &'static str {
+        match self {
+            Self::Copublish => "addon_name",
+            Self::Group => "group_name",
+        }
     }
 }
 
@@ -718,6 +777,24 @@ mod tests {
         let kinds: Vec<NotificationKind> = page.items.iter().map(|n| n.kind).collect();
         assert!(kinds[..5].iter().all(|k| k.copublish()));
         assert_eq!(kinds[5], NotificationKind::Other);
+    }
+
+    #[test]
+    fn reads_the_group_notifications_and_knows_which_ask_for_an_answer() {
+        let page: Notifications = serde_json::from_str(
+            r#"{"items":[{"id":"1","kind":"group_invite"},{"id":"2","kind":"group_accepted"},
+            {"id":"3","kind":"group_declined"},{"id":"4","kind":"group_removed"},
+            {"id":"5","kind":"group_left"}]}"#,
+        )
+        .unwrap();
+        let kinds: Vec<NotificationKind> = page.items.iter().map(|n| n.kind).collect();
+        assert!(
+            kinds
+                .iter()
+                .all(|k| k.group() && k.publishing() && !k.copublish())
+        );
+        let asking: Vec<_> = kinds.iter().filter_map(|k| Invitation::of(*k)).collect();
+        assert_eq!(asking, [Invitation::Group]);
     }
 
     #[test]

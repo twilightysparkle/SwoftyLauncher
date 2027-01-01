@@ -397,13 +397,7 @@ impl Shell {
                             .child(list),
                     ),
             )
-            .child(
-                div().absolute().inset_0().child(
-                    scrollbar_x(&self.db.grid_scroll)
-                        .id("db-grid-scrollbar")
-                        .viewport_from_layout(),
-                ),
-            )
+            .child(scrollbar_x("db-grid-scrollbar", &self.db.grid_scroll))
             .child(
                 div()
                     .absolute()

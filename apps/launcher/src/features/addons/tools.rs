@@ -2,7 +2,7 @@ use crate::services::library::AddonIcon;
 use crate::shell::{Page, SUB_HEIGHT, SUB_HEIGHT_TALL, Shell};
 use crate::ui::kit::{Btn, DisplayText, Look, heading, muted};
 use crate::ui::scale::{font_px, px, text_scale};
-use crate::ui::theme::Palette;
+use crate::ui::theme::{Palette, ScrollArea};
 use crate::ui::tokens::space::GUTTER;
 use crate::ui::{addon_icon, badge};
 use gpui_kit::assets::IconName;
@@ -392,9 +392,8 @@ impl Shell {
         let width = self.layout.content_width - 2. * GUTTER;
         let cols = (((width + 14.) / (350. + 14.)).floor() as usize).clamp(1, 3);
         let mut page = v_flex()
-            .id("library-tools-page")
             .size_full()
-            .overflow_y_scroll()
+            .scroll_in_frame("library-tools-page")
             .px(px(GUTTER))
             .pt(px(GUTTER))
             .pb(px(GUTTER))

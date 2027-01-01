@@ -730,6 +730,20 @@ pub fn notifications(now: i64) -> Notifications {
             }),
         ),
         n(
+            "n_mock_12",
+            NotificationKind::GroupInvite,
+            10 * MIN,
+            false,
+            Some(JORDI),
+            json!({
+                "invite_id": "g_mock_1",
+                "group": "group:0123456789abcdef01234567",
+                "group_name": "Venturi Studios",
+                "expires_at": now + 14 * DAY,
+                "open": true,
+            }),
+        ),
+        n(
             "n_mock_2",
             NotificationKind::FriendRequest,
             12 * MIN,
@@ -1087,7 +1101,7 @@ mod tests {
                 .all(|w| w[0].id < w[1].id && w[0].at < w[1].at)
         );
         let kinds: std::collections::HashSet<_> = notifications(NOW).items.iter().map(|n| n.kind).collect();
-        assert_eq!(kinds.len(), 9);
+        assert_eq!(kinds.len(), 10);
         let in_game = |game: &str| {
             f.friends
                 .iter()

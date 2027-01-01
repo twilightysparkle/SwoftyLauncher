@@ -29,7 +29,7 @@ using Result = swofty::Result;
 struct Helmet {                                    // a customisation.custom_avatar.helmets row and its archive
     static constexpr Version version{1, 0};
     Path archive;                                  // the helmet archive (or the resources of one)
-    Ref<Helmet> from;                              // the shell and row it starts from
+    Ref<Helmet> from;                              // the shell and row it starts from; with your own archive, use a [CHARACTER_PACKAGE] row
     Text name;                                     // its name in the picker
     Ref<drivers::Identity> driver;                 // who can pick it; empty: any driver
     std::optional<std::array<Colour, 4>> colours;  // colour_1..4_default; empty: the core takes them from the `from` row
@@ -264,6 +264,7 @@ events::on<wearables::events::CatalogueBuild>().before([](wearables::events::Cat
 - **Every item row needs every printf-built colour key** (`colour_N_default`). The catalogue build crashes on a row without them. The core fills them from `colours` or the `from` row.
 - **Asset groups need deps on the team livery group,** or cutscenes crash. The core adds them to the asset manifest at boot with the deps, and the game reads the archives from the addon folder.
 - **Customisable designs** (`tier01_liveryNN`) have no diffuse. The game composites them from `_m` masks with the row's default colours.
+- **A helmet with its own archive** should have a `from` row whose `asset_group` starts with `asset_groups/[CHARACTER_PACKAGE]/`, such as `2024-f2-artgp_zak_osullivan`, and the materials its shell names inside the archive. From a `tier01_*` row the shell was missing and only a white hood showed (seen in game). The row and the materials were changed in one step, so it isn't known whether one alone is enough. See [Missing helmet shell](/reference/mods/car-model-faults#missing-helmet-shell).
 - **Converted F1 23 materials render invisible,** and `.mipmaps` sidecar names must match exactly, year suffix included.
 - **The Helmets tab** lists up to 63 helmets per driver.
 - **Per-event helmets** (a helmet for one race weekend) have no record.

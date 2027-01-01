@@ -512,7 +512,7 @@ fn the_author_filter_keeps_an_addon_for_its_second_publisher() {
     let publisher = |id: &str| swofty_core::catalog::Publisher {
         id: id.into(),
         name: id.into(),
-        avatar: None,
+        ..Default::default()
     };
     shared.publisher = Some(publisher("1"));
     shared.publishers = vec![publisher("1"), publisher("2")];

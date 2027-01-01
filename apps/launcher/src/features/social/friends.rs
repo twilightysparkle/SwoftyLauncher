@@ -19,7 +19,7 @@ use super::state::Load;
 use crate::shell::Shell;
 use crate::ui::EmptyState;
 use crate::ui::scale::{Hit, font_px, px};
-use crate::ui::theme::{Palette, palette};
+use crate::ui::theme::{Palette, ScrollArea, palette};
 
 const RAIL_W: f32 = 300.;
 const PANEL_W: f32 = 280.;
@@ -212,11 +212,10 @@ impl Shell {
                     ))
                     .into_any_element(),
                 false => div()
-                    .id("friends-rail")
                     .flex_1()
                     .min_h_0()
-                    .overflow_y_scroll()
-                    .track_scroll(&self.social.ui.rail)
+                    .scroll_in_frame("friends-rail")
+                    .along(&self.social.ui.rail)
                     .child(list)
                     .into_any_element(),
             })
@@ -372,11 +371,10 @@ impl Shell {
             .copied
             .is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(2));
         v_flex()
-            .id("friends-landing")
             .flex_1()
             .min_w_0()
             .h_full()
-            .overflow_y_scroll()
+            .scroll_in_frame("friends-landing")
             .child(
                 v_flex()
                     .w_full()
@@ -564,11 +562,10 @@ impl Shell {
                 .child(div().text_size(font_px(13.)).child(value))
         };
         v_flex()
-            .id("mini-profile")
             .w(px(PANEL_W))
             .flex_shrink_0()
             .h_full()
-            .overflow_y_scroll()
+            .scroll_in_frame("mini-profile")
             .bg(p.chrome)
             .border_l_1()
             .border_color(p.border_variant)

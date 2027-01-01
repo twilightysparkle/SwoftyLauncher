@@ -1,6 +1,5 @@
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -10,7 +9,7 @@ use swofty_i18n::{tr, trf};
 use super::*;
 use crate::shell::Shell;
 use crate::ui::scale::{Hit, font_px, line_px, px};
-use crate::ui::theme::Palette;
+use crate::ui::theme::{Palette, ScrollArea};
 use crate::ui::tokens::space::GUTTER;
 
 fn activity_row(i: usize, e: &Activity, p: Palette) -> AnyElement {
@@ -143,9 +142,8 @@ impl Shell {
             )
             .child(
                 v_flex()
-                    .id("browser-activity-rows")
                     .max_h(px(470.))
-                    .overflow_y_scrollbar()
+                    .scroll_y("browser-activity-rows")
                     .children(rows)
                     .children(empty),
             )

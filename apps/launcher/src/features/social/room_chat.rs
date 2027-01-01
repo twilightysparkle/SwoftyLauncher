@@ -21,7 +21,7 @@ use super::profile::accent_colour;
 use super::report::ReportTarget;
 use crate::shell::Shell;
 use crate::ui::scale::{font_px, px};
-use crate::ui::theme::Palette;
+use crate::ui::theme::{Palette, ScrollArea};
 
 const BODY_MAX: usize = 300;
 /// From this many characters the composer shows how many are used.
@@ -704,11 +704,10 @@ impl Shell {
             })
             .collect();
         let list = div()
-            .id("dock-room-lines")
             .min_h(px(110.))
             .max_h(self.social.dock.list_max)
-            .overflow_y_scroll()
-            .track_scroll(&chat.scroll)
+            .scroll_in_frame("dock-room-lines")
+            .along(&chat.scroll)
             .on_scroll(cx.listener(|_, _, _, cx| cx.notify()))
             .child(
                 v_flex()

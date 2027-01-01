@@ -30,7 +30,7 @@ use crate::shell::Shell;
 use crate::shell::games::{Begin, begin};
 use crate::shell::notices::{Notification, post};
 use crate::ui::scale::{Hit, fixed, font_px, px};
-use crate::ui::theme::Palette;
+use crate::ui::theme::{Palette, ScrollArea};
 use crate::ui::{Callout, Field, SeatCard, Segmented, badge, rail_card, side_scroll_on};
 
 use super::manager_shown::team_colour;
@@ -811,11 +811,10 @@ impl Shell {
             }
         });
         let body = v_flex()
-            .id("f1m-mp-create-body")
             .flex_1()
             .min_h_0()
             .gap(px(12.))
-            .overflow_y_scroll()
+            .scroll_in_frame("f1m-mp-create-body")
             .child(Field::new(tr("Career type"), kinds))
             .when(unpicked, |body| {
                 body.child(

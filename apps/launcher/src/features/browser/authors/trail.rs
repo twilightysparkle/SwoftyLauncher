@@ -247,7 +247,7 @@ impl Browser {
                 .spawn(async move {
                     let result = publishers::fetch_profile(&job);
                     let faces = match &result {
-                        Ok(pr) => images(&dir, pr.avatar.iter(), &known),
+                        Ok(pr) => images(&dir, pr.pictures(), &known),
                         Err(_) => Vec::new(),
                     };
                     (result, faces)

@@ -140,8 +140,19 @@ impl Shell {
         }
         let (text, colour) = match self.play_state() {
             PlayState::Running => (tr("Running"), p.success),
-            PlayState::Launching | PlayState::Preparing => (tr("Starting…"), p.accent_hi),
-            PlayState::Building => (tr("Building…"), p.warning),
+            PlayState::Launching | PlayState::Preparing => {
+                let stage = self.launching.launch.as_ref().and_then(|l| l.stage.as_deref());
+                (stage.unwrap_or_else(|| tr("Starting…")), p.accent_hi)
+            }
+            PlayState::Building => {
+                if self.launching.cancelling {
+                    return (tr("Cancelling the build…").to_owned(), p.warning);
+                }
+                if let Some(build) = &self.game.build {
+                    return (crate::ui::format::capitalised(&build.progress()), p.warning);
+                }
+                (tr("Building…"), p.warning)
+            }
             PlayState::Restoring => (tr("Restoring…"), p.warning),
             PlayState::Crashed(_) => (tr("Crashed"), p.error),
             PlayState::Elsewhere(_) => (tr("Running elsewhere"), p.warning),
@@ -217,7 +228,7 @@ impl Shell {
     /// or as a dot on the game's picture where the bar is short.
     pub(crate) fn launch_control(
         &self,
-        name: bool,
+        game_width: Option<f32>,
         spot: StatusSpot,
         update_word: bool,
         p: Palette,
@@ -233,6 +244,8 @@ impl Shell {
             StatusSpot::Art => (None, status),
             _ => (status, None),
         };
+        let width = game_width.unwrap_or_default();
+        let name = width > 0.;
         let tone_dot = match &on_art {
             Some(s) => Some(s.colour),
             None => (!name && tone != p.text_muted).then_some(tone),
@@ -246,16 +259,16 @@ impl Shell {
             .gap(px(11.))
             .pl(px(6.))
             .pr(px(if name { 12. } else { 8. }))
-            .rounded(px(10.))
+            .rounded(px(8.))
             .cursor_pointer()
             .hover(move |s| s.bg(p.hover))
             .bg(if open { p.hover } else { p.elevated })
-            .child(art(self.art_of(game), 40., p))
+            .child(art(self.art_of(game), 36., p))
             .when(name, |d| {
                 d.child(
                     v_flex()
                         .min_w_0()
-                        .max_w(px(170.))
+                        .w(px(width))
                         .gap(px(2.))
                         .child(
                             div()
@@ -270,8 +283,7 @@ impl Shell {
                                 .line_height(line_px(14.))
                                 .text_color(tone)
                                 .truncate()
-                                .child(line.clone())
-                                .enter(SharedString::from(format!("launch-line-{line}")), Enter::Fade),
+                                .child(line.clone()),
                         ),
                 )
             })
@@ -279,7 +291,7 @@ impl Shell {
                 d.child(
                     div()
                         .absolute()
-                        .left(px(40.))
+                        .left(px(36.))
                         .top(px(4.))
                         .size(px(9.))
                         .rounded_full()
@@ -302,6 +314,9 @@ impl Shell {
                 this.navigation.cursor = None;
                 this.open_popover(Popover::Game, cx);
             }))
+            .when(on_art.is_none(), |d| {
+                d.tooltip(move |window, cx| Tooltip::new(line.clone()).build(window, cx))
+            })
             .when_some(on_art, |d, s| {
                 d.tooltip(move |window, cx| Tooltip::new(s.tip.clone()).build(window, cx))
             })
@@ -310,7 +325,7 @@ impl Shell {
             .id("launch")
             .relative()
             .occlude()
-            .h(px(52.))
+            .h(px(crate::shell::topbar::ACTION_HEIGHT))
             .flex_shrink_0()
             .gap(px(LAUNCH_GAP))
             .children(beside.map(|s| status_beside(s, spot == StatusSpot::Word)))
@@ -510,6 +525,16 @@ impl Shell {
             .into_any_element()
     }
 
+    /// The gate the status line tells about for F1 25.
+    pub(super) fn status_gate(&self, state: &PlayState) -> Gate {
+        self.told_gate(state, matches!(state, PlayState::Ready))
+    }
+
+    /// The gate the status line tells about for a game beside F1 25.
+    fn side_status_gate(&self, side: &Side) -> Gate {
+        self.told_gate(&self.play_state(), !self.side_needs_you(side))
+    }
+
     /// Whether Play's state needs the player, so the strip under the bar says it.
     fn status_needs_you(&self, state: &PlayState) -> bool {
         if self.launching.game_edited.is_some()
@@ -518,7 +543,7 @@ impl Shell {
         {
             return true;
         }
-        let gate = self.update_gate(state);
+        let gate = self.status_gate(state);
         if gate != Gate::Play && gate != Gate::Installing && gate != Gate::Restarting {
             return true;
         }
@@ -549,7 +574,7 @@ impl Shell {
     /// The strip under the bar while Play needs the player: a crash, a failed launch, a missing game, lost careers.
     pub(crate) fn status_strip(&self, p: Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
         let row = if let Some(side) = self.games.side() {
-            let gate = self.update_gate(&self.play_state());
+            let gate = self.side_status_gate(side);
             let waits = !matches!(gate, Gate::Play | Gate::Installing | Gate::Restarting);
             if !waits && !self.side_needs_you(side) {
                 return None;
@@ -587,7 +612,7 @@ impl Shell {
         p: Palette,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let gate = self.update_gate(&self.play_state());
+        let gate = self.side_status_gate(side);
         let needs_updates = side.state() == SideState::Ready && self.manager_updates_take_play();
         match self.update_status(gate, status_row(), p, cx) {
             Some(row) => row.into_any_element(),

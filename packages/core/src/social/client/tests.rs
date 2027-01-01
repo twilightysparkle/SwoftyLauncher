@@ -1,7 +1,7 @@
 use std::io::{Read, Write};
 
 use super::*;
-use crate::social::{Friendship, NewReport, PlayedKind, Status};
+use crate::social::{Friendship, Invitation, NewReport, PlayedKind, Status};
 
 /// A one-connection-per-reply HTTP server on loopback: answers each request with the next reply and hands back
 /// what it was sent.
@@ -365,17 +365,57 @@ fn answering_a_copublish_invitation_keeps_the_servers_sentence_and_knows_a_gone_
         ("404 Not Found", "404: Not Found"),
         ("401 Unauthorized", r#"{"error":"sign in first"}"#),
     ]);
-    assert_eq!(client.answer_publisher_invite("i 1", true), Ok(()));
-    let refused = client.answer_publisher_invite("i2", true).unwrap_err();
+    assert_eq!(
+        client.answer_invitation(Invitation::Copublish, "i 1", true),
+        Ok(())
+    );
+    let refused = client
+        .answer_invitation(Invitation::Copublish, "i2", true)
+        .unwrap_err();
     assert_eq!(
         (refused.message.as_deref(), refused.gone),
         (Some("You need the Swofty Addon Creator role."), false)
     );
-    assert!(client.answer_publisher_invite("i3", false).unwrap_err().gone);
-    let old = client.answer_publisher_invite("i4", false).unwrap_err();
+    assert!(
+        client
+            .answer_invitation(Invitation::Copublish, "i3", false)
+            .unwrap_err()
+            .gone
+    );
+    let old = client
+        .answer_invitation(Invitation::Copublish, "i4", false)
+        .unwrap_err();
     assert_eq!(old, InviteRefusal::default(), "a server without the route");
-    assert!(client.answer_publisher_invite("i5", true).unwrap_err().signed_out);
+    assert!(
+        client
+            .answer_invitation(Invitation::Copublish, "i5", true)
+            .unwrap_err()
+            .signed_out
+    );
     let seen = t.join().unwrap();
     assert!(seen[0].starts_with("POST /v1/publisher-invites/i%201/accept HTTP/1.1"));
     assert!(seen[2].starts_with("POST /v1/publisher-invites/i3/decline HTTP/1.1"));
+}
+
+#[test]
+fn a_group_invitation_is_answered_at_its_own_route() {
+    let (client, t) = serve(vec![
+        ("200 OK", r#"{"group":"group:1"}"#),
+        ("200 OK", "{}"),
+        (
+            "410 Gone",
+            r#"{"error":"That invitation ran out.","code":"gone"}"#,
+        ),
+    ]);
+    assert_eq!(client.answer_invitation(Invitation::Group, "g 1", true), Ok(()));
+    assert_eq!(client.answer_invitation(Invitation::Group, "g2", false), Ok(()));
+    assert!(
+        client
+            .answer_invitation(Invitation::Group, "g3", true)
+            .unwrap_err()
+            .gone
+    );
+    let seen = t.join().unwrap();
+    assert!(seen[0].starts_with("POST /v1/group-invites/g%201/accept HTTP/1.1"));
+    assert!(seen[1].starts_with("POST /v1/group-invites/g2/decline HTTP/1.1"));
 }

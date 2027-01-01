@@ -5,7 +5,6 @@ use swofty_core::online::server::support::{Preview, format_date};
 use swofty_i18n::tr;
 
 use super::parts::*;
-use crate::features::time_trial::Load;
 use crate::shell::Shell;
 use crate::ui::kit::{Btn, DisplayText, Look};
 use crate::ui::scale::{font_px, line_px, px};
@@ -14,7 +13,7 @@ use crate::ui::theme::{Palette, ScrollArea};
 const ICON: f32 = 64.;
 
 /// Only links to the web open; anything else from the server is ignored.
-fn web_link(link: Option<&str>) -> Option<String> {
+pub(crate) fn web_link(link: Option<&str>) -> Option<String> {
     link.map(str::trim)
         .filter(|l| l.len() > 8 && l.get(..8).is_some_and(|s| s.eq_ignore_ascii_case("https://")))
         .map(str::to_owned)
@@ -28,7 +27,7 @@ impl Shell {
         if previews.is_empty() {
             return None;
         }
-        let plus = matches!(&self.store_page.me, Load::Ready(me) if me.active && me.tier.as_deref() == Some("supporter_plus"));
+        let plus = self.store_page.plus();
         let rows: Vec<AnyElement> = previews
             .iter()
             .enumerate()
@@ -85,16 +84,16 @@ impl Shell {
     }
 
     /// The preview's addon icon: its own, else the catalog's for its first addon, else a lettered tile.
-    fn preview_icon(&self, x: &Preview, p: Palette) -> Div {
+    pub(crate) fn preview_icon(&self, x: &Preview, size: f32, p: Palette) -> Div {
         if let Some(image) = x.icon.as_deref().and_then(|u| self.fetched_image(u)) {
             return div()
-                .size(px(ICON))
+                .size(px(size))
                 .flex_shrink_0()
                 .rounded(px(12.))
                 .overflow_hidden()
                 .child(img(image).size_full().object_fit(ObjectFit::Cover));
         }
-        if let Some(icon) = x.addons.first().and_then(|id| self.catalog_icon_of(id, ICON, p)) {
+        if let Some(icon) = x.addons.first().and_then(|id| self.catalog_icon_of(id, size, p)) {
             return icon;
         }
         let letter: String = x
@@ -105,7 +104,7 @@ impl Shell {
             .flat_map(char::to_uppercase)
             .collect();
         div()
-            .size(px(ICON))
+            .size(px(size))
             .flex_shrink_0()
             .flex()
             .items_center()
@@ -151,7 +150,7 @@ impl Shell {
             .py(px(16.))
             .border_t_1()
             .border_color(hsla(0., 0., 1., 0.12))
-            .child(self.preview_icon(x, p))
+            .child(self.preview_icon(x, ICON, p))
             .child(
                 v_flex()
                     .flex_1()

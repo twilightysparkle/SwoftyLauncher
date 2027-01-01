@@ -451,6 +451,10 @@ void team_hq_game_line(const char *line);
 // the line when one gets through, and says why a report is due, which of how many; taken spends it once written.
 bool scene_change_due(bool in_session, char *why, size_t cap, int &index, int &max);
 void scene_change_taken();
+// Whether the front end's scene change is pending, and the game's name table behind the decal service's "body" lookup
+// (0 where not found), for the decal material guard (team_hq.cpp).
+bool front_end_switch_pending();
+uint64_t decal_body_names();
 // The game log's last decal and vehicle state changes, for the crash report.
 size_t decal_steps_text(char *out, size_t cap);
 // Finds the resource module behind the load-stall report's asset loader section (asset_loader.cpp).

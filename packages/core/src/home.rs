@@ -214,13 +214,31 @@ pub(crate) fn latest_video_from(
     })
 }
 
+/// Keep the public social name for the home menu and Time Trial bridge.
+/// The account id prevents a previous player's name being used after switching accounts.
+pub fn remember_profile_name(data: &Path, id: &str, name: &str) {
+    let path = data.join(CACHE_DIR).join("profile-name.json");
+    let pair = (id, name.trim());
+    if profile_name(data).as_ref().map(|(i, n)| (i.as_str(), n.as_str())) != Some(pair) {
+        let _ = crate::write_json_shared(&path, &pair);
+    }
+}
+
+fn profile_name(data: &Path) -> Option<(String, String)> {
+    serde_json::from_slice(&std::fs::read(data.join(CACHE_DIR).join("profile-name.json")).ok()?).ok()
+}
+
 pub fn discord(data: &Path) -> Discord {
     match crate::online::server::sign_in::load(data) {
         Some(session) => {
             let avatar: PathBuf = data.join(AVATAR);
             Discord {
                 signed_in: true,
-                name: session.name,
+                name: profile_name(data)
+                    .filter(|(id, name)| {
+                        !id.is_empty() && Some(id) == session.id.as_ref() && !name.is_empty()
+                    })
+                    .map_or(session.name, |(_, name)| name),
                 avatar: avatar.is_file().then(|| avatar.to_string_lossy().into_owned()),
             }
         }
@@ -488,5 +506,28 @@ mod tests {
         let odd = serve_json(r#"{"online":{"in_game":56}}"#);
         assert_eq!(fetch_online(&odd), None);
         assert_eq!(fetch_online("http://127.0.0.1:9"), None);
+    }
+}
+
+#[cfg(test)]
+mod regression_profile_name {
+    use super::*;
+
+    #[test]
+    fn time_trial_uses_only_the_signed_in_accounts_display_name() {
+        let dir = testing::temp("profile-name");
+        std::fs::create_dir_all(dir.join("multiplayer")).unwrap();
+        std::fs::write(
+            dir.join("multiplayer/session.json"),
+            r#"{"token":"test","name":"login","id":"email:1","allowed":false}"#,
+        )
+        .unwrap();
+        remember_profile_name(&dir, "email:2", "Other");
+        assert_eq!(discord(&dir).name, "login");
+        remember_profile_name(&dir, "email:1", " Driver ");
+        assert_eq!(state(&dir, "test", None, None).discord.name, "Driver");
+        remember_profile_name(&dir, "email:1", "");
+        assert_eq!(discord(&dir).name, "login");
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

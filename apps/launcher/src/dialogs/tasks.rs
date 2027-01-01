@@ -4,7 +4,7 @@ use std::time::Duration;
 use crate::ui::scale::{font_px, line_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::scroll::Scrollbar;
+use gpui_kit::component::scroll::ScrollbarAxis;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{Disableable, Icon, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
@@ -14,6 +14,7 @@ use swofty_core::view::{Effect, Shown};
 use swofty_i18n::trf;
 
 use crate::shell::Shell;
+use crate::ui::scroll::ScrollBar;
 use crate::ui::theme::Palette;
 use crate::ui::{Overlay, ProgressBar};
 
@@ -255,7 +256,11 @@ impl Shell {
                             .map(|(i, item)| task_row(item, i == last, p)),
                     ),
             )
-            .child(Scrollbar::new(&d.scroll));
+            .child(ScrollBar::new(
+                "task-items-scrollbar",
+                &d.scroll,
+                ScrollbarAxis::Vertical,
+            ));
         let fraction = match counts.total {
             0 if running => 0.,
             0 => 1.,

@@ -270,7 +270,7 @@ mod tests {
         editor.publishers = vec![Publisher {
             id: "1".into(),
             name: "jacob".into(),
-            avatar: None,
+            ..Publisher::default()
         }];
         vec![
             editor,

@@ -382,16 +382,26 @@ impl Shell {
         let Some(editor) = self.social.editor.as_mut() else {
             return;
         };
+        let token = self.social.token.clone();
+        let root = self.store.root.clone();
         editor.saving = true;
         cx.notify();
         cx.spawn(async move |this, cx| {
             let saved = cx
                 .background_executor()
-                .spawn(async move { client.patch_me(&edit) })
+                .spawn(async move {
+                    let profile = client.patch_me(&edit)?;
+                    swofty_core::home::remember_profile_name(&root, &profile.user.id, &profile.user.name);
+                    Ok::<_, swofty_core::social::client::SocialError>(profile)
+                })
                 .await;
             this.update(cx, |s, cx| {
+                if s.social.token != token {
+                    return;
+                }
                 match saved {
                     Ok(profile) => {
+                        s.social.data.me = Some(profile.clone());
                         s.social.profile.shown = Some(profile);
                         s.social.editor = None;
                     }

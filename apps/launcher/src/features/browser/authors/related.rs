@@ -150,7 +150,7 @@ impl Shell {
     /// The way to the portal's publishers section, on an addon the player publishes.
     fn manage_publishers(&self, a: &Addon) -> Option<Div> {
         let me = self.comment_me()?;
-        a.published_by(&me).then(|| {
+        self.browser.publishes(&me, a).then(|| {
             let url = publishers_url(&a.id);
             h_flex().pt(px(14.)).child(
                 Button::new("browser-manage-publishers")

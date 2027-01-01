@@ -25,7 +25,7 @@ use crate::shell::notices::{Notification, Notify};
 use crate::ui::Answers;
 use crate::ui::format;
 use crate::ui::scale::{font_px, px};
-use crate::ui::theme::palette;
+use crate::ui::theme::{SCROLLBAR_GAP, ScrollArea, palette};
 
 const CATALOG_TICK: Duration = Duration::from_millis(250);
 const CATALOG_WAITS: usize = 120;
@@ -681,10 +681,10 @@ impl Shell {
                         .gap(px(10.))
                         .child(
                             v_flex()
-                                .id("shared-addons")
                                 .w_full()
                                 .max_h(px(260.))
-                                .overflow_y_scroll()
+                                .scroll_in_frame("shared-addons")
+                                .pr(px(SCROLLBAR_GAP))
                                 .children(rows.iter().map(|r| row_element(r, p))),
                         )
                         .child(
@@ -747,10 +747,10 @@ impl Shell {
                         .gap(px(10.))
                         .child(
                             v_flex()
-                                .id("shared-addons")
                                 .w_full()
                                 .max_h(px(260.))
-                                .overflow_y_scroll()
+                                .scroll_in_frame("shared-addons")
+                                .pr(px(SCROLLBAR_GAP))
                                 .children(rows.iter().map(|r| row_element(r, p))),
                         )
                         .child(

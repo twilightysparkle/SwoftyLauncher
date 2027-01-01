@@ -31,8 +31,7 @@ impl Shell {
         let signed_in = self.signed_in();
         let status = self.account_status();
         let who = self
-            .account
-            .display_name()
+            .player_display_name()
             .map(|n| (fit::letters(&n), fit::letters(&status)));
         let parts = fit::Parts {
             labels: tabs.iter().map(|t| fit::letters(t.label())).collect(),
@@ -50,6 +49,7 @@ impl Shell {
         let units = (layout_width - window_controls_width(window)) / crate::ui::scale::current();
         let step = fit::choose(units, &parts);
         let update_word = fit::update_word(units, &parts);
+        let game_width = fit::game_text_width(units, &parts, step, update_word);
         let current = self.current_tab();
         let focus = self
             .navigation
@@ -101,11 +101,11 @@ impl Shell {
         let settings_open = self.navigation.page == Page::Settings;
         let settings = h_flex()
             .id("open-settings")
-            .h(px(40.))
+            .h(px(super::ACTION_HEIGHT))
             .flex_shrink_0()
             .items_center()
             .justify_center()
-            .w(px(40.))
+            .w(px(super::ACTION_HEIGHT))
             .rounded(px(8.))
             .cursor_pointer()
             .occlude()
@@ -123,11 +123,11 @@ impl Shell {
         let send_logs_tip = crate::dialogs::send_logs::label();
         let send_logs = h_flex()
             .id("top-send-logs")
-            .h(px(40.))
+            .h(px(super::ACTION_HEIGHT))
             .flex_shrink_0()
             .items_center()
             .justify_center()
-            .w(px(40.))
+            .w(px(super::ACTION_HEIGHT))
             .rounded(px(8.))
             .cursor_pointer()
             .occlude()
@@ -145,7 +145,7 @@ impl Shell {
             .items_center()
             .gap(px(fit::GAP))
             .child(self.bell(notices, action_focus(0), p, cx))
-            .child(self.launch_control(step.game_name(), step.status(), update_word, p, cx))
+            .child(self.launch_control(game_width, step.status(), update_word, p, cx))
             .child(send_logs)
             .child(settings)
             .child(self.account_block(step, status, action_focus(2), p, cx));
@@ -223,7 +223,7 @@ impl Shell {
             .relative()
             .h_full()
             .flex_shrink_0()
-            .px(px(15.))
+            .px(px(13.))
             .gap(px(9.))
             .items_center()
             .cursor_pointer()
@@ -289,16 +289,17 @@ impl Shell {
             .child(
                 h_flex()
                     .id("open-notices")
-                    .size(px(40.))
+                    .size(px(super::ACTION_HEIGHT))
                     .items_center()
                     .justify_center()
                     .rounded(px(8.))
                     .cursor_pointer()
                     .occlude()
-                    .text_color(p.text_muted)
-                    .when(open, |d| d.bg(p.hover).text_color(p.text))
+                    .bg(if open { p.selected } else { p.hover })
+                    .text_color(p.text)
+                    .when(open, |d| d.text_color(p.accent_hi))
                     .when(focused, |d| d.border_1().border_color(p.accent))
-                    .hover(move |s| s.bg(p.hover).text_color(p.text))
+                    .hover(move |s| s.bg(p.border).text_color(p.text))
                     .tooltip(|window, cx| Tooltip::new(tr("Notifications")).build(window, cx))
                     .child(Icon::new(IconName::Bell).size(px(19.)))
                     .on_click(cx.listener(|this, _, _, cx| {
@@ -310,8 +311,8 @@ impl Shell {
                 d.child(crate::ui::motion::fade_in(
                     div()
                         .absolute()
-                        .top(px(-3.))
-                        .right(px(-3.))
+                        .top(px(1.))
+                        .right(px(1.))
                         .min_w(px(18.))
                         .h(px(18.))
                         .px(px(4.))
@@ -341,13 +342,13 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let open = self.navigation.popover == Some(Popover::Account);
-        let Some(name) = self.account.display_name() else {
+        let Some(name) = self.player_display_name() else {
             let busy = self.account.busy;
             let game_busy = self.game_busy();
             return h_flex()
                 .id("login")
                 .occlude()
-                .h(px(40.))
+                .h(px(super::ACTION_HEIGHT))
                 .flex_shrink_0()
                 .items_center()
                 .gap(px(8.))
@@ -387,7 +388,7 @@ impl Shell {
                 h_flex()
                     .id("account-block")
                     .occlude()
-                    .h(px(48.))
+                    .h(px(super::ACTION_HEIGHT))
                     .items_center()
                     .gap(px(10.))
                     .pl(px(6.))

@@ -183,7 +183,7 @@ pub trait Boards {
 
 /// The later notification kinds this launcher can show; the server leaves them out for one that doesn't say.
 const NOTES_HEADER: &str = "X-Swofty-Notes";
-const NOTES: &str = "copublish";
+const NOTES: &str = "copublish, groups";
 
 #[derive(Clone)]
 pub struct Api {
@@ -711,7 +711,7 @@ pub(in crate::online) mod tests {
             let (url, t) = serve("200 OK", "{}");
             call(&Api::with_server(&url, "tok"));
             let request = String::from_utf8_lossy(&t.join().unwrap()).to_ascii_lowercase();
-            request.contains("\r\nx-swofty-notes: copublish\r\n")
+            request.contains("\r\nx-swofty-notes: copublish, groups\r\n")
         };
         assert!(says(|api| {
             api.get_json::<Value>("/v1/social/me").unwrap();

@@ -21,7 +21,7 @@ use crate::shell::Shell;
 use crate::shell::notices::{Notification, post};
 use crate::ui::Callout;
 use crate::ui::scale::{Hit, font_px, px};
-use crate::ui::theme::Palette;
+use crate::ui::theme::{Palette, SCROLLBAR_GAP, ScrollArea};
 use crate::ui::{
     Chip, EmptyPanel, RoundSpec, Segmented, TrackSpec, flag_box, photo_box, round_card, track_card,
 };
@@ -507,12 +507,11 @@ impl Shell {
             false => h_flex().flex_wrap().gap(px(12.)).items_start().children(cards),
         };
         let list = div()
-            .id("career-season-list")
             .when(compact, |d| d.w(px(LIST_W + 12.)).flex_shrink_0())
             .when(!compact, |d| d.flex_1())
             .min_h_0()
             .h_full()
-            .overflow_y_scroll()
+            .scroll_in_frame("career-season-list")
             .pr(px(12.))
             .child(list);
         let panel = match (picked, adding) {
@@ -628,11 +627,10 @@ impl Shell {
         match round {
             Some(round) => self.career_round_panel(offer, view, round, p, cx),
             None => v_flex()
-                .id("career-season-panel")
                 .flex_1()
                 .min_w_0()
                 .h_full()
-                .overflow_y_scroll()
+                .scroll_in_frame("career-season-panel")
                 .p(px(16.))
                 .gap(px(12.))
                 .rounded(px(12.))
@@ -823,11 +821,10 @@ impl Shell {
             .into_any_element(),
         };
         v_flex()
-            .id("career-season-panel")
             .flex_1()
             .min_w_0()
             .h_full()
-            .overflow_y_scroll()
+            .scroll_in_frame("career-season-panel")
             .p(px(16.))
             .gap(px(12.))
             .rounded(px(12.))
@@ -1145,9 +1142,9 @@ impl Shell {
                             )
                             .child(
                                 div()
-                                    .id("career-add-days")
                                     .max_h(px(110.))
-                                    .overflow_y_scroll()
+                                    .scroll_in_frame("career-add-days")
+                                    .pr(px(SCROLLBAR_GAP))
                                     .child(h_flex().flex_wrap().gap(px(5.)).children(chips)),
                             ),
                     ),

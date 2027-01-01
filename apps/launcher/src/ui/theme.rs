@@ -1,7 +1,12 @@
-use gpui_kit::component::scroll::{Scrollable, ScrollableElement, Scrollbar, ScrollbarHandle, ScrollbarMode};
+use gpui_kit::component::scroll::{ScrollbarAxis, ScrollbarHandle, ScrollbarMode};
 use gpui_kit::component::{Theme, ThemeMode};
-use gpui_kit::{Anchor, App, ElementId, Global, Hsla, WindowAppearance, hsla, px, rgb};
+use gpui_kit::{
+    Anchor, App, Div, Element, ElementId, Global, Hsla, InteractiveElement, ParentElement, Stateful, Styled,
+    WindowAppearance, hsla, px, rgb,
+};
 use swofty_core::session::Appearance;
+
+use super::scroll::{ScrollBar, Scrolled};
 
 #[derive(Clone, Copy)]
 pub struct Palette {
@@ -231,17 +236,23 @@ fn apply(light: bool, cx: &mut App) {
 /// Room a column keeps clear of the scrollbar thumb at its right edge.
 pub const SCROLLBAR_GAP: f32 = 14.;
 
-/// Scrolls an area that has no scroll handle of its own, with the launcher's
-/// scrollbar. `id` keys the scroll position.
-pub trait ScrollArea: ScrollableElement + Sized {
-    fn scroll_y(self, id: impl Into<ElementId>) -> Scrollable<Self> {
-        self.overflow_y_scrollbar().id(id)
+/// Scrolls an area down, with the launcher's scrollbar. `id` keys the scroll position.
+pub trait ScrollArea: InteractiveElement + Styled + ParentElement + Element {
+    /// Everything in the area moves, its padding and border too.
+    fn scroll_y(self, id: impl Into<ElementId>) -> Scrolled<Self> {
+        Scrolled::content(id, self)
+    }
+
+    /// The area stays as it is, with its border, and what is in it moves.
+    fn scroll_in_frame(self, id: impl Into<ElementId>) -> Scrolled<Self> {
+        Scrolled::frame(id, self)
     }
 }
 
-impl<E: ScrollableElement> ScrollArea for E {}
+impl ScrollArea for Div {}
+impl ScrollArea for Stateful<Div> {}
 
-#[track_caller]
-pub fn scrollbar_x(handle: &(impl ScrollbarHandle + Clone)) -> Scrollbar {
-    Scrollbar::horizontal(handle)
+/// The scrollbar of a table that is wider than its place, over its parent.
+pub(crate) fn scrollbar_x<H: ScrollbarHandle + Clone>(id: impl Into<ElementId>, handle: &H) -> ScrollBar<H> {
+    ScrollBar::new(id, handle, ScrollbarAxis::Horizontal)
 }

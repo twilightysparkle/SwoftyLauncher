@@ -1,3 +1,4 @@
+#include "core/diagnostics/scene_change_logic.hpp"
 #include "core/guards/career/myteam_vehicle_heal_logic.hpp"
 #include "core/guards/mid_hook.hpp"
 #include "core/guards/session/decal_body_logic.hpp"
@@ -11,6 +12,8 @@
 #include <swofty/mixin.hpp>
 
 #include <cstdint>
+#include <cstdio>
+#include <cstring>
 #include <mutex>
 #include <string>
 
@@ -23,10 +26,16 @@
 // moment leaves the handle null and nothing asks again, so the scene that waits for the car never changes. Why a material
 // is missing is not known.
 //
+// A material can also be there with no "body" entry in it, which holds a front end scene change the same way. While
+// that change is pending and no session runs, the guard looks the material up once more after 30 s and sends the service
+// to eReady after 60 s, where the map is read and shows no "body". The service's state is all that is written, as in the
+// game's own skip, and the decal component is left as it was during the wait. SWOFTY_DECAL_BODY_SKIP=0 leaves such a
+// car to the game.
+//
 // With the handle null and everything else state 3 waits for met for 10 s, the guard clears +0x1d0, so the game names and
 // looks up the material again in the same tick: three tries, 10 s apart. A handle whose resource is not loaded or has no
-// "body" entry, and a name the game has not built yet (+0x1d0 still 0, which it retries itself), are only logged after
-// the same 10 s. Still null 10 s after the third try, the service goes to eReady, as the game's own "Skipping straight to ready"
+// "body" entry, and a name the game has not built yet (+0x1d0 still 0, which it retries itself), are logged after the
+// same 10 s. Still null 10 s after the third try, the service goes to eReady, as the game's own "Skipping straight to ready"
 // does for a component that does not bake; that car gets no baked decals.
 //
 // The hook sits on the update's start. SWOFTY_DECAL_BODY_GUARD=0 turns it off.
@@ -36,6 +45,7 @@ namespace {
 namespace db = runtime::decal_body;
 namespace mem = swofty::mem;
 namespace mh = runtime::myteam_heal;
+namespace sc = runtime::scene_change;
 
 const runtime::Sig S_UPDATE{"site_Render_CustomisationDecal_ServiceUpdate",
                             "41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC 38 02 00 00 0F B6 81 D8 00 00 00 FF C8 83 F8 09 "
@@ -96,6 +106,9 @@ safetyhook::MidHook h_update;
 std::mutex lock;
 db::Tracker tracker;
 uintptr_t manager_slot = 0;
+bool skip_on = true;
+uint32_t body_id = 0;
+bool body_id_read = false;
 swofty_core::guards::LogFirst<32> tries_said("tries");
 swofty_core::guards::LogFirst<32> skips_said("skips");
 swofty_core::guards::LogFirst<32> resolved_said("resolved waits");
@@ -129,19 +142,44 @@ std::string my_team_rows()
     return out.empty() ? "none" : out;
 }
 
+bool read_bytes(uint64_t at, void *out, size_t n)
+{
+    if (!at || at + n < at || !mem::readable(static_cast<uintptr_t>(at), n))
+        return false;
+    std::memcpy(out, reinterpret_cast<const void *>(at), n);
+    return true;
+}
+
+db::Bodies bodies(uint64_t service)
+{
+    {
+        std::lock_guard<std::mutex> hold(lock);
+        if (!body_id_read)
+            body_id_read = sc::read_body_id(read_bytes, runtime::decal_body_names(), body_id);
+    }
+    return sc::read_bodies(read_bytes, service, body_id_read ? &body_id : nullptr);
+}
+
 void say(const char *what, uint32_t tries, uint64_t service, const char *tail)
 {
-    char name[db::NAME_MAX_CHARS] = {};
+    char name[db::NAME_MAX_CHARS] = {}, car[db::NAME_MAX_CHARS] = {};
     db::material(read, service, name);
+    db::model(read, service, car);
+    const db::Bodies map = bodies(service);
+    char entries[48] = "not read";
+    if (map.counted && !map.map)
+        std::snprintf(entries, sizeof entries, "no map");
+    else if (map.counted)
+        std::snprintf(entries, sizeof entries, "%u in %u slots", map.used, map.slots);
     const db::Handle h = db::handle(read, service);
     uint8_t vehicle = 0;
     uint16_t livery = 0;
     mem::read(static_cast<uintptr_t>(service + db::VEHICLE), vehicle);
     mem::read(static_cast<uintptr_t>(service + db::LIVERY), livery);
     const std::string career = runtime::snapshots_career_now();
-    swofty::log("[session] decal material guard: %s %u for car %u, livery %u, material '%s', +0x1e8 0x%llx, handle+0x28 "
-                "0x%llx, My Team vehicle rows: %s, career: %s%s",
-                what, tries, unsigned(vehicle), unsigned(livery), name, (unsigned long long)h.handle,
+    swofty::log("[session] decal material guard: %s %u for car %u, model '%s', livery %u, material '%s', material entries: "
+                "%s, +0x1e8 0x%llx, handle+0x28 0x%llx, My Team vehicle rows: %s, career: %s%s",
+                what, tries, unsigned(vehicle), car, unsigned(livery), name, entries, (unsigned long long)h.handle,
                 (unsigned long long)h.resource, my_team_rows().c_str(), career.empty() ? "none" : career.c_str(), tail);
 }
 
@@ -150,31 +188,62 @@ const char *words(db::Cause cause)
     if (cause == db::Cause::not_loaded)
         return "resource not loaded, left to the game, tries made";
     if (cause == db::Cause::no_entry)
-        return "no body entry in the material, left to the game, tries made";
+        return "no body entry in the material, tries made";
     return "handle null and no name built yet, left to the game, tries made";
+}
+
+void again(uint64_t service)
+{
+    if (mem::readable(static_cast<uintptr_t>(service + db::REQUESTED), sizeof(uint64_t)))
+        *reinterpret_cast<uint64_t *>(service + db::REQUESTED) = 0;
+}
+
+void go_on(uint64_t service)
+{
+    if (mem::readable(static_cast<uintptr_t>(service + db::STATE), sizeof(uint8_t)))
+        *reinterpret_cast<uint8_t *>(service + db::STATE) = db::STATE_READY;
+}
+
+void no_body(uint64_t service, const db::Step &step)
+{
+    const bool absent = bodies(service).entry == 0;
+    swofty_core::guards::LogFirst<32> &said = !absent ? reports_said : step.act == db::Act::retry ? tries_said : skips_said;
+    if (const swofty_core::guards::Line line = said.note())
+        say(!absent                      ? "no body entry not confirmed, left to the game after seconds"
+            : step.act == db::Act::retry ? "no body entry, looking the material up once more after seconds"
+                                         : "no body entry, skipped the bake after seconds",
+            step.waited, service, line.tail);
+    if (!absent)
+        return;
+    if (step.act == db::Act::retry)
+        again(service);
+    else
+        go_on(service);
 }
 
 void update(safetyhook::Context &c)
 {
     const uint64_t service = c.rcx;
     const db::Look look = db::look(read, service);
+    const bool held =
+        skip_on && look.cause == db::Cause::no_entry && !runtime::in_session_now() && runtime::front_end_switch_pending();
     db::Step step;
     {
         std::lock_guard<std::mutex> hold(lock);
         if (look.state != db::STATE_PART && tracker.idle())
             return;
-        step = tracker.step(service, look, GetTickCount64());
+        step = tracker.step(service, look, GetTickCount64(), held);
     }
-    if (step.act == db::Act::retry) {
+    if (step.cause == db::Cause::no_entry && (step.act == db::Act::retry || step.act == db::Act::skip)) {
+        no_body(service, step);
+    } else if (step.act == db::Act::retry) {
         if (const swofty_core::guards::Line line = tries_said.note())
             say("handle null, looking the material up again, try", step.tries, service, line.tail);
-        if (mem::readable(static_cast<uintptr_t>(service + db::REQUESTED), sizeof(uint64_t)))
-            *reinterpret_cast<uint64_t *>(service + db::REQUESTED) = 0;
+        again(service);
     } else if (step.act == db::Act::skip) {
         if (const swofty_core::guards::Line line = skips_said.note())
             say("handle null, skipped the bake after tries:", step.tries, service, line.tail);
-        if (mem::readable(static_cast<uintptr_t>(service + db::STATE), sizeof(uint8_t)))
-            *reinterpret_cast<uint8_t *>(service + db::STATE) = db::STATE_READY;
+        go_on(service);
     } else if (step.act == db::Act::resolved) {
         if (const swofty_core::guards::Line line = resolved_said.note())
             say("the body entry resolves after try", step.tries, service, line.tail);
@@ -196,6 +265,11 @@ uintptr_t site()
         return 0;
     }
     manager_slot = swofty::api->resolve("g_Game_Manager");
+    char v[8] = {};
+    const DWORD n = GetEnvironmentVariableA("SWOFTY_DECAL_BODY_SKIP", v, sizeof v);
+    skip_on = !(n && n < sizeof v && (!std::strcmp(v, "0") || !std::strcmp(v, "off")));
+    if (!skip_on)
+        swofty::log("[session] decal material guard: a car with no body entry is left to the game (SWOFTY_DECAL_BODY_SKIP)");
     return at;
 }
 
@@ -205,7 +279,8 @@ const swofty_core::guards::MidHookSpec spec{
     .site = site,
     .destination = update,
     .hook = h_update,
-    .armed = "a car whose decal material is not found is looked up again, then goes on without its baked decals",
+    .armed = "a car whose decal material or its body entry is not found is looked up again, then goes on without its "
+             "baked decals",
 };
 
 }

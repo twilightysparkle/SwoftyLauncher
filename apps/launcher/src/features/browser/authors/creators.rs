@@ -5,6 +5,7 @@ use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::*;
 use swofty_core::catalog::publishers::Creator;
 use swofty_core::catalog::search::Query;
+use swofty_core::catalog::{Publisher, PublisherKind};
 use swofty_i18n::{tr, trf, trn};
 
 use super::{CREATOR_W, CREATORS_FOUND, View, joined, stats_line, text_link};
@@ -17,6 +18,46 @@ use crate::ui::theme::Palette;
 use crate::ui::tokens::space::GUTTER;
 
 impl Shell {
+    /// A publisher's picture and name in a row of them, opening their page.
+    pub(super) fn publisher_tile(
+        &self,
+        key: String,
+        who: &Publisher,
+        title: Div,
+        detail: Option<Div>,
+        p: Palette,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let target = who.id.clone();
+        h_flex()
+            .id(SharedString::from(key))
+            .w(px(CREATOR_W - 24.))
+            .flex_shrink_0()
+            .p(px(12.))
+            .gap(px(12.))
+            .rounded(px(12.))
+            .bg(p.surface)
+            .cursor_pointer()
+            .hover(move |s| s.bg(p.hover))
+            .child(self.publisher_avatar(&who.id, &who.name, who.avatar.as_deref(), 40., p))
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .gap(px(3.))
+                    .text_size(font_px(14.))
+                    .child(title)
+                    .children(detail),
+            )
+            .child(
+                Icon::new(IconName::ChevronRight)
+                    .size(px(14.))
+                    .text_color(p.text_placeholder),
+            )
+            .on_click(cx.listener(move |this, _, _, cx| this.browse(View::Author(target.clone()), cx)))
+            .into_any_element()
+    }
+
     pub(super) fn creator_chip(
         &self,
         c: &Creator,
@@ -38,39 +79,29 @@ impl Shell {
                 )
             })
             .collect();
-        let target = c.id.clone();
-        h_flex()
-            .id(SharedString::from(format!("browser-found-{}", c.id)))
-            .w(px(CREATOR_W - 24.))
-            .flex_shrink_0()
-            .p(px(12.))
-            .gap(px(12.))
-            .rounded(px(12.))
-            .bg(p.surface)
-            .cursor_pointer()
-            .hover(move |s| s.bg(p.hover))
-            .child(self.publisher_avatar(&c.id, &c.name, c.avatar.as_deref(), 40., p))
-            .child(
-                v_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .gap(px(3.))
-                    .child(
-                        div()
-                            .text_size(font_px(14.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .truncate()
-                            .child(StyledText::new(c.name.clone()).with_highlights(marks)),
-                    )
-                    .child(stats_line(c.addons, c.downloads, c.stars, p)),
-            )
-            .child(
-                Icon::new(IconName::ChevronRight)
-                    .size(px(14.))
-                    .text_color(p.text_placeholder),
-            )
-            .on_click(cx.listener(move |this, _, _, cx| this.browse(View::Author(target.clone()), cx)))
-            .into_any_element()
+        let who = Publisher {
+            id: c.id.clone(),
+            name: c.name.clone(),
+            avatar: c.avatar.clone(),
+            kind: c.kind,
+        };
+        let name = div()
+            .font_weight(FontWeight::SEMIBOLD)
+            .truncate()
+            .child(StyledText::new(c.name.clone()).with_highlights(marks));
+        let group = (c.kind == PublisherKind::Group).then(|| {
+            div()
+                .text_size(font_px(13.5))
+                .text_color(p.text_muted)
+                .truncate()
+                .child(group_line(c.members.len()))
+        });
+        let detail =
+            v_flex()
+                .gap(px(3.))
+                .children(group)
+                .child(stats_line(c.addons, c.downloads, c.stars, p));
+        self.publisher_tile(format!("browser-found-{}", c.id), &who, name, Some(detail), p, cx)
     }
 
     /// The creators whose names match the search, to show above the addons.
@@ -183,7 +214,7 @@ impl Shell {
                                     .text_size(font_px(13.5))
                                     .text_color(p.text_placeholder)
                                     .truncate()
-                                    .child(joined(&c.joined).unwrap_or_else(|| tr("Publisher").to_owned())),
+                                    .child(standing(c)),
                             ),
                     )
                     .child(
@@ -300,5 +331,47 @@ impl Shell {
             .children(rows)
             .children(empty);
         self.scroll_area(body, cx).into_any_element()
+    }
+}
+
+/// A group as the creators list names it. The catalog alone doesn't say who is in one.
+fn group_line(members: usize) -> String {
+    match members {
+        0 => tr("Publisher").to_owned(),
+        n => trn(n, "Publisher, {count} member", "Publisher, {count} members"),
+    }
+}
+
+/// The muted line under a creator's name.
+fn standing(c: &Creator) -> String {
+    match c.kind {
+        PublisherKind::Group => group_line(c.members.len()),
+        PublisherKind::Person => joined(&c.joined).unwrap_or_else(|| tr("Publisher").to_owned()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use swofty_core::catalog::publishers::Creator;
+
+    use super::standing;
+
+    #[test]
+    fn a_group_says_how_many_are_in_it() {
+        let creator = |json: serde_json::Value| -> Creator { serde_json::from_value(json).unwrap() };
+        let group = |members: serde_json::Value| {
+            creator(serde_json::json!({"id": "group:1", "kind": "group", "members": members}))
+        };
+        assert_eq!(
+            standing(&group(serde_json::json!([{"id": "1"}]))),
+            "Publisher, 1 member"
+        );
+        assert_eq!(
+            standing(&group(serde_json::json!([{"id": "1"}, {"id": "2"}]))),
+            "Publisher, 2 members"
+        );
+        assert_eq!(standing(&group(serde_json::json!(null))), "Publisher");
+        let person = creator(serde_json::json!({"id": "9", "joined": "2026-01-01"}));
+        assert_eq!(standing(&person), "Joined January 2026");
     }
 }

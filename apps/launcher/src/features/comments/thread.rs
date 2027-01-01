@@ -3,7 +3,6 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
-use swofty_core::catalog::Publisher;
 use swofty_core::social::{Comment, Comments};
 
 /// How many replies a comment shows before "Show more replies".
@@ -309,9 +308,9 @@ pub(crate) fn acts(c: &Comment, me: Option<&str>, moderator: bool) -> Vec<Act> {
     acts
 }
 
-/// Whether `me` moderates an addon's comments: one of its `publishers`, or staff.
-pub(crate) fn moderates(me: Option<&str>, publishers: &[Publisher], staff: bool) -> bool {
-    me.is_some() && (staff || publishers.iter().any(|p| Some(p.id.as_str()) == me))
+/// Whether `me` moderates an addon's comments: someone who publishes it, or staff.
+pub(crate) fn moderates(me: Option<&str>, publishes: bool, staff: bool) -> bool {
+    me.is_some() && (staff || publishes)
 }
 
 /// The composer's count, "1834 / 2000", once the text passes [`COUNT_FROM`] characters.

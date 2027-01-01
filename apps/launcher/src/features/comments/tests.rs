@@ -1,6 +1,5 @@
 use std::time::{Duration, Instant};
 
-use swofty_core::catalog::Publisher;
 use swofty_core::social::comments::Sort;
 use swofty_core::social::{Comment, Comments, UserCard};
 
@@ -288,15 +287,10 @@ fn the_menu_fits_who_is_looking() {
 
 #[test]
 fn publishers_and_staff_moderate() {
-    let publishers = [Publisher {
-        id: "9".into(),
-        name: "Swofty".into(),
-        avatar: None,
-    }];
-    assert!(moderates(Some("9"), &publishers, false));
-    assert!(moderates(Some("1"), &publishers, true));
-    assert!(!moderates(Some("1"), &publishers, false));
-    assert!(!moderates(None, &publishers, true));
+    assert!(moderates(Some("9"), true, false));
+    assert!(moderates(Some("1"), false, true));
+    assert!(!moderates(Some("1"), false, false));
+    assert!(!moderates(None, true, true));
 }
 
 #[test]

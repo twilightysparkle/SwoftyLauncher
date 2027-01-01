@@ -50,12 +50,35 @@ const LOG_LIMIT: u64 = 512 * 1024;
 
 static INSTALLING: Mutex<()> = Mutex::new(());
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+/// A field the registry may leave out or send as null.
+fn or_default<'de, D, T>(d: D) -> std::result::Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de> + Default,
+{
+    Ok(Option::<T>::deserialize(d)?.unwrap_or_default())
+}
+
+/// What a publisher is. A kind this launcher doesn't know reads as a person.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum PublisherKind {
+    /// A publisher account with members, which owns its addons itself.
+    Group,
+    #[default]
+    #[serde(other)]
+    Person,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct Publisher {
     pub id: String,
+    #[serde(default, deserialize_with = "or_default")]
     pub name: String,
     #[serde(default)]
     pub avatar: Option<String>,
+    #[serde(default, deserialize_with = "or_default")]
+    pub kind: PublisherKind,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

@@ -51,6 +51,8 @@ pub(super) enum Head {
     /// The category tiles, where the page is too narrow for the sidebar.
     Tiles(usize),
     Strip(Strip),
+    /// The addons Supporter+ members can test.
+    Beta,
     /// The landing's All addons heading.
     All,
     /// The heading of a list that isn't the landing.
@@ -58,7 +60,7 @@ pub(super) enum Head {
 }
 
 /// The landing's rows above its cards, `tiles` being the rows of category tiles.
-pub(super) fn landing_heads(featured: bool, tiles: Option<usize>, shelves: &[Tab]) -> Vec<Head> {
+pub(super) fn landing_heads(featured: bool, tiles: Option<usize>, shelves: &[Tab], beta: bool) -> Vec<Head> {
     let mut heads = Vec::new();
     if featured {
         heads.push(Head::Featured);
@@ -67,7 +69,12 @@ pub(super) fn landing_heads(featured: bool, tiles: Option<usize>, shelves: &[Tab
         heads.push(Head::CategoryHeading);
         heads.extend((0..rows).map(Head::Tiles));
     }
-    heads.extend(Strip::ALL.into_iter().map(Head::Strip));
+    for strip in Strip::ALL {
+        heads.push(Head::Strip(strip));
+        if beta && strip == Strip::Trending {
+            heads.push(Head::Beta);
+        }
+    }
     heads.extend(Strip::categories(shelves).map(Head::Strip));
     heads.push(Head::All);
     heads
@@ -294,7 +301,7 @@ impl Shell {
             .into_any_element()
         } else if shown.is_empty() && bare && !self.browser.addons.is_empty() && self.browser.tab.is_some() {
             self.empty_shelf(self.browser.tab, self.browser.sub, p, cx)
-        } else if shown.is_empty() {
+        } else if shown.is_empty() && !self.beta_here(!query.is_empty()) {
             self.grid_empty(p, cx)
         } else {
             self.virtual_cards(shown, query, width, false, count, p, cx)
@@ -499,10 +506,13 @@ impl Shell {
         let columns = ((width + GAP) / (CARD_W + GAP)).floor().max(1.) as usize;
         let card_w = ((width - GAP * (columns - 1) as f32) / columns as f32).floor() - 1.;
         let rows = indices.len().div_ceil(columns);
+        let beta = self.beta_here(!query.is_empty());
         let heads: Arc<[Head]> = if landing {
             let shelves = self.browser.shelves();
             let tiles = (!self.discover_side_shown()).then(|| shelf_rows(shelves.len(), width));
-            landing_heads(!self.featured_cards().is_empty(), tiles, &shelves).into()
+            landing_heads(!self.featured_cards().is_empty(), tiles, &shelves, beta).into()
+        } else if beta && !self.browser.typed() {
+            Arc::from([Head::Title, Head::Beta])
         } else {
             Arc::from([Head::Title])
         };
@@ -510,10 +520,11 @@ impl Shell {
         let layout = (indices.clone(), columns, heads.clone(), width.to_bits());
         if self.browser.grid_layout != layout {
             let offset = self.browser.grid_scroll.logical_scroll_top();
-            // Give unvisited rows height so scrolling is not clamped to only the measured content.
+            // Rows not drawn yet count with this height, so it is close to that of a real one: the end of the list
+            // moves by the difference when they are drawn.
             self.browser
                 .grid_scroll
-                .reset_with_uniform_height(rows + header_rows, px(281.));
+                .reset_with_uniform_height(rows + header_rows, px(ROW_H));
             self.browser.grid_scroll.scroll_to(offset);
             self.browser.grid_layout = layout;
         }
@@ -539,6 +550,7 @@ impl Shell {
                         }
                         Head::Tiles(row) => this.tile_row(row, width, p, cx),
                         Head::Strip(strip) => this.landing_strip(strip, width, p, cx),
+                        Head::Beta => this.beta_row(width, p, cx),
                         Head::All => this.all_heading(count.clone(), width, p).into_any_element(),
                         Head::Title => this.discover_heading(&query, count.clone(), width, p, cx),
                     });
@@ -627,7 +639,17 @@ impl Shell {
 
 #[cfg(test)]
 mod tests {
-    use super::{BTreeSet, Content, GameId, Sort, starts_over};
+    use super::{BTreeSet, Content, GameId, Head, Sort, Strip, landing_heads, starts_over};
+
+    #[test]
+    fn the_beta_row_comes_right_after_trending() {
+        let heads = landing_heads(false, None, &[], true);
+        assert_eq!(
+            heads[..3],
+            [Head::Strip(Strip::Trending), Head::Beta, Head::Strip(Strip::New)]
+        );
+        assert!(!landing_heads(false, None, &[], false).contains(&Head::Beta));
+    }
 
     #[test]
     fn the_grid_starts_over_only_when_it_lists_something_else() {

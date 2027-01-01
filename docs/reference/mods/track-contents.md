@@ -22,7 +22,7 @@ The lists come from the files of 14 of the game's own tracks. Rules marked "code
 The volumes of the track limits (code):
 
 - A volume lies between two gates with four points each. The game makes three strips of it, side by side.
-- It cuts a volume that is longer than 100 m into pieces of up to 99.9 m. You don't have to do that yourself.
+- It cuts a volume that is longer than 100 m into pieces of up to 99.9 m. On straights you don't have to do that yourself. Right after a hairpin, use pieces of 20 m or less: on one track a volume of 159 to 178 m there stopped the whole field (seen in game). See [Long volumes after a hairpin](/reference/mods/track-ai-limits#long-volumes-after-a-hairpin).
 - The racing line and the pit line have to stay inside, see [What crashes the game](/reference/crash-causes#tracks).
 
 A gate of the AI line has up to nine points across the road, always in this order:
@@ -113,7 +113,10 @@ A row in `track_data.track_layers` adds a layer for some modes, seasons and week
 ## See also
 
 - [Track packages](/reference/mods/tracks) for the racing line's rules and the checks of the build.
+- [Faults of a track of your own](/reference/mods/track-faults) for what goes wrong on a self-built track.
+- [AI and track limits on a new layout](/reference/mods/track-ai-limits) for corner lines, pace tables and limits.
 - [Known limits](/reference/known-limits#tracks) for the sizes of a track.
+- [Measures of the game's own tracks](/reference/mods/track-measures) for the numbers of the game's tracks, to compare yours with.
 - [Track setting tables](/reference/gamedb/track-setting-tables) for laps, tyres and fuel per track.
 - [The light of a track](/reference/mods/track-lighting) for sun, fog, lamps and night light.
 - [Weather](/std/systems/weather) for the weather of a session.

@@ -128,8 +128,9 @@ impl Shell {
     pub(crate) fn comments_tab(&self, a: &Addon, p: Palette, cx: &mut Context<Self>) -> AnyElement {
         let staff = self.account.session.as_ref().is_some_and(|s| s.admin);
         let me = self.comment_me();
+        let publishes = me.as_deref().is_some_and(|me| self.browser.publishes(me, a));
         let viewer = Viewer {
-            moderator: moderates(me.as_deref(), &a.publishers, staff),
+            moderator: moderates(me.as_deref(), publishes, staff),
             me,
         };
         let c = &self.browser.comments;

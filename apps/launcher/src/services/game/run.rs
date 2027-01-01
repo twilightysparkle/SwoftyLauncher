@@ -2,7 +2,6 @@ use std::ffi::OsString;
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::time::Instant;
 
 use swofty_core::data::{relocate, space};
 use swofty_core::diagnostics::launch;
@@ -39,7 +38,6 @@ pub struct Launch {
     game: PathBuf,
     status: Option<ExitStatus>,
     direct_start: Option<PathBuf>,
-    pub since: Instant,
     pub at: f64,
     pub log: PathBuf,
     pub saw_game: bool,
@@ -113,7 +111,6 @@ impl Launch {
             game: install.dir.clone(),
             status: None,
             direct_start,
-            since: Instant::now(),
             at,
             log,
             saw_game: false,

@@ -73,6 +73,7 @@ fn main() {
         app_log::step("ui kit ready");
         theme::init(cx);
         dialog_keys::init(cx);
+        ui::scroll::init(cx);
         app_log::step("theme ready, opening the window");
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(Bounds::centered(

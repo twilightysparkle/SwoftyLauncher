@@ -63,10 +63,10 @@ impl Shell {
         let profile = &self.library.profile;
         let (vanilla, saves_on) = (profile.is_vanilla(), profile.launcher_saves);
         let trigger = Button::new("play-menu")
-            .h(px(52.))
+            .h(px(crate::shell::topbar::ACTION_HEIGHT))
             .w(px(34.))
             .rounded_l(px(0.))
-            .rounded_r(px(10.))
+            .rounded_r(px(8.))
             .primary()
             .child(Icon::new(IconName::ChevronDown).size(px(16.)));
         let on_shell = |act: fn(&mut Shell, bool, &mut Window, &mut Context<Shell>), value: bool| {
@@ -232,11 +232,11 @@ impl Shell {
         let building = matches!(state, PlayState::Building);
         let button = div()
             .id("play")
-            .h(px(52.))
+            .h(px(crate::shell::topbar::ACTION_HEIGHT))
             .w(px(super::PLAY_WIDTH))
             .flex_shrink_0()
-            .when(ready, |d| d.rounded_l(px(10.)))
-            .when(!ready, |d| d.rounded(px(10.)))
+            .when(ready, |d| d.rounded_l(px(8.)))
+            .when(!ready, |d| d.rounded(px(8.)))
             .when(invited, |d| d.shadow(super::invited_ring(p)))
             .bg(bg)
             .text_color(fg)
@@ -288,7 +288,7 @@ impl Shell {
                         .top(px(-4.))
                         .right(px(-4.))
                         .bottom(px(-4.))
-                        .rounded(px(14.))
+                        .rounded(px(12.))
                         .border_2()
                         .border_color(p.accent)
                         .with_animation(

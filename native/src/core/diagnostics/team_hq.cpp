@@ -58,6 +58,8 @@ constinit std::atomic<bool> scene_on{false};
 constinit sc::Copy scene_copy{};
 constinit std::atomic<uint64_t> start_node{0};
 constinit std::atomic<uint64_t> scene_manager{0};
+// The game's name table behind the decal service's "body" lookup.
+constinit std::atomic<uint64_t> body_names{0};
 // The watchdog thread's alone.
 constinit sc::Look poll_look{};
 constinit sc::Wait scene_wait{};
@@ -110,20 +112,27 @@ bool matches_once(const th::Pattern &p, uintptr_t *found = nullptr)
     return hits == 1 && at;
 }
 
+// Kept apart from the report's switches: the decal material guard needs it too.
+void body_names_setup()
+{
+    uintptr_t body = 0, names = 0;
+    bool found = matches_once(sc::kBodyPattern, &body);
+    found = matches_once(sc::kNamesPattern, &names) && found;
+    char name[5] = {};
+    if (found && read_game(sc::rip_target(read_game, body + sc::kBodyNameLea, 3), name, sizeof name) && !memcmp(name, "body", 5))
+        body_names.store(sc::rip_target(read_game, names, 3));
+}
+
 // The extra reads of a decal wait: state 3's four conditions, and a bake job's live result.
 void decal_wait_setup(sc::Copy &copy)
 {
     bool parts = true;
     for (const th::Pattern &p : sc::kPartPatterns)
         parts = matches_once(p) && parts;
-    uintptr_t body = 0, names = 0, start = 0;
-    parts = matches_once(sc::kBodyPattern, &body) && parts;
-    parts = matches_once(sc::kNamesPattern, &names) && parts;
-    char name[5] = {};
-    if (parts && read_game(sc::rip_target(read_game, body + sc::kBodyNameLea, 3), name, sizeof name) &&
-        !memcmp(name, "body", 5)) {
+    uintptr_t start = 0;
+    if (parts && body_names.load()) {
         copy.parts = true;
-        copy.names = sc::rip_target(read_game, names, 3);
+        copy.names = body_names.load();
     }
     copy.live = copy.job && matches_once(sc::kTicketPatterns[0], &start) && sc::poll_proven(read_game, start + sc::kPollLea);
     if (!copy.parts || !copy.live)
@@ -230,6 +239,7 @@ void team_hq_setup()
             wait = matches_once(p) && wait;
         waiting_on.store(wait);
     }
+    body_names_setup();
     bool scene = matches_once(sc::kUpdatePattern);
     scene = matches_once(sc::kStateTestPattern) && scene;
     if (scene) {
@@ -309,6 +319,10 @@ void team_hq_game_line(const char *line)
     std::lock_guard<std::mutex> g(missing_lock);
     missing.line(line);
 }
+
+bool front_end_switch_pending() { return scene_on.load() && sc::switch_pending(read_game, find_manager(), scene_copy.image); }
+
+uint64_t decal_body_names() { return body_names.load(); }
 
 bool scene_change_due(bool in_session, char *why, size_t cap, int &index, int &max)
 {

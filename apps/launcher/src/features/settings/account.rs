@@ -74,7 +74,7 @@ impl Shell {
         if let Some(session) = self.account.session.as_ref() {
             return Some(Who {
                 id: session.id.clone().unwrap_or_else(|| session.name.clone()),
-                name: session.name.clone(),
+                name: self.player_display_name()?,
                 how: match &session.email {
                     Some(email) => trf!("Logged in with email as {email}", email = email),
                     None => tr("Logged in with Discord").to_owned(),

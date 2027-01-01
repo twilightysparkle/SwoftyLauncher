@@ -3,6 +3,7 @@
 
 use serde::Deserialize;
 use serde_json::{Value, json};
+use swofty_addon::game::GameId;
 
 use crate::online::server::api::{Api, ApiError};
 use crate::online::timetrial::boards::Rows;
@@ -106,6 +107,19 @@ pub struct Preview {
     /// The post in the Discord server that tells more.
     #[serde(default)]
     pub link: Option<String>,
+    /// The game the addon is for, by its id. Servers from before it leave it out.
+    #[serde(default)]
+    pub game: Option<String>,
+    /// The Discord name of who posted it.
+    #[serde(default)]
+    pub author: Option<String>,
+}
+
+impl Preview {
+    /// The game the addon is for: F1 25 when the server names none, and none for a game this launcher lacks.
+    pub fn game_id(&self) -> Option<GameId> {
+        self.game.as_deref().map_or(Some(GameId::F1_25), GameId::parse)
+    }
 }
 
 #[derive(Deserialize)]
@@ -366,6 +380,18 @@ mod tests {
             bare.icon.as_deref(),
             Some("https://api.f1.swofty.net/v1/support/previews/bare/icon")
         );
+    }
+
+    #[test]
+    fn a_preview_is_for_f1_25_unless_it_names_another_game() {
+        let of = |json: &str| serde_json::from_str::<Preview>(json).unwrap();
+        assert_eq!(of("{}").game_id(), Some(GameId::F1_25));
+        assert_eq!(
+            of(r#"{"game":"overcooked_2","author":"Ann"}"#).game_id(),
+            Some(GameId::parse("overcooked_2").unwrap())
+        );
+        assert_eq!(of(r#"{"author":"Ann"}"#).author.as_deref(), Some("Ann"));
+        assert_eq!(of(r#"{"game":"chess"}"#).game_id(), None);
     }
 
     #[test]

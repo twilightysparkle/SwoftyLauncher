@@ -16,7 +16,7 @@ Select **Cars** for its subcategories, listed under it with their counts: **All*
 The page opens on **Storefront**:
 
 - **Featured:** this week's mod packs and addons, with a countdown to the next picks. Select a mod pack to see it on **Mod Packs**.
-- **Trending this month**, **New** (at most two per creator) and **Recently updated**.
+- **Trending this month**, **New** (at most two per creator) and **Recently updated**. **New** also holds the selected game's addons in beta testing, by the date they were posted, and **In Beta Testing (Supporter+)** after Trending this month lists them on their own. Supporter+ members open them in Discord; anyone else is led to the Donate page.
 - A row each for Tracks, Cars, Seasons, Career and Utility.
 - Every addon, as a grid.
 

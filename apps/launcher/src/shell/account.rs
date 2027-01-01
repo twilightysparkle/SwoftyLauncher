@@ -27,6 +27,17 @@ pub(crate) struct Account {
     pub(crate) checks: Checks,
 }
 
+impl crate::shell::Shell {
+    pub(crate) fn player_display_name(&self) -> Option<String> {
+        self.account
+            .session
+            .as_ref()
+            .and_then(|s| self.social.profile_name(&s.token))
+            .map(str::to_owned)
+            .or_else(|| self.account.display_name())
+    }
+}
+
 impl Account {
     pub(crate) fn allowed(&self) -> bool {
         self.session.as_ref().is_some_and(|m| m.allowed)

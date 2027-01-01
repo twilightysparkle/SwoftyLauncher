@@ -314,36 +314,54 @@ template <class Read> bool read_body_id(Read &read, uint64_t names, uint32_t &id
     return false;
 }
 
-// Whether the service's lookup of "body" gives an entry, as the game's does: a missing link in the chain is no.
-template <class Read> int read_body(Read &read, uint64_t service, uint32_t id)
+// The material's bodies behind the service, and whether its lookup of "body" gives an entry, as the game's does: a
+// missing link in the chain is no. Without an id only the slots are counted.
+template <class Read> runtime::decal_body::Bodies read_bodies(Read &read, uint64_t service, const uint32_t *id)
 {
+    runtime::decal_body::Bodies out;
     uint64_t at = 0;
     for (uint64_t offset : {kServiceBodies, kBodiesOwner, kBodiesMap}) {
         if (!ms::fetch(read, (offset == kServiceBodies ? service : at) + offset, at))
-            return -1;
-        if (!at)
-            return 0;
+            return out;
+        if (!at) {
+            out.entry = 0;
+            out.counted = true;
+            return out;
+        }
     }
     uint64_t begin = 0, end = 0;
     if (!ms::fetch(read, at + kMapBegin, begin) || !ms::fetch(read, at + kMapInfo, end) || end < begin || (!begin && end) ||
         (end - begin) % 8 || (end - begin) / 8 > kMaxBodies)
-        return -1;
+        return out;
+    out.map = true;
+    out.slots = uint32_t((end - begin) / 8);
+    bool found = false;
     for (uint64_t i = 0; i < (end - begin) / 8; i++) {
         uint8_t used = 0;
         uint64_t entry = 0, value = 0;
         uint32_t key = 0;
         if (!ms::fetch(read, end + i, used))
-            return -1;
+            return out;
         if (!used)
             continue;
-        if (!ms::fetch(read, begin + i * 8, entry) || !entry || !ms::fetch(read, entry, key))
-            return -1;
-        if (key != id)
+        out.used++;
+        if (found || !id)
             continue;
-        return ms::fetch(read, entry + 8, value) ? value != 0 : -1;
+        if (!ms::fetch(read, begin + i * 8, entry) || !entry || !ms::fetch(read, entry, key))
+            return out;
+        if (key != *id)
+            continue;
+        found = true;
+        if (ms::fetch(read, entry + 8, value))
+            out.entry = value != 0;
     }
-    return 0;
+    out.counted = true;
+    if (id && !found)
+        out.entry = 0;
+    return out;
 }
+
+template <class Read> int read_body(Read &read, uint64_t service, uint32_t id) { return read_bodies(read, service, &id).entry; }
 
 template <class Read> void read_live(Read &read, Job &j)
 {
@@ -500,6 +518,21 @@ template <class Read> void read_camera(Read &read, uint64_t manager, Look &l)
         l.camera = Camera::pending;
 }
 
+// False where the change, the main scene's states or its class are not what a scene manager's can be.
+template <class Read> bool read_manager(Read &read, uint64_t manager, const th::Image &image, uint32_t &change, th::Part &main)
+{
+    th::read_part(read, manager + th::kMainPart, false, main);
+    return ms::fetch(read, manager + ms::kChange, change) && change <= th::kFadeOut && main.read && main.state <= 3 &&
+           main.wanted <= 3 && main.vtable_read && main.vtable >= image.base && main.vtable - image.base < image.size;
+}
+
+template <class Read> bool switch_pending(Read &&read, uint64_t manager, const th::Image &image)
+{
+    uint32_t change = 0;
+    th::Part main;
+    return image.proven && manager && read_manager(read, manager, image, change, main) && change == th::kPendingSwitch;
+}
+
 // `report` is set only for the look a report is written from: a poll makes none of the decal wait's extra reads.
 template <class Read> void read_look(Read &&read, uint64_t manager, const Copy &copy, Look &l, bool report = false)
 {
@@ -508,9 +541,7 @@ template <class Read> void read_look(Read &&read, uint64_t manager, const Copy &
     if (!copy.image.proven || !manager)
         return;
     th::Part main;
-    th::read_part(read, manager + th::kMainPart, false, main);
-    if (!ms::fetch(read, manager + ms::kChange, l.change) || l.change > th::kFadeOut || !main.read || main.state > 3 ||
-        main.wanted > 3 || !main.vtable_read || main.vtable < copy.image.base || main.vtable - copy.image.base >= copy.image.size)
+    if (!read_manager(read, manager, copy.image, l.change, main))
         return;
     l.read = true;
     l.fade_required = ms::byte_at(read, manager + th::kFadeRequired);

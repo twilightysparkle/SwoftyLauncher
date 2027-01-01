@@ -18,7 +18,7 @@ use crate::shell::Shell;
 use crate::shell::notices::{Notification, Notify};
 use crate::ui::Callout;
 use crate::ui::scale::{Hit, font_px, line_px, px};
-use crate::ui::theme::Palette;
+use crate::ui::theme::{Palette, ScrollArea};
 
 const TEXT_MIN: f32 = 240.;
 const LIST_MAX: f32 = 220.;
@@ -358,9 +358,8 @@ impl Shell {
                             .children(self.career_turn_on(i, group, cx))
                     });
                     v_flex()
-                        .id("career-warning-list")
                         .max_h(px(LIST_MAX))
-                        .overflow_y_scroll()
+                        .scroll_in_frame("career-warning-list")
                         .gap(px(8.))
                         .px(px(12.))
                         .children(rows)

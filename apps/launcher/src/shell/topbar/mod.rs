@@ -22,6 +22,7 @@ pub(crate) use popovers::panel_shadow;
 pub(crate) use social_notices::{NoticeTab, answerable};
 
 /// The top bar's and the section bar's heights, in layout units.
+pub(crate) const ACTION_HEIGHT: f32 = 48.;
 pub(crate) const BAR_HEIGHT: f32 = 72.;
 pub(crate) const SUB_HEIGHT: f32 = 60.;
 pub(crate) const SUB_HEIGHT_TALL: f32 = 92.;

@@ -14,7 +14,7 @@ use swofty_i18n::tr;
 use crate::shell::Shell;
 use crate::ui::Overlay;
 use crate::ui::scale::{Hit, font_px, px};
-use crate::ui::theme::{Palette, palette};
+use crate::ui::theme::{Palette, SCROLLBAR_GAP, ScrollArea, palette};
 
 const WIDTH: f32 = 500.;
 
@@ -132,9 +132,9 @@ impl Shell {
             })
             .child(
                 v_flex()
-                    .id("add-friend-results")
                     .max_h(px(360.))
-                    .overflow_y_scroll()
+                    .scroll_in_frame("add-friend-results")
+                    .pr(px(SCROLLBAR_GAP))
                     .when(searching, |d| {
                         d.children(
                             results

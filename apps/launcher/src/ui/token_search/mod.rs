@@ -23,7 +23,7 @@ use swofty_i18n::tr;
 use crate::ui::label;
 use crate::ui::motion::{Enter as Arrive, Motion};
 use crate::ui::scale::{font_px, px};
-use crate::ui::theme::Palette;
+use crate::ui::theme::{Palette, ScrollArea};
 
 pub(crate) const FIELD_H: f32 = 54.;
 const RADIUS: f32 = 12.;
@@ -495,10 +495,9 @@ impl<T: 'static> TokenField<T> {
                         .overflow_hidden()
                         .child(
                             v_flex()
-                                .id(SharedString::from(format!("{}-menu-rows", self.id)))
                                 .flex_1()
                                 .min_h_0()
-                                .overflow_y_scroll()
+                                .scroll_in_frame(SharedString::from(format!("{}-menu-rows", self.id)))
                                 .pb(px(6.))
                                 .children(items),
                         )

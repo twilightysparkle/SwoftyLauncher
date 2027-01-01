@@ -237,7 +237,7 @@ not_installed [ai] corner marker guard did not install (see the [core] lines)
 [hook decal_body]
 off [session] decal material guard off (SWOFTY_DECAL_BODY_GUARD=%s)
 failed [session] decal material guard: the hook failed: %s
-armed [session] decal material guard armed: a car whose decal material is not found is looked up again, then goes on without its baked decals
+armed [session] decal material guard armed: a car whose decal material or its body entry is not found is looked up again, then goes on without its baked decals
 
 [hook race_event_car]
 off [session] race control car guard off (SWOFTY_RACE_CONTROL_NO_CAR_GUARD=%s)

@@ -104,6 +104,9 @@ impl Shell {
         if page == Page::Store {
             crate::features::store::StorePage::open(self, cx);
         }
+        if page == Page::Browser {
+            crate::features::store::StorePage::fetch_previews(self, cx);
+        }
         if page == Page::Levels {
             self.enter_levels(cx);
         }

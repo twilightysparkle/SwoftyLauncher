@@ -5,8 +5,10 @@ use crate::shell::Shell;
 use crate::ui::kit::DisplayText;
 use crate::ui::scale::Hit;
 use crate::ui::scale::{font_px, px};
+use crate::ui::scroll::ScrollBar;
 use crate::ui::theme::Palette;
 use gpui_kit::SharedString;
+use gpui_kit::component::scroll::ScrollbarAxis;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -80,6 +82,7 @@ impl Shell {
             let key = scope.to_owned();
             let count = chunk_count(feed.rows.len());
             div()
+                .relative()
                 .flex_1()
                 .min_h_0()
                 .child(
@@ -118,6 +121,11 @@ impl Shell {
                     .size_full()
                     .track_scroll(&handle),
                 )
+                .child(ScrollBar::new(
+                    SharedString::from(format!("rank-scrollbar-{scope}")),
+                    &handle,
+                    ScrollbarAxis::Vertical,
+                ))
                 .into_any_element()
         };
         let pinned = self.rank_you(scope, p);

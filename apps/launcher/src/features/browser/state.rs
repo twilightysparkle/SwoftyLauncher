@@ -88,6 +88,7 @@ pub(crate) struct Browser {
     pub(super) about_open: bool,
     /// Where each of the landing's sideways rows is scrolled to; the featured row is `None`.
     pub(super) rails: HashMap<Option<super::featured::Strip>, crate::ui::carousel::Carousel>,
+    pub(super) beta_rail: crate::ui::carousel::Carousel,
     pub(super) showcase: super::showcase::Showcase,
     /// The Comments tab's thread.
     pub(crate) comments: crate::features::comments::Comments,
@@ -206,6 +207,7 @@ impl Browser {
             _focus: focus,
             feed,
             rooms: Rooms::default(),
+            beta_rail: Default::default(),
         }
     }
 

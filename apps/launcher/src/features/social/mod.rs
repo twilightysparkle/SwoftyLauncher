@@ -5,10 +5,10 @@ pub(crate) mod add_friend;
 mod addon_api;
 pub(crate) mod avatar;
 mod chat;
-mod copublish;
 pub(crate) mod dock;
 pub(crate) mod format;
 mod friends;
+mod invitations;
 pub(crate) mod invite;
 pub(crate) mod people;
 mod popups;
@@ -269,6 +269,11 @@ impl Social {
     /// Unread messages plus incoming friend requests, for the Friends tab's badge.
     pub(crate) fn unread_total(&self) -> usize {
         (self.data.unread_messages() as usize) + self.data.incoming.len()
+    }
+
+    pub(crate) fn profile_name(&self, token: &str) -> Option<&str> {
+        let name = self.data.me.as_ref()?.user.name.trim();
+        (self.token.as_deref() == Some(token) && !name.is_empty()).then_some(name)
     }
 
     /// The player's handle, once the server said it.

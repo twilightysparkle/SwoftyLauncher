@@ -26,7 +26,7 @@ use super::state::RoomDialog;
 use crate::shell::Shell;
 use crate::ui::format::capitalised;
 use crate::ui::scale::{Hit, font_px, line_px, px};
-use crate::ui::theme::Palette;
+use crate::ui::theme::{Palette, SCROLLBAR_GAP, ScrollArea};
 use crate::ui::{Callout, Field, Pill, badge, label};
 
 /// What a popup says when it can't ask: no game folder, or no sign-in.
@@ -347,10 +347,10 @@ impl Shell {
             tr("Extra addons"),
             v_flex().gap(px(6.)).child(about).child(
                 v_flex()
-                    .id("coop-extras")
                     .gap(px(6.))
                     .max_h(px(220.))
-                    .overflow_y_scroll()
+                    .scroll_in_frame("coop-extras")
+                    .pr(px(SCROLLBAR_GAP))
                     .children(rows),
             ),
         )
@@ -391,10 +391,10 @@ impl Shell {
             tr("Add tracks"),
             v_flex().gap(px(6.)).child(about).child(
                 v_flex()
-                    .id("coop-tracks")
                     .gap(px(6.))
                     .max_h(px(180.))
-                    .overflow_y_scroll()
+                    .scroll_in_frame("coop-tracks")
+                    .pr(px(SCROLLBAR_GAP))
                     .children(rows),
             ),
         )
@@ -808,10 +808,10 @@ fn own_settings(lines: Vec<String>, p: Palette) -> Option<Div> {
             .child(about)
             .child(
                 v_flex()
-                    .id("coop-settings")
                     .gap(px(4.))
                     .max_h(px(160.))
-                    .overflow_y_scroll()
+                    .scroll_in_frame("coop-settings")
+                    .pr(px(SCROLLBAR_GAP))
                     .children(rows),
             )
     })

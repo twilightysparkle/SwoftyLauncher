@@ -1,6 +1,6 @@
 use crate::ui::motion::{Enter, Motion};
 use crate::ui::scale::{Hit, font_px, line_px, px};
-use crate::ui::theme::Palette;
+use crate::ui::theme::{Palette, ScrollArea};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{Disableable, Icon, h_flex, v_flex};
@@ -74,7 +74,7 @@ impl Shell {
     }
 
     pub(super) fn account_panel(&self, p: Palette, cx: &mut Context<Self>) -> AnyElement {
-        let name = self.account.display_name().unwrap_or_default();
+        let name = self.player_display_name().unwrap_or_default();
         let status = self.social.my_status();
         let status_line = super::status_words(status, None);
         let header = h_flex()
@@ -412,13 +412,12 @@ impl Shell {
             )
             .child(
                 v_flex()
-                    .id("notice-history-scroll")
                     .max_h(
                         (window.viewport_size().height - px(BAR_HEIGHT) - px(110.))
                             .max(px(0.))
                             .min(px(560.)),
                     )
-                    .overflow_y_scroll()
+                    .scroll_in_frame("notice-history-scroll")
                     .children(body),
             )
             .into_any_element()

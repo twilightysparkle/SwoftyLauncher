@@ -18,7 +18,7 @@ use super::page::section_title;
 use super::{BULK_PROVEN, EditAt, Layout, Place, TABLE_PAGE};
 use crate::shell::Shell;
 use crate::ui::scale::{Hit, font_px, px};
-use crate::ui::theme::{Palette, palette, scrollbar_x};
+use crate::ui::theme::{Palette, ScrollArea, palette, scrollbar_x};
 use crate::ui::{EmptyState, Segmented};
 
 const LABEL_W: f32 = 210.;
@@ -308,10 +308,9 @@ impl Shell {
             .child(self.career_section_bar(1, 1, p, cx))
             .child(
                 v_flex()
-                    .id("career-sheet")
                     .flex_1()
                     .min_h_0()
-                    .overflow_y_scroll()
+                    .scroll_in_frame("career-sheet")
                     .child(v_flex().w(px(520.)).children(fields)),
             )
             .into_any_element()
@@ -374,13 +373,10 @@ impl Shell {
                             .child(list),
                     ),
             )
-            .child(
-                div().absolute().inset_0().child(
-                    scrollbar_x(&self.save_editor.grid_scroll)
-                        .id(SharedString::from(format!("{id}-scrollbar")))
-                        .viewport_from_layout(),
-                ),
-            )
+            .child(scrollbar_x(
+                SharedString::from(format!("{id}-scrollbar")),
+                &self.save_editor.grid_scroll,
+            ))
             .child(
                 div()
                     .absolute()

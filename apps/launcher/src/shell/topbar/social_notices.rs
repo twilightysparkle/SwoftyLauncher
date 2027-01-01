@@ -4,7 +4,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use swofty_core::catalog::Addon;
 use swofty_core::game::GameId;
-use swofty_core::social::{Notification, NotificationKind, RoomRef};
+use swofty_core::social::{Invitation, Notification, NotificationKind, RoomRef};
 use swofty_i18n::{tr, trf};
 
 use crate::features::comments::known_game;
@@ -70,8 +70,7 @@ pub(super) use swofty_core::time::now_secs;
 pub(super) fn expired(n: &Notification, now: i64) -> bool {
     let runs_out = match n.kind {
         NotificationKind::RoomInvite | NotificationKind::GameInvite | NotificationKind::AddonInvite => true,
-        NotificationKind::CopublishInvite => answerable(n),
-        _ => false,
+        kind => Invitation::of(kind).is_some() && answerable(n),
     };
     runs_out && n.data["expires_at"].as_i64().is_some_and(|at| at <= now)
 }
@@ -90,6 +89,7 @@ pub(super) fn words(n: &Notification) -> Option<Words> {
         })
         .unwrap_or_default();
     let addon = n.data["addon_name"].as_str().unwrap_or_default().to_owned();
+    let group = n.data["group_name"].as_str().unwrap_or_default().to_owned();
     let excerpt = n.data["excerpt"]
         .as_str()
         .filter(|e| !e.is_empty())
@@ -172,6 +172,15 @@ pub(super) fn words(n: &Notification) -> Option<Words> {
                 None,
             )
         }
+        NotificationKind::CopublishInvite if !group.is_empty() => (
+            trf!(
+                "{name} invited {group} to publish {addon} with them",
+                name = actor,
+                group = group,
+                addon = addon
+            ),
+            None,
+        ),
         NotificationKind::CopublishInvite => (
             trf!(
                 "{name} invited you to publish {addon} with them",
@@ -196,6 +205,15 @@ pub(super) fn words(n: &Notification) -> Option<Words> {
             ),
             None,
         ),
+        NotificationKind::CopublishRemoved if !group.is_empty() => (
+            trf!(
+                "{name} removed {group} as a publisher of {addon}",
+                name = actor,
+                group = group,
+                addon = addon
+            ),
+            None,
+        ),
         NotificationKind::CopublishRemoved => (
             trf!(
                 "{name} removed you as a publisher of {addon}",
@@ -208,6 +226,31 @@ pub(super) fn words(n: &Notification) -> Option<Words> {
             trf!("{name} stopped publishing {addon}", name = actor, addon = addon),
             None,
         ),
+        NotificationKind::GroupInvite => (
+            trf!("{name} invited you to join {group}", name = actor, group = group),
+            None,
+        ),
+        NotificationKind::GroupAccepted => (
+            trf!(
+                "{name} accepted your invitation to join {group}",
+                name = actor,
+                group = group
+            ),
+            None,
+        ),
+        NotificationKind::GroupDeclined => (
+            trf!(
+                "{name} declined your invitation to join {group}",
+                name = actor,
+                group = group
+            ),
+            None,
+        ),
+        NotificationKind::GroupRemoved => (
+            trf!("{name} removed you from {group}", name = actor, group = group),
+            None,
+        ),
+        NotificationKind::GroupLeft => (trf!("{name} left {group}", name = actor, group = group), None),
         NotificationKind::Other => return None,
     };
     Some(Words {
@@ -226,7 +269,9 @@ pub(super) fn other_game(n: &Notification, shown: GameId, catalogs: &[(GameId, &
 /// The buttons a social notification offers.
 pub(super) fn acts(kind: NotificationKind) -> &'static [Act] {
     match kind {
-        NotificationKind::FriendRequest | NotificationKind::CopublishInvite => &[Act::Accept, Act::Decline],
+        NotificationKind::FriendRequest
+        | NotificationKind::CopublishInvite
+        | NotificationKind::GroupInvite => &[Act::Accept, Act::Decline],
         NotificationKind::RoomInvite => &[Act::Join, Act::DeclineInvite],
         NotificationKind::GameInvite | NotificationKind::AddonInvite => &[Act::Play, Act::DeclineInvite],
         NotificationKind::FriendAccepted => &[Act::Message],
@@ -237,7 +282,12 @@ pub(super) fn acts(kind: NotificationKind) -> &'static [Act] {
         | NotificationKind::CopublishDeclined
         | NotificationKind::CopublishRemoved
         | NotificationKind::CopublishLeft => &[Act::View],
-        NotificationKind::System | NotificationKind::Other => &[],
+        NotificationKind::System
+        | NotificationKind::GroupAccepted
+        | NotificationKind::GroupDeclined
+        | NotificationKind::GroupRemoved
+        | NotificationKind::GroupLeft
+        | NotificationKind::Other => &[],
     }
 }
 
@@ -249,7 +299,7 @@ pub(crate) fn answerable(n: &Notification) -> bool {
 
 /// The buttons `n` still offers: none on a publishing invitation that can't be answered.
 pub(super) fn open_acts(n: &Notification) -> &'static [Act] {
-    if n.kind == NotificationKind::CopublishInvite && !answerable(n) {
+    if Invitation::of(n.kind).is_some() && !answerable(n) {
         return &[];
     }
     acts(n.kind)
@@ -257,9 +307,7 @@ pub(super) fn open_acts(n: &Notification) -> &'static [Act] {
 
 /// What became of an answered publishing invitation.
 pub(super) fn answered(n: &Notification) -> Option<&'static str> {
-    if n.kind != NotificationKind::CopublishInvite {
-        return None;
-    }
+    Invitation::of(n.kind)?;
     match n.data["answer"].as_str() {
         Some("pending") => Some(tr("Sending your answer…")),
         Some("accepted") => Some(tr("Accepted")),
@@ -384,11 +432,9 @@ impl Shell {
 
     fn notice_act(&mut self, act: Act, n: &Notification, window: &mut Window, cx: &mut Context<Self>) {
         let request = n.data["request_id"].as_str().unwrap_or_default().to_owned();
-        let publishing = n.kind == NotificationKind::CopublishInvite;
+        let invited = Invitation::of(n.kind).is_some();
         match act {
-            Act::Accept | Act::Decline if publishing => {
-                self.answer_publisher_invite(n, act == Act::Accept, cx)
-            }
+            Act::Accept | Act::Decline if invited => self.answer_invitation(n, act == Act::Accept, cx),
             Act::Accept => self.social.accept_request(&request, cx),
             Act::Decline => self.social.decline_request(&request, cx),
             Act::DeclineInvite => self.social.decline_invite(n, cx),
@@ -493,6 +539,42 @@ mod tests {
             let n = note(kind, serde_json::json!({"addon_name": "F1 1990"}));
             assert!(words(&n).unwrap().sentence.contains("F1 1990"));
             assert_eq!(open_acts(&n), &[Act::View]);
+        }
+    }
+
+    #[test]
+    fn a_group_invitation_asks_like_a_publishing_one_and_the_rest_are_sentences() {
+        let mut invite = note(
+            NotificationKind::GroupInvite,
+            serde_json::json!({"invite_id": "g", "group_name": "Venturi Studios", "expires_at": 500, "open": true}),
+        );
+        assert_eq!(
+            words(&invite).unwrap().sentence,
+            "Jordi invited you to join Venturi Studios"
+        );
+        assert_eq!(open_acts(&invite), &[Act::Accept, Act::Decline]);
+        assert!(expired(&invite, 500));
+        invite.data["answer"] = "declined".into();
+        assert!(open_acts(&invite).is_empty());
+        assert_eq!(answered(&invite), Some("Declined"));
+        for (kind, sentence) in [
+            (
+                NotificationKind::GroupAccepted,
+                "Jordi accepted your invitation to join Venturi Studios",
+            ),
+            (
+                NotificationKind::GroupDeclined,
+                "Jordi declined your invitation to join Venturi Studios",
+            ),
+            (
+                NotificationKind::GroupRemoved,
+                "Jordi removed you from Venturi Studios",
+            ),
+            (NotificationKind::GroupLeft, "Jordi left Venturi Studios"),
+        ] {
+            let n = note(kind, serde_json::json!({"group_name": "Venturi Studios"}));
+            assert_eq!(words(&n).unwrap().sentence, sentence);
+            assert!(open_acts(&n).is_empty() && answered(&n).is_none());
         }
     }
 

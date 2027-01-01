@@ -232,6 +232,10 @@ mod tests {
             publishers_line(&["Ana", "Bo", "Cy", "Di"]),
             "by Ana, Bo and 2 others"
         );
+        assert_eq!(
+            publishers_line(&["Venturi Studios", "Swofty"]),
+            "by Venturi Studios and Swofty"
+        );
         assert_eq!(publishers_line(&[]), "");
     }
 

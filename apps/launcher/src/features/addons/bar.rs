@@ -1,7 +1,7 @@
 use crate::shell::topbar::{ANCHOR_PROFILES, Popover, panel_shadow};
 use crate::shell::{Page, PlayState, Shell};
 use crate::ui::scale::{font_px, px};
-use crate::ui::theme::Palette;
+use crate::ui::theme::{Palette, ScrollArea};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Icon, h_flex, v_flex};
@@ -230,9 +230,8 @@ impl Shell {
                 )
                 .child(
                     v_flex()
-                        .id("profiles-list")
                         .max_h(px(360.))
-                        .overflow_y_scroll()
+                        .scroll_in_frame("profiles-list")
                         .children(profiles),
                 )
                 .child(rule())

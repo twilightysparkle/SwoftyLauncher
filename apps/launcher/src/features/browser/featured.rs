@@ -9,9 +9,10 @@ use gpui_kit::*;
 use swofty_core::catalog::Addon;
 use swofty_core::catalog::search::Query;
 use swofty_core::manifest::Category;
-use swofty_i18n::tr;
+use swofty_i18n::{tr, trc};
 
 use super::authors::text_link;
+use super::beta::{Fresh, of_game, with_betas};
 use super::offer::got;
 use super::sidebar::shelf_tint;
 use super::tiles::section_head;
@@ -24,7 +25,7 @@ use crate::ui::kit::{Btn, DisplayText, Look};
 use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
 
-const ROW_LEN: usize = 20;
+pub(super) const ROW_LEN: usize = 20;
 /// How many of one publisher's addons the New row shows.
 const NEW_EACH: usize = 2;
 /// The categories with a row of their own, in the order they show.
@@ -68,7 +69,7 @@ impl Strip {
         match self {
             Self::Trending => tr("Trending this month"),
             Self::Updated => tr("Recently updated"),
-            Self::New => tr("New"),
+            Self::New => trc("row", "New"),
             Self::Category(tab) => tab_label(tab),
         }
     }
@@ -120,6 +121,12 @@ fn top_by<K: Ord>(addons: &[Addon], shown: &[usize], n: usize, key: impl Fn(&Add
     });
     picked.truncate(n);
     picked
+}
+
+/// The words of `text` before and after its `{count}`, for a number set apart in its own style.
+fn around_count(text: &str) -> (&str, &str) {
+    let (before, after) = text.split_once("{count}").unwrap_or(("", text));
+    (before.trim(), after.trim())
 }
 
 /// The addons of the row `strip`.
@@ -186,9 +193,17 @@ impl Shell {
             });
         }
         let picks = self::strip(&self.browser.addons, &shown, strip);
-        if picks.is_empty() {
+        let betas = strip == Strip::New && self.beta_here(false);
+        let items: Vec<Fresh> = if betas {
+            let previews = of_game(&self.store_page.previews, self.browser.game);
+            with_betas(&self.browser.addons, &picks, previews)
+        } else {
+            picks.into_iter().map(Fresh::Addon).collect()
+        };
+        if items.is_empty() {
             return div().into_any_element();
         }
+        let plus = self.store_page.plus();
         let rail = self.browser.rails.entry(Some(strip)).or_default().clone();
         let id = strip.id();
         let query = Query::default();
@@ -196,7 +211,11 @@ impl Shell {
         let cards = h_flex()
             .items_stretch()
             .gap(px(GAP))
-            .children(picks.iter().enumerate().filter_map(|(rank, &i)| {
+            .children(items.iter().enumerate().filter_map(|(rank, item)| {
+                let i = match *item {
+                    Fresh::Addon(i) => i,
+                    Fresh::Beta(x) => return Some(self.beta_card(x, true, plus, card_w, p, cx)),
+                };
                 let a = self.browser.addons.get(i)?;
                 Some(if strip == Strip::Trending {
                     self.trending_card(rank + 1, a, card_w, p, cx)
@@ -234,6 +253,15 @@ impl Shell {
         p: Palette,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let (before, after) = around_count(tr("{count} this month"));
+        let month_word = |word: &'static str| {
+            (!word.is_empty()).then(|| {
+                div()
+                    .text_size(font_px(14.))
+                    .text_color(p.text.opacity(0.82))
+                    .child(word)
+            })
+        };
         let id = a.id.clone();
         let tint = shelf_tint(Some(a.category()), p);
         let image = a.icon.as_ref().and_then(|u| self.browser.icons.get(u)).cloned();
@@ -320,18 +348,14 @@ impl Shell {
                     .mt(px(10.))
                     .gap(px(8.))
                     .items_center()
+                    .children(month_word(before))
                     .child(
                         div()
                             .display(26.)
                             .text_color(p.tab_discover)
                             .child(format::compact(a.downloads_30d)),
                     )
-                    .child(
-                        div()
-                            .text_size(font_px(14.))
-                            .text_color(p.text.opacity(0.82))
-                            .child(tr("this month")),
-                    )
+                    .children(month_word(after))
                     .child(div().flex_1())
                     .child(if installed {
                         got(p).h(px(32.)).into_any_element()
@@ -352,5 +376,17 @@ impl Shell {
                     }),
             )
             .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::around_count;
+
+    #[test]
+    fn the_words_around_a_count_keep_their_side() {
+        assert_eq!(around_count("{count} this month"), ("", "this month"));
+        assert_eq!(around_count("本月 {count}"), ("本月", ""));
+        assert_eq!(around_count("{count} за этот месяц"), ("", "за этот месяц"));
     }
 }

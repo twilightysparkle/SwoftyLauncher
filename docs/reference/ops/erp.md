@@ -51,6 +51,7 @@ These ops are trimmed from Classic Seasons, the R&D Tyres addon and the docs' li
 - List the real resource names of an archive with `python3 tools/erp.py <archive> '*'`.
 - `swofty build` applies every operation on this page. A `patch-pkg` edit other than `clone-entry` and `set-value` is not built, and an addon whose ERP files use one has its ERP files and `warn` ops skipped with `warning: <addon id>: ERP operations skipped; <edit> is not built yet`.
 - ERP files take `when` and <span v-pre>`{{id}}`</span> settings like [database operations](/reference/ops/database#settings). Only the archives a build changes are written to the overlay.
+- A changed archive counts in every mode and season, not only in yours. Period advertising of a 1950 season also stood in a 2026 Grand Prix (seen in game). Put such operations behind an option with `when`, so players can turn them off. The change then needs a new build.
 
 The build skips an operation whose `erp` archive isn't in the game folder, no earlier addon adds and no `track.add` track places, and warns `<addon>: archive changes skipped; <path> is not a file in F1 25`. Check each `erp` path against the game folder, such as `2025_asset_groups/environment_package/tracks/...`. An operation on an added track's own archive, `2025_asset_groups/environment_package/tracks/<track_code>/<track_code>.erp`, changes the archive that track places.
 

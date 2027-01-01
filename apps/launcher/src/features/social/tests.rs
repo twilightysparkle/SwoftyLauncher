@@ -253,6 +253,7 @@ fn events_update_presence_unread_counts_and_notifications() {
 
 #[test]
 fn a_publishing_answer_waits_then_settles_or_opens_again() {
+    use swofty_core::social::Invitation;
     use swofty_core::social::client::InviteRefusal;
     let mut d = mock_data();
     d.notifications = mock::notifications(NOW).items;
@@ -262,25 +263,40 @@ fn a_publishing_answer_waits_then_settles_or_opens_again() {
             .find(|n| n.id == "n_mock_11")
             .and_then(|n| n.data["answer"].as_str().map(str::to_owned))
     };
-    d.answer_publisher_invite("p_mock_1", Some("pending"));
+    d.answer_invitation(Invitation::Copublish, "p_mock_1", Some("pending"));
     assert_eq!(answer(&d).as_deref(), Some("pending"));
     let refused = InviteRefusal {
         message: Some("You need the role.".into()),
         ..InviteRefusal::default()
     };
-    let told = d.publisher_answer_came("p_mock_1", true, Err(refused.clone()));
+    let told = d.answer_came(Invitation::Copublish, "p_mock_1", true, Err(refused.clone()));
     assert_eq!(told, Some(refused));
     assert_eq!(answer(&d), None, "the buttons come back");
     let gone = InviteRefusal {
         gone: true,
         ..InviteRefusal::default()
     };
-    assert!(d.publisher_answer_came("p_mock_1", true, Err(gone)).is_some());
+    assert!(
+        d.answer_came(Invitation::Copublish, "p_mock_1", true, Err(gone))
+            .is_some()
+    );
     assert_eq!(answer(&d).as_deref(), Some("closed"));
-    assert!(d.publisher_answer_came("p_mock_1", true, Ok(())).is_none());
+    assert!(
+        d.answer_came(Invitation::Copublish, "p_mock_1", true, Ok(()))
+            .is_none()
+    );
     assert_eq!(answer(&d).as_deref(), Some("accepted"));
-    d.publisher_answer_came("p_mock_1", false, Ok(()));
+    d.answer_came(Invitation::Copublish, "p_mock_1", false, Ok(()));
     assert_eq!(answer(&d).as_deref(), Some("declined"));
+    d.answer_invitation(Invitation::Group, "p_mock_1", Some("pending"));
+    assert_eq!(
+        answer(&d).as_deref(),
+        Some("declined"),
+        "a group invitation's id is its own"
+    );
+    d.answer_came(Invitation::Group, "g_mock_1", true, Ok(()));
+    let group = d.notifications.iter().find(|n| n.id == "n_mock_12").unwrap();
+    assert_eq!(group.data["answer"], "accepted");
 }
 
 #[test]
@@ -310,7 +326,11 @@ fn an_unread_invitation_shows_under_an_old_clear_mark_until_it_is_cleared_here()
             .map(|n| n.id.clone())
             .collect()
     };
-    assert_eq!(shown(&d, &above_all), ["n_mock_11"], "other kinds stay cleared");
+    assert_eq!(
+        shown(&d, &above_all),
+        ["n_mock_11", "n_mock_12"],
+        "other kinds stay cleared"
+    );
     let mut read = invite(&d);
     read.read = true;
     assert!(!listed(&read, above_all.as_deref()));
@@ -327,7 +347,7 @@ fn an_unread_invitation_shows_under_an_old_clear_mark_until_it_is_cleared_here()
     restarted.notifications = mock::notifications(NOW).items;
     assert_eq!(
         shown(&restarted, &cleared),
-        ["n_mock_11"],
+        ["n_mock_11", "n_mock_12"],
         "the server never heard of the clear"
     );
 }

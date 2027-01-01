@@ -7,8 +7,8 @@ use std::collections::HashMap;
 use swofty_core::game::GameId;
 use swofty_core::online::server::sign_in::Ban;
 use swofty_core::social::{
-    DmPage, Event, Friend, FriendRequest, Friends, Me, Message, Notification, NotificationKind, Profile,
-    RoomMessage, Status, Unread, UserCard,
+    DmPage, Event, Friend, FriendRequest, Friends, Invitation, Me, Message, Notification, NotificationKind,
+    Profile, RoomMessage, Status, Unread, UserCard,
 };
 
 /// Where the social data stands.
@@ -153,9 +153,9 @@ pub(crate) fn after_cleared(id: &str, cleared: Option<&str>) -> bool {
 }
 
 /// Whether the panel lists `n`: newer than what was cleared. An unread publishing note is listed either way, for
-/// a launcher without co-publishing is never sent it, so clearing there passes over it unseen.
+/// a launcher that can't show it is never sent it, so clearing there passes over it unseen.
 pub(crate) fn listed(n: &Notification, cleared: Option<&str>) -> bool {
-    n.kind != NotificationKind::Other && (after_cleared(&n.id, cleared) || (n.kind.copublish() && !n.read))
+    n.kind != NotificationKind::Other && (after_cleared(&n.id, cleared) || (n.kind.publishing() && !n.read))
 }
 
 impl Data {
@@ -289,11 +289,16 @@ impl Data {
         }
     }
 
-    /// Notes this launcher's answer to the publishing invitation `invite_id` on its notifications; `None` takes
-    /// the note off again.
-    pub(crate) fn answer_publisher_invite(&mut self, invite_id: &str, answer: Option<&str>) {
+    /// Notes this launcher's answer to the invitation `invite_id` on its notifications; `None` takes the note
+    /// off again.
+    pub(crate) fn answer_invitation(
+        &mut self,
+        invitation: Invitation,
+        invite_id: &str,
+        answer: Option<&str>,
+    ) {
         for n in self.notifications.iter_mut().filter(|n| {
-            n.kind == NotificationKind::CopublishInvite
+            Invitation::of(n.kind) == Some(invitation)
                 && n.data.get("invite_id").and_then(serde_json::Value::as_str) == Some(invite_id)
         }) {
             if let Some(data) = n.data.as_object_mut() {
