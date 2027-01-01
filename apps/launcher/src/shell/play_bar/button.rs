@@ -144,8 +144,7 @@ impl Shell {
 
     pub(super) fn big_button(&self, state: &PlayState, p: Palette, cx: &mut Context<Self>) -> AnyElement {
         let gate = self.update_gate(state);
-        // A pending update never takes the Play button; only a running update does.
-        if matches!(gate, Gate::Installing | Gate::Restarting) {
+        if gate != Gate::Play {
             return self.update_button(gate, p, cx);
         }
         if self.addon_update_takes_play(state) {
