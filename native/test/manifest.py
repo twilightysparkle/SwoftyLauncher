@@ -211,6 +211,8 @@ UNITS = [
     Unit('pit_stint', 'Pit strategy stint guard unit test'),
     Unit('empty_stints', 'Empty stint list guard unit test'),
     Unit('entrant_vehicle', 'Entrant vehicle guard unit test'),
+    Unit('car_engine', 'Car engine guard unit test', 'zig'),
+    Unit('team_activity', 'Team activity guard unit test'),
     Unit('tyre_allocation_sets', 'Tyre allocation dry set check unit test'),
     Unit('focus_hold', 'Pad focus hold unit test'),
     Unit('replay_grid', 'Replay recorder grid guard unit test'),
@@ -382,6 +384,8 @@ UNITS = [
     Unit('view_flow', 'View flow node unit test', 'zig'),
     Unit('stock_lens', 'Camera-scoped stock lens suppression request unit test'),
     Unit('pause_edge', 'Pause edge unit test', 'zig'),
+    Unit('view_eye', 'View eye read unit test'),
+    Unit('season_points', 'Finished season points rebuild unit test'),
     Unit('telemetry_feed', 'Telemetry feed unit test', 'zig'),
     Unit('session_clock', 'Session clock unit test', 'zig'),
     Unit('save_diag', 'Save diagnostics log formatting unit test', 'zig'),
@@ -600,6 +604,11 @@ SCRIPTS = [
                Program('scene_lighting_context_test.exe', [Objects(['test/scene_lighting_context_test.cpp'],
                                                                       ['-std=c++23', '-Isrc', '-I../packages/sdk/include'],
                                                                       WINDOWS)])]),
+    Script('season_points_restore', 'Finished season points restore Wine test (a throw and a raised exception)',
+           ['wine', '{out}/season_points_seh_wine_test.exe'], wine=True, programs=[
+               Program('season_points_seh_wine_test.exe', [
+                   Objects(['test/season_points_seh_wine_test.cpp', 'src/core/boxes/picker/season_points_seh.cpp'],
+                           ['-std=c++23', '-O2', '-Wall', '-Wextra', '-fms-extensions', '-Isrc'], WINDOWS)])]),
     Script('patch_set', 'Hook set Wine test (a site on a redirected call, rollback order, the original bytes)',
            ['wine', '{out}/patch_set_wine_test.exe'], wine=True, programs=[
                Program('patch_set_wine_test.exe', [

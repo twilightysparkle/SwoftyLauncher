@@ -29,6 +29,7 @@
 #include <swofty/json.hpp>
 
 #include "capabilities.hpp"
+#include "season_rollover.h"
 #include "car_setup.hpp"
 #include "career.hpp"
 #include "clock.hpp"
@@ -405,8 +406,8 @@ static void database()
     expect(patterns >= 79 && pending >= 1, "the database has the RE lane's rows and the core's pending ones");
     expect(known_build("1198feb7b1f39653fe51f04c9b0acb4d125a67d0e8ba6bda1fa353b3368ab356") != nullptr,
            "the RE lane's build file is the known build");
-    expect(capability_defs().size() == 41,
-           "forty-one capabilities, with race.control.release_cards, race.rules.ers_limit, career.import_file, "
+    expect(capability_defs().size() == 42,
+           "forty-two capabilities, with race.control.release_cards, race.rules.ers_limit, career.import_file, "
            "career.import_in_place, race.control.no_pause, "
            "race.control.practice_drivers, race.control.line_up, race.control.session_setup, "
            "race.control.start_tyres, race.control.practice_setups, race.puppet.writes, "
@@ -416,7 +417,7 @@ static void database()
            "career.humans, "
            "career.looks, career.guard, track.slots, "
            "track.ai_base, track.guard, heap.guard, sql.guard, track.entry, track.fallback, "
-           "career.advance_lock, career.flow.after_save and string.guard");
+           "career.advance_lock, career.flow.after_save, string.guard and career.season_rollover");
     auto t = table();
     expect(t.status("game").ok() && t.status("career.live").ok() && t.status("race.read").ok() && t.status("race.control").ok() &&
                t.status("race.puppet").ok() && t.status("career.flow").ok() && t.status("career.humans").ok(),
@@ -770,8 +771,9 @@ static void hooks()
         l.start(&p, rows, t, nullptr, [](const std::string &) {});
         bool none = true;
         for (const auto &[n, s] : t.all())
-            none = none && (!s.ok() || n == "track.guard" || n == "heap.guard" || n == "sql.guard" || n == "track.entry" ||
-                            n == "track.fallback" || n == "career.advance_lock" || n == "string.guard");
+            none = none &&
+                   (!s.ok() || n == "track.guard" || n == "heap.guard" || n == "sql.guard" || n == "track.entry" ||
+                    n == "track.fallback" || n == "career.advance_lock" || n == "string.guard" || n == "career.season_rollover");
         expect(none && t.status("track.guard").ok() && !game_queue().available(),
                "without the engine tick nothing runs but the guard, which needs none");
     }
@@ -2818,6 +2820,33 @@ static void blockers()
     code[0x196] = 0x90;
     asked = 0;
     expect(!has(stop(), "blockers") && asked == 0, "code that is not the known CanAdvanceDay is not called into");
+
+    code[0x196] = 0x48;
+    static int64_t now;
+    now = 100000;
+    set_clock([]() -> int64_t { return now; });
+    auto refuse = [&] {
+        lines.clear();
+        l.on_can_advance_day(false, 0x7000);
+        std::string said;
+        for (const auto &s : lines)
+            if (has(s, "CanAdvanceDay refuses day"))
+                said += s;
+        return said;
+    };
+    expect(has(refuse(), ": popup"), "outside a run a refusal names what the game waits for");
+    asked = 0;
+    expect(refuse().empty() && asked == 0, "the game is not asked again at once");
+    now += 6000;
+    expect(refuse().empty(), "a reason is said once a day");
+    mail = 1;
+    now += 6000;
+    const std::string added = refuse();
+    expect(has(added, ": mail") && !has(added, "popup"), "a new reason is said");
+    lines.clear();
+    l.on_can_advance_day(true, 0x7000);
+    expect(lines.empty(), "a day that may advance says nothing");
+    set_clock(check::test_time);
 }
 
 static void ai_base()
@@ -3043,6 +3072,101 @@ static void render_data()
     for (const auto &line : lines)
         said += has(line, "render data check: not started: state reading is off");
     expect(said == 1, "with state reading off one line says the check never starts");
+}
+
+static void season_rollover()
+{
+    using namespace f1m;
+    auto rows = all_rows();
+    expect(standalone("career.season_rollover") && !file_guard("career.season_rollover") &&
+               capability_def("career.season_rollover") &&
+               capability_def("career.season_rollover")->rows ==
+                   std::vector<std::string>{"career.season_rollover.preseason", "career.season_rollover.settings_call",
+                                            "career.season_rollover.current_season", "career.season_rollover.sponsor_reset",
+                                            "career.season_rollover.sponsor_reset_quiet"},
+           "career.season_rollover needs its five rows and nothing of the running game, and is no file guard");
+    static constexpr uintptr_t DBM = 0x7000;
+    Fake p;
+    int64_t season = 2023, first = 2024;
+    uint8_t settings[0x20] = {};
+    p.allow(settings, sizeof settings);
+    uintptr_t asked = 0;
+    p.fns[at(rows, "career.season_rollover.current_season")] = [&](uintptr_t out, uintptr_t dbm, uintptr_t) {
+        asked = dbm;
+        std::memcpy(reinterpret_cast<void *>(out), &season, sizeof season);
+        return out;
+    };
+    Live l;
+    auto t = table(arm_of({"career.season_rollover"}));
+    std::vector<std::string> lines;
+    l.start(&p, rows, t, nullptr, [&](const std::string &s) { lines.push_back(s); });
+    expect(t.status("career.season_rollover").ok() && p.hooks.size() == 4 && p.hooked(Hook::preseason_start) &&
+               p.hooked(Hook::preseason_settings) && p.hooked(Hook::preseason_sponsors) &&
+               p.hooked(Hook::preseason_sponsors_quiet),
+           "armed alone, the pre-season start, its settings call and its two sponsor resets are hooked");
+    bool aside = false;
+    auto run = [&](int64_t current, int64_t games) {
+        season = current;
+        first = games;
+        std::memcpy(settings + 8, &first, sizeof first);
+        lines.clear();
+        aside = l.on_preseason_settings(DBM, reinterpret_cast<uintptr_t>(settings));
+        std::memcpy(&first, settings + 8, sizeof first);
+        return first;
+    };
+    expect(run(2023, 2024) == 0 && asked == DBM && lines.size() == 1 && has(lines[0], "season 2023"),
+           "a career of an earlier season has the game's first season set aside, with one line");
+    expect(run(2008, 2024) == 0 && aside, "so has one of any earlier season");
+    Preseason now;
+    {
+        PreseasonScope outer(now, DBM);
+        run(2023, 2024);
+        now.earlier = aside;
+        lines.clear();
+        expect(!l.on_preseason_sponsors(now, DBM, true) && lines.size() == 1 && has(lines[0], "custom team"),
+               "reaching 2024 from 2023, the sponsor reset is told it is not the first season");
+        expect(!l.on_preseason_sponsors(now, DBM, false), "a flag that was not set stays so");
+        expect(l.on_preseason_sponsors(now, DBM + 8, true), "another database's reset is left alone");
+        {
+            PreseasonScope inner(now, DBM);
+            expect(l.on_preseason_sponsors(now, DBM, true), "a run starts knowing nothing of the one around it");
+        }
+        expect(!l.on_preseason_sponsors(now, DBM, true), "and gives it back when it ends");
+    }
+    expect(now.dbm == 0 && !now.earlier && l.on_preseason_sponsors(now, DBM, true), "after the pre-season start nothing is kept");
+    try {
+        PreseasonScope left(now, DBM);
+        now.earlier = true;
+        throw 1;
+    } catch (int) {
+    }
+    expect(now.dbm == 0 && !now.earlier, "nor after a run left early");
+    for (int64_t current : {2024, 2025, 0, -1}) {
+        PreseasonScope stock(now, DBM);
+        run(current, 2024);
+        now.earlier = aside;
+        expect(l.on_preseason_sponsors(now, DBM, true) &&
+                   l.on_preseason_settings(DBM, reinterpret_cast<uintptr_t>(settings)) == false,
+               "a career that started in 2024 keeps the game's own flag");
+    }
+    for (int64_t current : {2024, 2025, 2031, 0, -1})
+        expect(run(current, 2024) == 2024 && lines.empty(),
+               "a career that started in 2024, and a season that could not be read, are left as the game has them");
+    expect(run(2023, 2030) == 2030 && lines.size() == 1 && has(lines[0], "nothing changed"),
+           "settings without the first season where it was are left alone");
+    p.fns.erase(at(rows, "career.season_rollover.current_season"));
+    expect(run(2023, 2024) == 2024 && lines.size() == 1 && has(lines[0], "nothing changed"),
+           "a season that cannot be read changes nothing");
+    expect(season_rollover_off("0") && season_rollover_off("off") && !season_rollover_off("1") && !season_rollover_off(nullptr),
+           "SWOFTY_F1M_SEASON_ROLLOVER=0 or off turns it off");
+
+    Fake broken;
+    broken.fail.insert(Hook::preseason_settings);
+    Live other;
+    auto u = table(arm_of({"career.season_rollover"}));
+    lines.clear();
+    other.start(&broken, rows, u, nullptr, [&](const std::string &s) { lines.push_back(s); });
+    expect(!u.status("career.season_rollover").ok() && !lines.empty(), "a hook that does not go in is said and turns it off");
 }
 
 static void track_fallback()
@@ -5232,13 +5356,17 @@ static void game_state()
                std::count_if(lines.begin(), lines.end(), [](const std::string &x) { return has(x, "state (engine tick 1)"); }) ==
                    1,
            "the first engine tick logs, reads the state and sends state_changed and career_loaded");
+    expect(day_calls == 2 &&
+               std::any_of(lines.begin(), lines.end(),
+                           [](const std::string &x) { return has(x, "state (engine tick 1)") && has(x, "\"day\":45341"); }),
+           "the first state line has the day");
     size_t events_before = ev.got.size();
     l.on_engine_tick();
     expect(ev.got.size() == events_before, "no change, no event (and the poll waits its interval)");
     Answer a;
     expect(l.game_state(a.done()).ok() && !a.called, "game.state goes through the game queue");
     game_queue().drain();
-    expect(a.called && a.status.ok() && has(a.result, "\"day\":45341") && day_calls == 2, "on the game thread it asks the day");
+    expect(a.called && a.status.ok() && has(a.result, "\"day\":45341") && day_calls == 3, "on the game thread it asks the day");
     expect(has(l.last_state(), "\"day\":45341") && has(l.last_state(), "\"team_id\":3"),
            "the last state keeps the day it learned");
     l.on_day_end(45342);
@@ -12349,11 +12477,11 @@ static std::vector<std::function<void()>> sections()
             for (void (*section)(const Layout &, const Layout &) :
                  {whole_session, practice_knowledge, driver_feedback, race_events, race_laps, stint_history})
                 add([=] { section(host, guest); });
-    for (void (*section)() : {battery_log,    career,      career_file,     autosave_copy,     career_backups, autosave_hold,
-                              reflection,     game_state,  radio,           guest_orders,      car_setups,     drivers,
-                              race_incidents, flow,        blockers,        ai_base,           track_guard,    heap_guard,
-                              sql_guard,      track_entry, string_guard,    advance_lock,      track_fallback, humans,
-                              humans_list,    humans_day,  humans_handback, base64_round_trip, render_data})
+    for (void (*section)() : {battery_log,    career,      career_file,  autosave_copy,   career_backups,    autosave_hold,
+                              reflection,     game_state,  radio,        guest_orders,    car_setups,        drivers,
+                              race_incidents, flow,        blockers,     ai_base,         track_guard,       heap_guard,
+                              sql_guard,      track_entry, string_guard, advance_lock,    season_rollover,   track_fallback,
+                              humans,         humans_list, humans_day,   humans_handback, base64_round_trip, render_data})
         add(section);
     return all;
 }

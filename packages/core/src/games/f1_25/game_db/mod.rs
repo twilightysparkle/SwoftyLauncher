@@ -4,6 +4,7 @@
 pub mod entrant_lists;
 pub mod heads;
 pub mod livery_kits;
+pub mod missing_engines;
 pub mod missing_entrants;
 pub mod owned;
 pub mod record_entrants;

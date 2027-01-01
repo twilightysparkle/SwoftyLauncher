@@ -1,0 +1,94 @@
+{
+ "schema": 1,
+ "name": "Ui_Camera_ProjectPointToClip",
+ "table": "functions",
+ "author": "camera-view-bindings",
+ "row": {
+  "addr": "0x1437fa700",
+  "level": "L2",
+  "subsystem": "ui",
+  "proto": "float *Ui_Camera_ProjectPointToClip(float *out_clip, const float *point, uint32_t view, uint8_t rebuild)",
+  "evidence": "decomp:re/decomp/1437fa700.c;decomp:own objdump 0x1437fa700-0x1437facd3;xref:0x1437fb584",
+  "notes": "Writes the clip coordinates (4 floats, divide x and y by w) of a world point (3 floats) to out_clip and returns it. The world to clip matrix is composed from the view's camera matrix (g_Ui_Camera_ViewBlocks) and projection block on the first call, when rebuild is not 0 and after the game clears the cache flag (0x1437e7c22, 0x1437e7cc5), and is kept in one static: a call that uses the cached matrix ignores view. Called by Ui_DriverVideoPlayer_UpdateScreenAnchor."
+ },
+ "signature": {
+  "id": "ui.camera_project_point_to_clip",
+  "section": ".xtls",
+  "pattern": "41 56 56 57 53 48 81 EC D8 00 00 00 C5 78 29 BC 24 C0 00 00 00",
+  "match": "0x1437fa700",
+  "anchor": "0x0",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x1437fa700",
+  "kind": "func_start",
+  "names": [
+   "Ui_Camera_ProjectPointToClip"
+  ],
+  "verified": [
+   {
+    "build": "46009bd31f49d93a",
+    "date": "2027-01-02",
+    "by": "camera-view-bindings",
+    "how": "static"
+   }
+  ],
+  "used_by": [],
+  "made_on": "46009bd31f49d93a",
+  "made_on_match": "0x1437fcc90",
+  "made_on_target": "0x1437fcc90",
+  "twin": "made on steam-26566308; the target 0x1437fcc90 is KB 0x1437fa700: site_Ui_F1CsMinimapCarMarker_VehicleSlot (0x37f93b3) and Game_HudCustomisation_ApplyData (0x38123b0) on either side both sit 0x2590 above their KB addresses"
+ },
+ "verify": [
+  {
+   "date": "2027-01-02",
+   "verifier": "ae88ee684a77230b6",
+   "kind": "func",
+   "item": "Ui_Camera_ProjectPointToClip",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own capstone 0x1437fa700-0x1437facd3;xref:0x1437fb584",
+   "notes": "gh:ae88ee684a77230b6 Derived blind from the exe before opening the record (note mp7/notes/verify-camera-view-ae88.md); KB and 26566308 instruction text identical. Prototype, cache behaviour, clip output and single caller match. Also: the cache flag 0x146102e70 is cleared at 0x1437e7c22 and 0x1437e7cc5, so a rebuild-0 call after that recomposes. The record's xref 0x15930a46c is the unwind table entry, not a call; the call is 0x1437fb584."
+  }
+ ],
+ "proofs": [
+  {
+   "by": "camera-view-bindings",
+   "date": "2027-01-02",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1437fcc90",
+    "target": "0x1437fcc90"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "90bde5cbcd26c645c977b8cd006e9828582374a7e2d05b30504337c1895147ae"
+  },
+  {
+   "by": "ae88ee684a77230b6",
+   "date": "2027-01-02",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1437fa700",
+    "target": "0x1437fa700"
+   },
+   "sigcheck": "passed",
+   "digest": "c722c61a9d1e99576ae2dd9da969a15cc012e5e23f2f7e9813b914d88fc0559c"
+  }
+ ]
+}

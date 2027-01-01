@@ -303,10 +303,15 @@ template <class T> struct setting {
 
 #define SWOFTY_REDIRECT(target, R, ...) SWOFTY_FN_(SWOFTY_MIXIN_REDIRECT, call, 0, target, R, __VA_ARGS__)
 
+#define SWOFTY_SITE_KIND_(target)                                                                                      \
+    static_assert(std::remove_cvref_t<decltype(::swofty::game::target)>::binding_kind == ::swofty::kind::site ||       \
+                      std::remove_cvref_t<decltype(::swofty::game::target)>::binding_kind == ::swofty::kind::call,     \
+                  #target " is not a site or call binding")
+
 #define SWOFTY_SITE_PRIORITY(prio, target, param)                                                                     \
     namespace {                                                                                                       \
     namespace SWOFTY_NS {                                                                                             \
-    SWOFTY_KIND_(target, site);                                                                                       \
+    SWOFTY_SITE_KIND_(target);                                                                                        \
     void handler(param);                                                                                              \
     void entry(SwoftyContext *c) { handler(*c); }                                                                     \
     SWOFTY_REG_(target, SWOFTY_MIXIN_SITE, prio, &entry, nullptr);                                                    \

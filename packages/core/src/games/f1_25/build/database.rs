@@ -1,7 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use swofty_formats::gvdb::{Gvdb, Record};
+use swofty_formats::hash::fnv1a64;
 
 use super::inputs::Inputs;
 use super::package_ids::record_database_ids;
@@ -20,6 +21,7 @@ use crate::asset::Kind;
 use crate::content::runtime_assets::{db_edits, runtime_loaded_estimate, runtime_record_room};
 use crate::dbedit::driver_manager;
 use crate::game_db::entrant_lists::{Dangling, dangling};
+use crate::game_db::missing_engines;
 use crate::game_db::missing_entrants;
 use crate::game_db::owned::Added;
 use crate::game_db::record_entrants;
@@ -28,7 +30,7 @@ use crate::planner::{
     Planner, Route, kept_counts_line, kept_lists_line, kept_rows_line, left_lists_line, stock_removals_line,
     track_removals_line,
 };
-use crate::profile::conflicts::MissingEntrants;
+use crate::profile::conflicts::{MissingEngine, MissingEntrants};
 use crate::stdlib::deps::Std;
 use crate::{Error, Result, io_err};
 
@@ -47,6 +49,8 @@ pub(super) struct DbEdits {
     pub waits: Vec<crate::profile::conflicts::Wait>,
     /// The entrants the finished database's line-ups name and no row has, by the addon that caused it.
     pub missing_entrants: Vec<MissingEntrants>,
+    /// The available cars of the finished database that name an engine no row has.
+    pub missing_engines: Vec<MissingEngine>,
     pub udp_ids: crate::game_db::udp_ids::UdpIds,
     pub id_aliases: crate::row_ids::IdAliases,
     /// A check gave row ids it did not keep, so its build must not be saved for a later one to reuse.
@@ -96,6 +100,63 @@ impl Database {
             .filter(|k| !self.stock.contains(k))
             .collect()
     }
+}
+
+/// The cars of the finished database whose engine has no row, each with the addon that owns the car and what brings
+/// the engine back.
+fn missing_engines(run: Run, planner: &Planner, db: &Gvdb, shipped: &Gvdb) -> Vec<MissingEngine> {
+    let missing = missing_engines::missing(db, shipped);
+    if missing.is_empty() {
+        return Vec::new();
+    }
+    let data = &run.store.root;
+    let cars = crate::row_ids::label_owners(data, missing_engines::CAR_ROWS);
+    let engines = crate::row_ids::label_owners(data, missing_engines::ENGINE_ROWS);
+    let packages = crate::row_ids::label_owners(data, missing_engines::PACKAGE_ROWS);
+    let installed: BTreeMap<String, PathBuf> = std::fs::read_dir(run.store.addons_dir())
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.path().is_dir())
+        .map(|e| (e.file_name().to_string_lossy().into_owned(), e.path()))
+        .collect();
+    let english = crate::game_folder::baseline::original_lang(data, &run.game.dir, &run.game.identity, "eng")
+        .ok()
+        .and_then(|p| std::fs::read(p).ok())
+        .and_then(|b| swofty_formats::lng::Lng::parse(&b).ok());
+    let text = |key: &str| -> Option<String> { english.as_ref()?.get(key).map(str::to_owned) };
+    let name = |id: &str| run.name(id);
+    missing
+        .into_iter()
+        .map(|m| {
+            let addon = planner
+                .record_writer(fnv1a64(&m.path))
+                .map(str::to_owned)
+                .or_else(|| {
+                    let owners = cars.get(&m.car)?;
+                    owners.iter().find(|id| run.order.contains(id)).cloned()
+                })
+                .filter(|id| id != CORE_ID);
+            let adds = match m.car_data {
+                true => missing_engines::providers(&m.engine, &packages, &installed),
+                false => missing_engines::providers(&m.engine, &engines, &installed),
+            };
+            let off = adds.iter().find(|id| !run.order.contains(id));
+            let provider = off.or_else(|| adds.first());
+            MissingEngine {
+                car_name: missing_engines::team_name(db, &m.car, &text),
+                addon: addon.as_deref().map(name),
+                engine_name: provider
+                    .filter(|_| !m.car_data)
+                    .and_then(|id| missing_engines::listed_name(&installed[id], &m.engine)),
+                car_data: m.car_data,
+                provider_on: off.is_none() && provider.is_some(),
+                provider: provider.map(|id| name(id)),
+                car: m.car,
+                engine: m.engine,
+            }
+        })
+        .collect()
 }
 
 /// The entrants the finished database's line-ups name and neither a row nor the core has, by the addon whose change
@@ -235,6 +296,16 @@ impl Pipeline<'_, '_> {
                 .push(missing_entrants::line(by, &m.lists, &m.entrants));
         }
         edits.missing_entrants = missing_entrants;
+        edits.missing_engines = missing_engines(self.run, &self.planner, &db.db, &db.shipped_db);
+        for m in &edits.missing_engines {
+            self.built.warnings.push(missing_engines::line(
+                &m.car,
+                m.addon.as_deref(),
+                &m.engine,
+                m.car_data,
+                m.provider.as_deref(),
+            ));
+        }
         edits.id_aliases = applied.id_aliases;
         edits.row_ids_unsaved = applied.row_ids_unsaved;
         edits.spare_ids = spare_ids;

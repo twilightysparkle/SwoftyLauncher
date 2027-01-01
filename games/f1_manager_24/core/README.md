@@ -41,6 +41,7 @@ build never needs to read or patch a stock file.
 | `lib/game.js` | Stock game modules through the game's RequireJS, never throwing |
 | `lib/trigger.js` | The game's `engine.trigger`, wrapped once per view: filters keep an event from the game, watchers see it after |
 | `lib/guard.js` | Render guards for every component an addon renders |
+| `lib/continue.js` | One log line when the dashboard's Continue button changes and one per press: what it asks for, enabled or greyed, the screen and the day |
 | `lib/data.js` | DataStore helpers (`std.game.data`) |
 | `lib/events.js` | The event bus |
 | `lib/style.js` | Stylesheets and raw hide rules |

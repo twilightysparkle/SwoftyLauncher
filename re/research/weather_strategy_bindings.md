@@ -38,7 +38,7 @@ evidence below and an inbox request.
   params block it fills and rdx (rdi) the source view. It writes the projection at +0x70..+0xa0 (0x143be0902 and the
   stores after it), the world-to-view rows at +0xb0..+0xe0 (0x143be0815, 0x143be082d) and camera-to-world at
   +0xf0..+0x120 (0x143be0855, 0x143be086d, 0x143be08ad). It ends with a second, equivalent pass at
-  0x143be1629-0x143be1684. The main 3D view calls it at 0x1401583d0 (see sites).
+  0x143be1629-0x143be1684. The camera updater 0x140157d90 calls it for each view at 0x1401583d0 (see sites).
 - `Car_Tyre_ChangeToNextCompound` 0x142e94040 (`.pdata` 0x142e94040-0x142e946cf). Callers: 0x1403c8dd3 (in
   `Game_PitBoxCarActor_Update`, with edx = 0) and 0x1434bdd9f. rcx (rsi) = the car's tyre component, edx (ebx) = a bool.
   When the queued next set (+0x9c70, compound/group; +0x9c74 set byte) is not -1 (0x142e94240), it calls
@@ -61,9 +61,10 @@ evidence below and an inbox request.
   stores the puddle level from the curve call just before it (0x14479613c, `Game_TodCurveBinding_EvalAt`). r14 is
   the weather surface state loaded at 0x144795d60 from `g_Game_WeatherSurfaceState`. Realistic Rain jumps over this
   9-byte store (EB 07) while it drives the level.
-- `site_Render_MainViewParamsCall` 0x1401583d0, in the function at 0x140157d90-0x140158a63. This is the main 3D view's call
-  to `Render_SceneView_BuildViewParams`; the code after it reads the result for the scene. Realistic Rain checks a hook's
-  return address against it to keep only the main camera.
+- `site_Render_MainViewParamsCall` 0x1401583d0, in the function at 0x140157d90-0x140158a63. This is the per-view call in that
+  camera updater that fills `camera%u_pr`, through `Render_SceneView_BuildViewParams`. Observation, not read from this
+  code: Realistic Rain checks a hook's return address against it to pick the main view. What renders with `camera%u_pr`
+  was not found.
 - `site_Game_PitBoxTyreComponentPath` 0x1403c8da0, in `Game_PitBoxCarActor_Update` (0x1403c8cf0-0x1403c9bee). This is the
   load of `g_Game_Manager` that starts the path to a car's tyre component: [[g_Game_Manager]+0x278]+0x110/+0x118 is a
   vector of tyre components indexed by vehicle (0x1403c8da7-0x1403c8dc8). The component goes to
@@ -85,5 +86,5 @@ evidence below and an inbox request.
 All are unique in `.xtls` on the KB build (`sigcheck.py`). The call sites' `expect` is just `E8`, and the RIP-relative
 loads' is `48 8B 05`, so a moved target does not break them. On Steam 1.0.145 (sha256 46009bd3) every one matches once
 in the overlay's code section (`.tls$`), at the moved address of the same code: the AI clamp at rva 0x46ba1e9, the puddle
-store 0x4798b01, the main view call 0x1583d0, the pit-box path 0x3c8de0, the driver lookup call 0x22da92, the entrant read
+store 0x4798b01, the camera%u_pr call 0x1583d0, the pit-box path 0x3c8de0, the driver lookup call 0x22da92, the entrant read
 0x22d48d and the forecast call 0x36a6113. The tyre-info signature's call there reaches 0x36afc50.

@@ -352,3 +352,5 @@ src/core/guards/cars/tyre_compounds_guard.cpp
 src/core/guards/session/pit_route_guard.cpp
 src/core/guards/cars/audio_cue_route_guard.cpp
 src/core/guards/engine/phys_freed_body_guard.cpp
+src/core/guards/session/car_engine_guard.cpp
+src/core/guards/career/team_activity_guard.cpp

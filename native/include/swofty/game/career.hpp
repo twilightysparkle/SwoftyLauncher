@@ -2012,6 +2012,7 @@ inline constexpr site<"site_Career_ApplyUpgradeKeyCall"> site_Career_ApplyUpgrad
 inline constexpr site<"site_Career_ApplyUpgradeKeyFilter"> site_Career_ApplyUpgradeKeyFilter{}; // L2 experimental
 inline constexpr site<"site_Career_DeserialiseUpgradesEnd"> site_Career_DeserialiseUpgradesEnd{}; // L2 experimental
 inline constexpr site<"site_Career_LoadUpgradeRows_DeptPath"> site_Career_LoadUpgradeRows_DeptPath{}; // L2 experimental
+inline constexpr site<"site_Career_MyTeamActivities_EndBlockStay"> site_Career_MyTeamActivities_EndBlockStay{}; // L2 experimental
 inline constexpr site<"site_Career_RnDBoxGridFirstTab"> site_Career_RnDBoxGridFirstTab{}; // L2 experimental
 inline constexpr site<"site_Career_RnDBoxGridNameClamp"> site_Career_RnDBoxGridNameClamp{}; // L2 experimental
 inline constexpr site<"site_Career_RnDBoxGridNameIndex"> site_Career_RnDBoxGridNameIndex{}; // L2 experimental

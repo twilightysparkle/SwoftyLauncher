@@ -3,6 +3,7 @@
 #include <cctype>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <set>
 #include <string>
 #include <string_view>
@@ -20,6 +21,7 @@ constexpr int INDEX_VERSION = 1;
 constexpr int64_t HEAL_SKEW_S = 2;
 constexpr size_t MAX_DATA = size_t(8) << 20;
 constexpr size_t MAX_CAREERS = 4096;
+constexpr int MAX_SEASONS = 128;
 
 inline const char *const STATUS_PRESENT = "present";
 inline const char *const STATUS_MISSING = "missing";
@@ -36,6 +38,8 @@ struct SlotRead {
     uint32_t season = NO_INDEX, weekend = NO_INDEX;
     uint16_t team = 0, driver = 0, vehicle = 0;
     uint64_t date = 0;
+    uint64_t data = 0, data_size = 0;
+    std::string container;
 };
 
 inline bool career_slot(const SlotRead &s) { return s.details && !(s.flags & FLAG_HIDDEN) && s.date != 0; }
@@ -298,6 +302,34 @@ public:
             c["look_raw"] = Value(int64_t(stat));
         else
             c.erase("look_raw");
+    }
+
+    // The year an addon's clock reported for a season index. Entries past it are dropped: those seasons have not been
+    // reached in the save that is loaded.
+    bool season_reported(std::string_view id, int index, int year)
+    {
+        if (index < 0 || index >= MAX_SEASONS || year <= 0)
+            return false;
+        Value &c = touch(id);
+        Value years = Value::object();
+        if (const swofty::json::Object *was = c["season_years"].if_object())
+            for (const auto &[k, v] : *was)
+                if (std::atoi(std::string(k).c_str()) < index)
+                    years[std::string(k)] = v;
+        years[std::to_string(index)] = Value(int64_t(year));
+        if (swofty::json::dump(c["season_years"]) == swofty::json::dump(years))
+            return false;
+        c["season_years"] = std::move(years);
+        return true;
+    }
+
+    int season_year(std::string_view id, int index) const
+    {
+        const Value *c = find(id);
+        if (!c || index < 0)
+            return 0;
+        const Value &year = (*c)["season_years"][std::to_string(index).c_str()];
+        return year.is_int() ? int(year.as_int()) : 0;
     }
 
     void saved(std::string_view id, int64_t now_ms)

@@ -34,5 +34,6 @@ inline constexpr address<"Render_XeSS_Evaluate"> Render_XeSS_Evaluate{}; // L2 e
 inline constexpr address<"Render_XeSS_PrepareInputs"> Render_XeSS_PrepareInputs{}; // L2 experimental
 inline constexpr data<"g_Render_CommandContextTlsIndex", uint32_t> g_Render_CommandContextTlsIndex{}; // L2 experimental
 inline constexpr data<"g_Render_GfxDevice", void *> g_Render_GfxDevice{}; // L2 experimental
+inline constexpr call<"site_Render_MainViewParamsCall"> site_Render_MainViewParamsCall{}; // L2 experimental
 
 }

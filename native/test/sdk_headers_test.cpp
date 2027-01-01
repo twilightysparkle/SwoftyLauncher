@@ -23,6 +23,7 @@
 #include <swofty/hud_slot.hpp>
 #include <swofty/log_csv.hpp>
 #include <swofty/mem.hpp>
+#include <swofty/mixin.hpp>
 #include <swofty/my_team.hpp>
 #include <swofty/overlay_path.hpp>
 #include <swofty/settings_struct.hpp>
@@ -1362,6 +1363,12 @@ static void mfd_rows()
     CHECK(!m::available());
     fake.uninstall();
 }
+
+namespace swofty::game {
+inline constexpr call<"test:call_Site"> test_call_site{};
+}
+// A site mixin goes on a call binding too, as the loader allows.
+SWOFTY_SITE(test_call_site, swofty::Context &) {}
 
 int main()
 {

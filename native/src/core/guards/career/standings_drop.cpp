@@ -172,6 +172,8 @@ safetyhook::InlineHook h_rebuild_championship, h_rebuild_season;
 namespace sr = runtime::standings_recount;
 
 constexpr bp::Gate RECOUNT{"standings recount", &STANDINGS_LAYOUT};
+constexpr bp::Gate SEASON_POINTS{"finished season points", &STANDINGS_LAYOUT};
+constexpr size_t MOST_SEASONS = 128;
 constexpr uint64_t RECOUNT_EVERY_MS = 250;
 
 std::mutex recount_lock;
@@ -250,10 +252,49 @@ void rebuild_championship_hook(void *champ_list, void *extra_points, void *extra
     recount_owed = recount_rebuild && late.owed();
 }
 
+struct SeasonRebuild {
+    void *season, *order_a, *order_b, *extra_points, *extra_e;
+};
+
+void run_rebuild_season(void *arg)
+{
+    const auto *r = static_cast<const SeasonRebuild *>(arg);
+    h_rebuild_season.call<void>(r->season, r->order_a, r->order_b, r->extra_points, r->extra_e);
+}
+
+// Where `season` stands in the loaded career's current championship, and which season is its current one.
+bool championship_season(const void *season, size_t &index, size_t &current)
+{
+    static const bool layout = runtime::holds(SEASON_POINTS);
+    const SwoftyCareer *c = layout ? runtime::career_table() : nullptr;
+    const auto at = c && c->entity ? reinterpret_cast<uintptr_t>(c->entity()) : 0;
+    swofty::game::CareerEntity e{};
+    swofty::game::Championship championship{};
+    if (!season || !at || !mem::read(at, e) || !e.current_championship ||
+        !mem::read(reinterpret_cast<uintptr_t>(e.current_championship), championship) || !championship.seasons_begin ||
+        championship.seasons_end <= championship.seasons_begin)
+        return false;
+    const size_t count = static_cast<size_t>(championship.seasons_end - championship.seasons_begin);
+    current = championship.season_index;
+    for (index = 0; index < count && index < MOST_SEASONS; index++) {
+        swofty::game::ChampionshipSeasonEntry entry{};
+        if (!mem::read(reinterpret_cast<uintptr_t>(championship.seasons_begin + index), entry))
+            return false;
+        if (entry.season == season)
+            return current < count;
+    }
+    return false;
+}
+
 void rebuild_season_hook(void *season, void *order_a, void *order_b, void *extra_points, void *extra_e)
 {
     runtime::era_career_standings_rebuild("season standings rebuild");
-    h_rebuild_season.call<void>(season, order_a, order_b, extra_points, extra_e);
+    SeasonRebuild r{season, order_a, order_b, extra_points, extra_e};
+    size_t index = 0, current = 0;
+    if (championship_season(season, index, current))
+        runtime::era_career_season_points(index, current, run_rebuild_season, &r);
+    else
+        run_rebuild_season(&r);
 }
 
 class RulesGuard final : public guards::OnDemandGuard {

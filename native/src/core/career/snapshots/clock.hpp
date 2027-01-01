@@ -118,6 +118,20 @@ struct Season {
     bool hold_last = false;
 };
 
+inline bool owner_reports(const Season &s) { return !s.owner.empty() && !s.data_only; }
+
+// Which year season `index` of the loaded career was; 0 when that isn't certain. An addon's own clock can hold or
+// repeat a year, so only what it reported for that index counts (`reported`, 0 for none).
+inline int season_year(const Season &s, const YearMap &map, int index, int reported)
+{
+    if (s.career.empty() || index < 0)
+        return 0;
+    if (owner_reports(s))
+        return reported;
+    std::string why;
+    return year_at(map, index, why, s.data_only && s.hold_last);
+}
+
 // Whether a profile save writes the entry when SWOFTY_REGISTRY_SAVE is unset.
 constexpr bool SAVE_BY_DEFAULT = false;
 // A career's id: <mode>:<slot_guid as 16 hex digits>, or <mode>:<slot_id> without a guid or with

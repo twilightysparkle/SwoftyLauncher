@@ -23,6 +23,7 @@
 #include "core/apply/tracks/base.hpp"
 #include "core/career/calendar_hash_logic.hpp"
 #include "core/career/calendar_needs_logic.hpp"
+#include "core/career/slot_weekends_logic.hpp"
 #include "core/career/career_entity.hpp"
 #include "core/career/career_saves_logic.hpp"
 #include "core/career/grid_needs_logic.hpp"
@@ -485,6 +486,45 @@ void log_saved_numbers()
                 r.weekends, r.equal, r.differ, r.no_row, r.not_saved, r.differing.c_str());
 }
 
+std::mutex slot_weekends_mu;
+
+void note_slot_weekends(const std::vector<cs::SlotRead> &slots, bool at_load)
+{
+    namespace sw = career::slot_weekends;
+    if (calendar_needs_off() || !runtime::verified_build() || host_row_ids())
+        return;
+    std::lock_guard<std::mutex> g(slot_weekends_mu);
+    const auto started = std::chrono::steady_clock::now();
+    const sw::Keys keys = sw::keys_of(weekend_rows());
+    if (keys.empty())
+        return;
+    std::vector<sw::Slot> read;
+    std::vector<uint8_t> bytes;
+    static sw::Counts counts;
+    const size_t walked = counts.walked;
+    for (const cs::SlotRead &s : slots) {
+        if (!cs::career_slot(s) || !s.data || !s.data_size || s.data_size > sw::MAX_DATA)
+            continue;
+        const std::string key = cs::slot_key(s.id, s.guid);
+        char where[160];
+        snprintf(where, sizeof where, "%.64s slot id %llu key %s, round %u", s.container.c_str(), (unsigned long long)s.id,
+                 key.c_str(), s.weekend == cs::NO_INDEX ? 0u : unsigned(s.weekend) + 1);
+        bytes.resize(size_t(s.data_size));
+        std::optional<size_t> count;
+        if (runtime::guarded_copy_bytes(uintptr_t(s.data), bytes.data(), bytes.size()))
+            count = counts.of(s.container + "/" + key, bytes.data(), bytes.size(), keys);
+        read.push_back({s.container + "/" + key, where, count});
+    }
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
+    static bool timed = false;
+    if (!at_load && sw::say_time(ms, timed))
+        swofty::log("[saves] career dates: the count at this profile save took %.1f ms (%zu career slot(s), %zu read again)", ms,
+                    read.size(), counts.walked - walked);
+    static sw::Tracker tracker;
+    for (const std::string &line : tracker.note(read, at_load))
+        swofty::log("%s", line.c_str());
+}
+
 int on_loaded(void *, SwoftyHookCall *)
 {
     auto f = facts_now();
@@ -819,6 +859,7 @@ void career_saves_saving()
 
 void career_saves_listed(const std::vector<career::saves::SlotRead> &slots, bool complete, bool at_load)
 {
+    note_slot_weekends(slots, at_load);
     cs::ListResult r;
     {
         std::lock_guard<std::mutex> g(mu);
@@ -875,6 +916,21 @@ void career_saves_renamed(const std::string &from, const std::string &to)
                     to.c_str());
         flush_locked();
     }
+}
+
+void career_saves_season_reported(const std::string &career, int index, int year)
+{
+    std::lock_guard<std::mutex> g(mu);
+    read_index_locked();
+    if (index_.season_reported(career, index, year))
+        flush_locked();
+}
+
+int career_saves_season_year(const std::string &career, int index)
+{
+    std::lock_guard<std::mutex> g(mu);
+    read_index_locked();
+    return index_.season_year(career, index);
 }
 
 void career_saves_known(const std::string &career)

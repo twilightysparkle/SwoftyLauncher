@@ -1,5 +1,5 @@
 use std::borrow::Cow;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::{Result, bail};
@@ -273,6 +273,19 @@ fn send(store: &Store, profile: &str, file: Option<PathBuf>) -> Result<()> {
     Ok(())
 }
 
+/// Writes this launch's notice when its laps don't count, and says so. False when none are to be recorded.
+fn counts(store: &Store, profile: &str, game: &Path, names: &[String], out: &dyn Fn(&str)) -> bool {
+    let line = unranked::launch_line(store, profile, names);
+    if let Err(e) = unranked::write_line(game, line.clone()) {
+        out(&format!("lap recording is off: {e}"));
+        return false;
+    }
+    if let Some(line) = &line {
+        out(line);
+    }
+    line.is_none()
+}
+
 /// The settings a start records its laps with. A start from a room or a co-op career leaves the boards out of the
 /// game: its in-game plugin takes the board requests' hook, so the Time Trial plugin can't answer them. Laps are
 /// recorded and uploaded as ever.
@@ -298,12 +311,9 @@ pub fn begin(
 ) -> Option<Watcher> {
     let launch = SESSION_BOARDS.lock().unwrap_or_else(|e| e.into_inner()).clone();
     hand_over_integrity(&g.dir, launch.integrity.as_ref());
-    if let Err(e) = unranked::write_session(&g.dir, &launch.unranked) {
-        say("laps", &format!("lap recording is off: {e}"));
-        return None;
-    }
-    if let Some(line) = unranked::warning(&launch.unranked) {
-        say("laps", &line);
+    if !counts(store, profile, &g.dir, &launch.unranked, &|line| {
+        say("laps", line)
+    }) {
         return None;
     }
     barred_for_launch(store, profile, &g.dir);
@@ -466,6 +476,56 @@ mod tests {
             netplay: Some(r#"[["SWOFTY_NETPLAY","armed"]]"#.into()),
             ..LaunchRequest::default()
         }
+    }
+
+    #[test]
+    fn laps_do_not_count_while_a_car_misses_its_engine() {
+        use swofty_core::profile::conflicts::{MissingEngine, Report};
+        let root = std::env::temp_dir().join(format!("swofty-laps-engine-{}", std::process::id()));
+        std::fs::remove_dir_all(&root).ok();
+        let store = Store::new(root.join("data"));
+        let game = root.join("game");
+        let mut p = swofty_core::profile::Profile::new("p");
+        p.set_enabled("t.a", true).unwrap();
+        store.save_profile(&p).unwrap();
+        let mut report = Report {
+            profile: "p".into(),
+            order: p.enabled().map(str::to_owned).collect(),
+            ..Default::default()
+        };
+        let path = swofty_core::profile::conflicts::path(&store, "p");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let nonce = Nonce {
+            nonce: "n1".into(),
+            expires: 0,
+            challenge: None,
+        };
+        let lines = RefCell::new(Vec::new());
+        let start = |report: &Report| {
+            std::fs::write(&path, serde_json::to_vec(report).unwrap()).unwrap();
+            counts(&store, "p", &game, &[], &|l| {
+                lines.borrow_mut().push(l.to_owned())
+            })
+        };
+        assert!(start(&report));
+        report.missing_engines = vec![MissingEngine {
+            car: "car".into(),
+            engine: "engine".into(),
+            ..Default::default()
+        }];
+        assert!(!start(&report));
+        assert_eq!(
+            *lines.borrow(),
+            [
+                "Time Trial laps don't count while a car in this profile is missing its engine. The warning before \
+                 Play says what to turn back on."
+            ]
+        );
+        assert!(timetrial::write_session_keys(&game, Some(&nonce), false).is_err());
+        report.missing_engines.clear();
+        assert!(start(&report));
+        timetrial::write_session_keys(&game, Some(&nonce), false).unwrap();
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

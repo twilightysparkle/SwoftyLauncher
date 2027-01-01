@@ -217,6 +217,18 @@ part_off [session] empty tyre candidate list guard off (SWOFTY_TYRE_CANDIDATES=1
 part_armed [session] empty tyre candidate list guard armed: a car on a tyre without a strategy candidate counts it as worn out instead of faulting
 part_not_installed [session] empty tyre candidate list guard did not install (see the [core] lines)
 
+[car_engine]
+off [session] car engine guard off (SWOFTY_CAR_ENGINE_GUARD=%s)
+unresolved [session] car engine guard off: needs site_Sess_Load_VehicleAiConfig_EngineFind, which this build does not resolve
+armed [session] car engine guard armed: a car whose engine has no entrants.engines row runs with a stock engine instead of faulting
+not_installed [session] car engine guard did not install (see the [core] lines)
+
+[team_activity]
+off [career] team activity guard off (SWOFTY_TEAM_ACTIVITY_GUARD=%s)
+unresolved [career] team activity guard off: needs site_Career_MyTeamActivities_EndBlockStay, which this build does not resolve
+armed [career] team activity guard armed: picking a team activity on a calendar without its end block skips the block instead of faulting
+not_installed [career] team activity guard did not install (see the [core] lines)
+
 [entrant_vehicle]
 off [session] entrant vehicle guard off (SWOFTY_ENTRANT_VEHICLE_GUARD=%s)
 unresolved [session] entrant vehicle guard off: needs site_Sess_Parse_Entrant_VehicleRef, which this build does not resolve

@@ -33,11 +33,31 @@ pub fn warning(names: &[String]) -> Option<String> {
     (!names.is_empty()).then(|| format!("Time Trial laps won't count with {} enabled.", names.join(", ")))
 }
 
+const ENGINE_LINE: &str = "Time Trial laps don't count while a car in this profile is missing its engine. \
+                           The warning before Play says what to turn back on.";
+
+/// Why the laps of a launch of `profile` don't count, from `names` and the profile's last build.
+pub fn launch_line(store: &Store, profile: &str, names: &[String]) -> Option<String> {
+    let missing = store.profile(profile).is_ok_and(|p| {
+        !p.is_vanilla()
+            && crate::profile::conflicts::last(store, profile)
+                .is_some_and(|r| r.is_current(&p) && r.missing_engines.iter().any(|m| !m.car_data))
+    });
+    match missing {
+        true => Some(ENGINE_LINE.to_owned()),
+        false => warning(names),
+    }
+}
+
 /// Replace any stale recording keys and the notice together under the same lock as nonce retries.
 /// An empty list only removes our notice. It cannot turn recording on.
 pub fn write_session(game: &Path, names: &[String]) -> std::io::Result<()> {
+    write_line(game, warning(names))
+}
+
+pub fn write_line(game: &Path, line: Option<String>) -> std::io::Result<()> {
     super::edit_session(game, |doc| {
-        if let Some(line) = warning(names) {
+        if let Some(line) = line {
             for key in super::KEYS {
                 doc.remove(key);
             }

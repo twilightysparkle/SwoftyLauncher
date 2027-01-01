@@ -5,6 +5,7 @@
 #include <climits>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <iterator>
 #include <utility>
@@ -16,6 +17,7 @@
 #include "crash.hpp"
 #include "database.hpp"
 #include "queue.hpp"
+#include "season_rollover.h"
 #include "ue.hpp"
 #include "ws.hpp"
 
@@ -122,6 +124,10 @@ const std::vector<Need> &needs()
         {Hook::track_fallback_autogen, "track.fallback.autogen", {"track.fallback"}},
         {Hook::sql_guard, "sql.guard.step_busy", {"sql.guard"}},
         {Hook::string_guard, "string.guard.variant_fstring", {"string.guard"}},
+        {Hook::preseason_start, "career.season_rollover.preseason", {"career.season_rollover"}},
+        {Hook::preseason_settings, "career.season_rollover.settings_call", {"career.season_rollover"}},
+        {Hook::preseason_sponsors, "career.season_rollover.sponsor_reset", {"career.season_rollover"}},
+        {Hook::preseason_sponsors_quiet, "career.season_rollover.sponsor_reset_quiet", {"career.season_rollover"}},
         {Hook::heap_pop_rax, "heap.guard.pop_rax", {"heap.guard"}},
         {Hook::heap_pop_rsi, "heap.guard.pop_rsi", {"heap.guard"}},
         {Hook::heap_owner, "heap.guard.owner", {"heap.guard"}},
@@ -136,6 +142,9 @@ const std::vector<Need> &needs()
 bool at_site(Hook h)
 {
     switch (h) {
+    case Hook::preseason_settings:
+    case Hook::preseason_sponsors:
+    case Hook::preseason_sponsors_quiet:
     case Hook::controller_for:
     case Hook::start_tyre:
     case Hook::practice_setup:
@@ -231,6 +240,14 @@ const char *hook_name(Hook h)
         return "the SQL step loop's statement holder load";
     case Hook::string_guard:
         return "the string variant constructor";
+    case Hook::preseason_start:
+        return "the pre-season start";
+    case Hook::preseason_settings:
+        return "the settings of the pre-season start";
+    case Hook::preseason_sponsors:
+        return "the sponsor reset of the pre-season start";
+    case Hook::preseason_sponsors_quiet:
+        return "the sponsor reset of a pre-season start without its popup";
     case Hook::heap_pop_rax:
         return "the allocator's first free-list pop";
     case Hook::heap_pop_rsi:
@@ -414,6 +431,17 @@ void Live::poll_state()
     last_poll_ms_ = now;
     GameState s = read_state(*p_, state_rows_, false);
     saves_of_ = s.save_handler;
+    // The day is asked of the game until it is known; day ends move it after that.
+    if (s.career_loaded && s.db_here) {
+        std::unique_lock<std::mutex> lock(m_);
+        if (!day_) {
+            lock.unlock();
+            const auto day = read_state(*p_, state_rows_, true).day;
+            lock.lock();
+            if (day && *day > 0)
+                day_ = day;
+        }
+    }
     if (s.career_loaded)
         watch_career(s.save_handler);
     if (s.career_loaded)
@@ -1813,15 +1841,52 @@ void Live::on_can_advance_day(bool can, uintptr_t dbm)
 {
     if (can)
         return;
+    bool run = false;
     {
         std::lock_guard<std::mutex> lock(m_);
-        if (!advance_.on || !advance_.stopped_by.empty())
-            return;
-        advance_.stopped_by = "blocker";
+        if (advance_.on) {
+            if (!advance_.stopped_by.empty())
+                return;
+            advance_.stopped_by = "blocker";
+            run = true;
+        }
+    }
+    if (!run) {
+        say_refusal(dbm);
+        return;
     }
     auto blockers = day_blockers(dbm);
     std::lock_guard<std::mutex> lock(m_);
     advance_.blockers = std::move(blockers);
+}
+
+// Outside a run: each reason once a day, asked again no sooner than REFUSAL_LOOK_MS.
+void Live::say_refusal(uintptr_t dbm)
+{
+    uintptr_t get_day = row("game.db.get_day"), ret = 0;
+    int64_t day = -1;
+    if (p_ && dbm && get_day && p_->call(get_day, dbm, 0, 0, &ret))
+        day = static_cast<int32_t>(ret);
+    const int64_t now = now_ms();
+    {
+        std::lock_guard<std::mutex> lock(m_);
+        if (day == refusal_day_ && now - refusal_at_ms_ < REFUSAL_LOOK_MS)
+            return;
+        if (day != refusal_day_)
+            refusal_said_.clear();
+        refusal_day_ = day;
+        refusal_at_ms_ = now;
+    }
+    const auto blockers = day_blockers(dbm);
+    std::string line;
+    {
+        std::lock_guard<std::mutex> lock(m_);
+        for (const auto &b : blockers)
+            if (refusal_said_.insert(b).second)
+                line += (line.empty() ? "" : ", ") + b;
+    }
+    if (!line.empty() && log_)
+        log_("career.flow: CanAdvanceDay refuses day " + std::to_string(day) + ": " + line);
 }
 
 bool Live::on_can_advance_refused(uintptr_t dbm, uintptr_t caller, const std::function<bool()> &again)
@@ -2107,6 +2172,37 @@ void Live::on_string_guard(int32_t num, const char *callers)
          " that cannot be copied; an empty one stands in" +
          (callers && *callers ? std::string("; called from") + callers : std::string()) +
          (n == TRACK_GUARD_LOGGED ? " (not logged again)" : ""));
+}
+
+bool Live::on_preseason_settings(uintptr_t dbm, uintptr_t settings)
+{
+    auto say = [&](const std::string &s) {
+        if (log_)
+            log_("career.season_rollover: " + s);
+    };
+    if (season_rollover_off(std::getenv("SWOFTY_F1M_SEASON_ROLLOVER")))
+        return say("off (SWOFTY_F1M_SEASON_ROLLOVER); nothing changed"), false;
+    uintptr_t get = row("career.season_rollover.current_season"), ret = 0;
+    int64_t season = 0;
+    if (!p_ || !get || !p_->call(get, reinterpret_cast<uintptr_t>(&season), dbm, 0, &ret))
+        return say("the current season could not be read; nothing changed"), false;
+    if (!season_before_game(season))
+        return false;
+    int64_t first = 0, none = 0;
+    uintptr_t at = settings + SETTINGS_FIRST_SEASON;
+    if (!p_->read(at, &first, sizeof first) || first != GAME_FIRST_SEASON || !p_->write(at, &none, sizeof none))
+        return say("the game's first season is not where it was; nothing changed"), false;
+    say("pre-season start of a career in season " + std::to_string(season) +
+        ": the game's first season (2024) is set aside, so the season changes");
+    return true;
+}
+
+bool Live::on_preseason_sponsors(const Preseason &run, uintptr_t dbm, bool flag)
+{
+    bool keep = keep_first_season_flag(run, dbm, flag);
+    if (keep != flag && log_)
+        log_("career.season_rollover: sponsor packages are made for the custom team too, as in any later season");
+    return keep;
 }
 
 void Live::on_heap_guard(uintptr_t site, int kind)

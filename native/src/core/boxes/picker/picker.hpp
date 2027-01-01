@@ -22,6 +22,10 @@
 #include "core/boxes/era/replay_load_note.hpp"
 #include "core/boxes/era_logic.hpp"
 
+namespace swofty_core::apply::content {
+struct PointsBox;
+}
+
 namespace era_picker {
 
 namespace mem = swofty::mem;
@@ -287,6 +291,8 @@ void apply_box_options(const char *list);
 void apply_grid(const RuleTarget &t, const char *list);
 void apply_quali_tyres(const RuleTarget &t, const char *list);
 void apply_points(const RuleTarget &t, const char *list);
+// The parsed preset the boot apply added for a box's rules.points; null when the game holds none like it.
+const uint8_t *parsed_points_preset(const swofty_core::apply::content::PointsBox &box);
 void apply_tyre_change(const RuleTarget &t, const char *list);
 void put_back_drs();
 
@@ -303,6 +309,7 @@ std::string mode_label(uintptr_t ctx);
 void apply_career_rules();
 runtime::standings_recount::Rules career_rules_before_standings(const char *what, bool season_changed);
 bool career_points_in();
+void career_season_points(size_t season, size_t current, void (*rebuild)(void *), void *arg);
 void put_back_career_rules(const char *why);
 void forget_career_rules();
 void put_back_failed(const Narrowed &n);

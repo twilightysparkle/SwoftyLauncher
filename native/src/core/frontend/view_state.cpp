@@ -17,6 +17,7 @@
 #include "core/frontend/viewport_camera_logic.hpp"
 #include "core/frontend/view_flow_logic.hpp"
 #include "core/frontend/view_camera_catalog.hpp"
+#include "core/frontend/view_eye_logic.hpp"
 
 namespace frontend::view {
 
@@ -59,6 +60,10 @@ const runtime::Sig S_VIEWPORT_OWNER{
     0,
     3,
     7};
+
+// Ui_Camera_ProjectPointToClip takes the views' blocks through this lea.
+const runtime::Sig S_VIEW_BLOCKS{
+    "g_Ui_Camera_ViewBlocks", "89 DB 48 69 CB 50 01 00 00 4C 8D 35", 0x6043d20, runtime::Sig::riprel, 9, 12, 7};
 
 const char *const CAMERA_NAMES[8] = {"wing",   "nose_cam",      "nose_cam_alt", "cockpit_cam",
                                      "tv_pod", "tv_pod_offset", "near_chase",   "far_chase"};
@@ -477,3 +482,10 @@ void load_trackside_cameras(std::string_view track) { view_state.load_trackside_
 }
 
 extern "C" __declspec(dllexport) uint32_t SwoftyCorePauseReasons(void) { return frontend::view::pause_reasons(); }
+
+extern "C" __declspec(dllexport) int SwoftyCoreViewEye(uint32_t view, float *out)
+{
+    static const uintptr_t blocks = runtime::find(frontend::view::S_VIEW_BLOCKS, "view eye", "view");
+    return frontend::view::view_eye([](uint64_t at, float (&to)[4]) { return swofty::mem::read(static_cast<uintptr_t>(at), to); },
+                                    blocks, view, out);
+}

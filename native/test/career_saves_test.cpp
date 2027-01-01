@@ -6,6 +6,7 @@
 #include "core/career/career_saves_logic.hpp"
 #include "core/career/grid_needs_logic.hpp"
 #include "core/career/save_splice_logic.hpp"
+#include "core/career/slot_weekends_logic.hpp"
 #include "core/career/sponsor_codes_logic.hpp"
 
 #include <swofty/fake_saves.hpp>
@@ -911,6 +912,8 @@ static void saving_reads_no_calendar()
     };
     expect(!source.empty(), "career_saves.cpp is there to read");
     std::string saving = body("void career_saves_saving()"), loaded = body("int on_loaded(");
+    expect(body("void note_slot_weekends(").find("|| host_row_ids())") != std::string::npos,
+           "slot dates are not counted with a room host's row ids");
     expect(loaded.find("calendar_owners()") != std::string::npos, "a career's calendar is read when it loads");
     expect(!saving.empty() && saving.find("calendar_") == std::string::npos, "and not while it saves");
     std::string sponsors = body("bool loaded_sponsors(");
@@ -1010,6 +1013,106 @@ static void mid_session_loads()
            "and so does one that does not read whole");
 }
 
+static void slot_weekends()
+{
+    namespace sw = career::slot_weekends;
+    namespace ch = career::calendar_hash;
+    using Bytes = std::vector<uint8_t>;
+    auto put = [](Bytes &b, uint64_t v, int n) {
+        for (int i = 0; i < n; i++)
+            b.push_back(uint8_t(v >> (8 * i)));
+    };
+    auto value = [&](const char (&type)[5], uint64_t v, int n) {
+        Bytes b;
+        put(b, career::bag_scan::fourcc(type), 4);
+        put(b, v, n);
+        return b;
+    };
+    auto body = [&](const std::vector<std::pair<std::string, Bytes>> &entries) {
+        Bytes b;
+        put(b, 1, 8);
+        put(b, entries.size(), 8);
+        for (const auto &[key, typed] : entries) {
+            b.push_back(uint8_t(key.size()));
+            b.insert(b.end(), key.begin(), key.end());
+            b.insert(b.end(), typed.begin(), typed.end());
+        }
+        return b;
+    };
+    auto bag = [&](const std::vector<std::pair<std::string, Bytes>> &entries) {
+        Bytes b;
+        put(b, career::bag_scan::PBAG, 4);
+        Bytes inner = body(entries);
+        b.insert(b.end(), inner.begin(), inner.end());
+        return b;
+    };
+    auto list = [&](const std::vector<Bytes> &items) {
+        Bytes b;
+        put(b, career::bag_scan::fourcc("plst"), 4);
+        put(b, 1, 8);
+        put(b, items.size(), 8);
+        for (const Bytes &item : items)
+            b.insert(b.end(), item.begin(), item.end());
+        return b;
+    };
+    auto activity = [&](uint16_t stat, const char *label) {
+        return bag({{"stat", value("ui16", stat, 2)}, {"number", value("ui32", ch::name_hash(label), 4)}});
+    };
+
+    const ch::Rows rows{{0, {"austria"}}, {6, {"melbourne"}}};
+    const sw::Keys keys = sw::keys_of(rows);
+    const Bytes driver = list({activity(0, "austria"), activity(6, "melbourne"), activity(90, "filming_day")});
+    const Bytes data = body({{"drivers", list({bag({{"a", driver}}), bag({{"a", driver}})})},
+                             {"track", value("ui32", ch::name_hash("austria"), 4)},
+                             {"apart", bag({{"stat", value("ui16", 6, 2)}})},
+                             {"other", activity(6, "austria")}});
+    expect(sw::count(data.data(), data.size(), keys) == std::optional<size_t>(2),
+           "slot data: each race weekend once, a lone hash, stat id or wrong pair is none");
+    expect(sw::count(data.data(), data.size() - 1, keys) == std::nullopt, "slot data: a cut bag is not read");
+    const Bytes none = body({{"drivers", list({})}});
+    expect(sw::count(none.data(), none.size(), keys) == std::optional<size_t>(0), "slot data: none");
+
+    sw::Counts counts;
+    expect(counts.of("k", data.data(), data.size(), keys) == std::optional<size_t>(2) && counts.walked == 1,
+           "counts: first read");
+    expect(counts.of("k", data.data(), data.size(), keys) == std::optional<size_t>(2) && counts.walked == 1,
+           "counts: the same bytes are not walked again");
+    Bytes other = data;
+    other.back() ^= 1;
+    counts.of("k", other.data(), other.size(), keys);
+    expect(counts.walked == 2, "counts: changed bytes of the same size are walked");
+    expect(counts.of("k", other.data(), other.size(), sw::Keys{}) == std::optional<size_t>(0) && counts.walked == 3,
+           "counts: other rows are walked");
+
+    bool said_time = false;
+    expect(sw::say_time(1, said_time) && !sw::say_time(19, said_time) && sw::say_time(21, said_time),
+           "count time: once, then only when slow");
+
+    sw::Tracker t;
+    auto said = [](const std::vector<std::string> &lines, const char *what) {
+        for (const std::string &l : lines)
+            if (l.find(what) != std::string::npos)
+                return true;
+        return false;
+    };
+    auto lines = t.note({{"k", "slot one", 17}, {"e", "slot two", 0}}, true);
+    expect(lines.size() == 2 && said(lines, "slot one: 17 race weekend(s) in its save data at profile load"),
+           "dates log: every slot at the first load");
+    expect(t.note({{"k", "slot one", 17}, {"e", "slot two", 0}}, false).empty(), "dates log: nothing changed, nothing said");
+    lines = t.note({{"k", "slot one", 0}, {"e", "slot two", 0}}, false);
+    expect(lines.size() == 2 && said(lines, sw::LOST) && said(lines, "it had 17 at the profile load"),
+           "dates log: a save that loses them all warns");
+    expect(t.note({{"k", "slot one", 0}}, false).empty(), "dates log: one warning");
+    lines = t.note({{"k", "slot one", 0}, {"e", "slot two", 0}}, true);
+    expect(lines.size() == 2 && !said(lines, sw::LOST), "dates log: a load that reads none says so, with no warning");
+    expect(!said(t.note({{"k", "slot one", 0}}, false), sw::LOST), "dates log: none at the load, no warning");
+    lines = t.note({{"n", "slot new", 5}}, false);
+    expect(lines.size() == 1 && !said(lines, sw::LOST), "dates log: a career made in this session");
+    expect(said(t.note({{"n", "slot new", 0}}, false), sw::LOST), "dates log: its dates lost later warn too");
+    expect(said(t.note({{"u", "slot odd", std::nullopt}}, true), "did not read"), "dates log: unread data is said");
+    expect(!said(t.note({{"u", "slot odd", 0}}, false), sw::LOST), "dates log: unread at load is no count");
+}
+
 int main()
 {
     index_model();
@@ -1022,6 +1125,7 @@ int main()
     data_files();
     sdk_over_fake();
     calendar_hash();
+    slot_weekends();
     calendar_needs();
     calendar_walk();
     look_walk();

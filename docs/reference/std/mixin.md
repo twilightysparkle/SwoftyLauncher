@@ -132,7 +132,7 @@ Each macro takes a binding name from `swofty::game` and opens your handler's bod
 SWOFTY_WRAP(target, R, params...)                        // func: wraps the function; R and params match target_t
 SWOFTY_WRAP_PRIORITY(prio, target, R, params...)         // the same, with a priority
 SWOFTY_OVERWRITE(prio, target, R, params...)             // func: a wrap that replaces the function and does not call orig
-SWOFTY_SITE(target, param)                               // site: runs at the instruction with the registers, as swofty::Context &
+SWOFTY_SITE(target, param)                               // site or call: runs at the instruction with the registers, as swofty::Context &
 SWOFTY_SITE_PRIORITY(prio, target, param)                // the same, with a priority
 SWOFTY_VTABLE(target, slot, R, params...)                // vtable: replaces one slot; slot is below the binding's slots
 SWOFTY_VTABLE_PRIORITY(prio, target, slot, R, params...) // the same, with a priority

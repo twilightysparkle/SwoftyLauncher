@@ -2,6 +2,7 @@
 #include "core/guards/guard.hpp"
 
 #include "core/boxes/picker/career_season.hpp"
+#include "core/boxes/picker/season_points_logic.hpp"
 #include "core/runtime/runtime.hpp"
 
 #include "core/apply/content/appliers.hpp"
@@ -14,6 +15,7 @@
 #include <atomic>
 #include <cstdio>
 #include <cstring>
+#include <set>
 
 // Career season rules (docs/std/systems/career.md#the-season-s-rules): a Driver Career or My Team session load, or one of
 // an online career in a room whose addon set is known (season_rules_run), puts the box rules of the career's season
@@ -217,6 +219,75 @@ runtime::standings_recount::Rules career_rules_before_standings(const char *what
     return career_rebuild::counted(rules().rebuild(game, g.owns_lock(), season_changed, what));
 }
 
+namespace {
+
+std::set<std::string> &said_season_points()
+{
+    static std::set<std::string> said;
+    return said;
+}
+
+void restore_season_points(void *held) { static_cast<season_points::Swaps *>(held)->restore(); }
+
+// Puts season `season`'s own box points into the current setup mode's race sessions, when it has them and they differ.
+void take_season_points(size_t season, size_t current, season_points::Swaps &held)
+{
+    namespace content = swofty_core::apply::content;
+    std::unique_lock<std::mutex> g(hold.lock, std::try_to_lock);
+    if (!g.owns_lock())
+        return;
+    const uintptr_t ctx = current_mode_context();
+    const career_rebuild::Gate gate = Game{ctx}.gate();
+    if (!gate.career || gate.off)
+        return;
+    const int past = season < current ? runtime::career_season_year(int(season)) : 0;
+    std::string host;
+    uint8_t *mode = past ? current_setup_mode(ctx, host) : nullptr;
+    if (!mode)
+        return;
+    swofty_core::registry::Context c = swofty_core::apply::scheduler().context();
+    c.year = past;
+    c.has_year = true;
+    const content::CareerBox box = content::career_box_now(c, false);
+    if (box.package.empty() || std::find(box.runs.begin(), box.runs.end(), "points") == box.runs.end())
+        return;
+    const auto points = content::points_for_box(box.entrant_list, host.empty() ? "swofty_f1" : host);
+    const uint8_t *preset = points.found ? parsed_points_preset(points) : nullptr;
+    if (!preset)
+        return;
+    logic::Readable ok = [](const void *p, size_t n) { return mem::readable(p, n); };
+    const bool sprint_weekends =
+        logic::sprint_weekends_run(swofty_core::guards::env_on("SWOFTY_SPRINT_WEEKEND_POINTS"), runtime::online_career_in_room());
+    for (uint64_t *s : logic::race_sessions(ok, mode, sprint_weekends))
+        held.swap(s, reinterpret_cast<uint64_t>(preset));
+    if (held.size() && said_season_points().insert(std::to_string(past) + " " + points.id).second)
+        swofty::log("[career-rules] career season %d: its standings count with box %s's rules.points %s, not the current "
+                    "season's; %zu race session(s), put back after",
+                    past, box.entrant_list.c_str(), points.id.c_str(), held.size());
+}
+
+bool season_points_on()
+{
+    static const bool on = [] {
+        char v[16];
+        if (!swofty_core::guards::env_off("SWOFTY_SEASON_POINTS", v))
+            return true;
+        swofty::log("[career-rules] off (SWOFTY_SEASON_POINTS=%s): finished seasons count with the current season's points", v);
+        return false;
+    }();
+    return on;
+}
+
+}
+
+void career_season_points(size_t season, size_t current, void (*rebuild)(void *), void *arg)
+{
+    season_points::Swaps held;
+    if (season < current && season_points_on())
+        take_season_points(season, current, held);
+    season_points::restoring(rebuild, arg, restore_season_points, &held);
+}
+
 bool career_points_in()
 {
     std::unique_lock<std::mutex> g(hold.lock, std::try_to_lock);
@@ -231,6 +302,7 @@ void put_back_career_rules(const char *why)
     std::lock_guard<std::mutex> g(hold.lock);
     if (rules().unload())
         put_back_season(why);
+    said_season_points().clear();
     wrote_points = false;
 }
 
@@ -248,6 +320,11 @@ standings_recount::Rules era_career_standings_rebuild(const char *what, bool sea
 }
 
 bool era_career_points_in() { return era_picker::career_points_in(); }
+
+void era_career_season_points(size_t season, size_t current, void (*rebuild)(void *), void *arg)
+{
+    era_picker::career_season_points(season, current, rebuild, arg);
+}
 
 bool era_career_points_written() { return era_picker::wrote_points.load(std::memory_order_relaxed); }
 

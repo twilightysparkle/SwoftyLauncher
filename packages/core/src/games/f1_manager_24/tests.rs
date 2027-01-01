@@ -2900,7 +2900,8 @@ fn a_placed_build_arms_the_track_guard_by_itself_and_warns_on_an_exe_it_does_not
             "track.entry",
             "track.fallback",
             "career.advance_lock",
-            "string.guard"
+            "string.guard",
+            "career.season_rollover"
         ]
     );
     assert_eq!(
@@ -2909,6 +2910,7 @@ fn a_placed_build_arms_the_track_guard_by_itself_and_warns_on_an_exe_it_does_not
             "swofty.advance-lock",
             "swofty.career-guard",
             "swofty.heap-guard",
+            "swofty.season-rollover",
             "swofty.sql-guard",
             "swofty.string-guard",
             "swofty.track-entry",
@@ -2943,7 +2945,8 @@ fn a_placed_build_arms_the_track_guard_by_itself_and_warns_on_an_exe_it_does_not
             "track.entry",
             "track.fallback",
             "career.advance_lock",
-            "string.guard"
+            "string.guard",
+            "career.season_rollover"
         ]
     );
 

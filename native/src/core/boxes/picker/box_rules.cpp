@@ -233,6 +233,18 @@ void apply_quali_tyres(const RuleTarget &t, const char *list)
     runtime::quali_tyres_box(box.mask, box.mask ? t.prefix + box.line : std::string());
 }
 
+const uint8_t *parsed_points_preset(const swofty_core::apply::content::PointsBox &box)
+{
+    logic::Readable ok = [](const void *p, size_t n) { return mem::readable(p, n); };
+    uintptr_t slot = swofty::api ? swofty::api->resolve("g_Game_Scenarios") : 0;
+    const uint8_t *scenarios = nullptr, *begin = nullptr, *end = nullptr;
+    logic::peek(ok, reinterpret_cast<const void *>(slot), 0, scenarios);
+    logic::peek(ok, scenarios, logic::SCENARIOS_PRESETS_BEGIN, begin);
+    logic::peek(ok, scenarios, logic::SCENARIOS_PRESETS_END, end);
+    logic::PointsWant want{box.full, box.reduced, box.bonus, box.rule};
+    return logic::find_points_preset(ok, begin, end, want);
+}
+
 // Points per box: the race sessions of every target mode point at the preset the boot apply added for the pressed
 // box's rules.points, found among the parsed presets by its points; a box without the rule puts the game's back.
 void apply_points(const RuleTarget &t, const char *list)
@@ -244,13 +256,7 @@ void apply_points(const RuleTarget &t, const char *list)
         return;
     }
     logic::Readable ok = [](const void *p, size_t n) { return mem::readable(p, n); };
-    uintptr_t slot = swofty::api ? swofty::api->resolve("g_Game_Scenarios") : 0;
-    const uint8_t *scenarios = nullptr, *begin = nullptr, *end = nullptr;
-    logic::peek(ok, reinterpret_cast<const void *>(slot), 0, scenarios);
-    logic::peek(ok, scenarios, logic::SCENARIOS_PRESETS_BEGIN, begin);
-    logic::peek(ok, scenarios, logic::SCENARIOS_PRESETS_END, end);
-    logic::PointsWant want{box.full, box.reduced, box.bonus, box.rule};
-    const uint8_t *preset = logic::find_points_preset(ok, begin, end, want);
+    const uint8_t *preset = parsed_points_preset(box);
     if (!preset) {
         box_rules.points.put_back();
         box_rules.points_log.say(t.prefix + box.line + "; not applied (preset " + box.label +

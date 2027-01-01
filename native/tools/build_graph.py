@@ -29,6 +29,7 @@ SEH_SOURCES = {
     'src/core/hooks/guard.cpp': ['-I$sdk'],
     'src/core/diagnostics/crash/stall_walk.cpp': [],
     'src/core/diagnostics/perf/pdh.cpp': ['-I$sdk'],
+    'src/core/boxes/picker/season_points_seh.cpp': [],
     'src/core/diagnostics/session_freeze_step.cpp': [],
     'src/core/render/d3d12/window_wait_leave.cpp': [],
 }

@@ -97,10 +97,11 @@ bool cut(const f1m::Reentry &in, const char *hook) { return f1m::reentry_cut(in,
 
 safetyhook::InlineHook g_engine_tick, g_race_tick, g_sim_step, g_car_update, g_push, g_race_event, g_practice, g_grid,
     g_registrar, g_advance, g_day_end, g_can_advance, g_advance_days, g_stage, g_ai_setup, g_track_entry, g_track_fallback_data,
-    g_track_fallback_autogen, g_car_setup, g_string_guard;
+    g_track_fallback_autogen, g_car_setup, g_string_guard, g_preseason;
 std::vector<safetyhook::Allocation> g_relays;
 uintptr_t g_controller_leaf = 0, g_first_tyre = 0, g_practice_setup = 0, g_release_card = 0, g_ers_limit = 0, g_warned_limit = 0,
-          g_team_filter = 0, g_team_build = 0, g_team_copy = 0, g_tryload = 0;
+          g_team_filter = 0, g_team_build = 0, g_team_copy = 0, g_tryload = 0, g_preseason_settings = 0, g_preseason_sponsors = 0;
+thread_local f1m::Preseason t_preseason;
 
 struct EngineTickTag;
 struct RaceTickTag;
@@ -302,6 +303,27 @@ uintptr_t team_row_copy(void *to, const void *from)
     }
     f1m::live().on_team_row_found(reinterpret_cast<uintptr_t>(to));
     return reinterpret_cast<uintptr_t (*)(void *, const void *)>(g_team_copy)(to, from);
+}
+
+uintptr_t preseason_start(uintptr_t dbm, uintptr_t b, uintptr_t c)
+{
+    f1m::PreseasonScope run(t_preseason, dbm);
+    return g_preseason.call<uintptr_t>(dbm, b, c);
+}
+
+uintptr_t preseason_settings(uintptr_t out, uintptr_t b, uintptr_t c, uintptr_t d)
+{
+    auto r = reinterpret_cast<uintptr_t (*)(uintptr_t, uintptr_t, uintptr_t, uintptr_t)>(g_preseason_settings)(out, b, c, d);
+    if (t_preseason.dbm)
+        t_preseason.earlier = f1m::live().on_preseason_settings(t_preseason.dbm, out);
+    return r;
+}
+
+uintptr_t preseason_sponsors(uintptr_t dbm, uintptr_t flag)
+{
+    if (!f1m::live().on_preseason_sponsors(t_preseason, dbm, (flag & 0xff) != 0))
+        flag = 0;
+    return reinterpret_cast<uintptr_t (*)(uintptr_t, uintptr_t)>(g_preseason_sponsors)(dbm, flag);
 }
 
 // GetTeamData's fill of the FTeamData (the out) from the team row and the season; skipped for a row the getter found no
@@ -664,6 +686,15 @@ public:
             return inline_hook(g_day_end, at, reinterpret_cast<void *>(&day_end));
         case f1m::Hook::can_advance_day:
             return inline_hook(g_can_advance, at, reinterpret_cast<void *>(&can_advance_day));
+        case f1m::Hook::preseason_start:
+            return inline_hook(g_preseason, at, reinterpret_cast<void *>(&preseason_start));
+        case f1m::Hook::preseason_settings:
+            g_preseason_settings = target;
+            return redirect(at, 1, 5, reinterpret_cast<void *>(&preseason_settings));
+        case f1m::Hook::preseason_sponsors:
+        case f1m::Hook::preseason_sponsors_quiet:
+            g_preseason_sponsors = target;
+            return redirect(at, 1, 5, reinterpret_cast<void *>(&preseason_sponsors));
         case f1m::Hook::controller_for:
             g_controller_leaf = target;
             return redirect(at, 1, 5, reinterpret_cast<void *>(&controller_for));

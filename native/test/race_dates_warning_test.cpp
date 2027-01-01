@@ -176,6 +176,22 @@ static void a_year_late()
     warns(dates(32, 0, 0, 32), weekend(1, 26, hc::WEEKEND_IN_PROGRESS), Kind::no_dates, 0, "round 1 opened without one", 3, 2);
 }
 
+static void all_lost()
+{
+    warns(dates(0, 0, 0), weekend(1, 24, hc::WEEKEND_IN_PROGRESS), Kind::lost, 0,
+          "every race weekend gone and no round to go back to", 1, 0);
+    warns(dates(0, 0, 0), weekend(2, 17, hc::WEEKEND_NOT_STARTED), Kind::lost, 1, "every race weekend gone mid season");
+    expect(rw::judge(dates(0, 0, 0), weekend(2, 17, hc::WEEKEND_NOT_STARTED), 0, 0).wiped &&
+               rw::judge(dates(0, 0, 0), weekend(21, 22, hc::WEEKEND_IN_PROGRESS), 5, 4).wiped,
+           "an empty calendar is told at once, with either text");
+    expect(!rw::judge(dates(20, 20, 0), weekend(20, 22, hc::WEEKEND_COMPLETE), 4, 4).wiped, "dates run out are not");
+    silent(dates(0, 0, 0), weekend(24, 24, hc::WEEKEND_COMPLETE), "the end of a season");
+    silent(dates(0, 0, 0), weekend(1, 24, hc::WEEKEND_NOT_STARTED), "a new season not written yet");
+    hc::RaceDates unread = dates(0, 0, 0);
+    unread.unknown = 1;
+    silent(unread, weekend(2, 17, hc::WEEKEND_NOT_STARTED), "a calendar that does not read");
+}
+
 static void two_players()
 {
     rw::Warning w = rw::judge(dates(20, 5, 15), weekend(5, 22, hc::WEEKEND_COMPLETE), 4, 4, false);
@@ -320,6 +336,13 @@ static void texts()
             expect((t.body != rw::text(w, "eng").body) == own, "its language is " + std::string(own ? "its own" : "English"));
         }
     }
+    w.kind = Kind::lost;
+    for (const char *code : {"ger", "spa", "bra", "kor", "rus", "zhs", "eng"}) {
+        rw::Text t = rw::text(w, code);
+        expect(t.body.find("13") != std::string::npos && t.body.find('{') == std::string::npos &&
+                   t.body.find("Career Saves") != std::string::npos && t.body.size() < 4000,
+               "lost race dates send the player to the saves: " + t.body);
+    }
     expect(rw::text(rw::Warning{}, "eng").body.empty(), "nothing to say has no text");
     expect(&rw::words("a m") == &rw::words("eng") && &rw::words("pa ") == &rw::words("eng"), "a code is matched whole");
 }
@@ -334,6 +357,7 @@ int main()
     race_day();
     leftover_dates();
     a_year_late();
+    all_lost();
     two_players();
     my_team();
     popup();

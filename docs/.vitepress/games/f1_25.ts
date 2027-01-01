@@ -452,6 +452,7 @@ export default {
                     { text: "Rendered videos", link: "/reference/std/render", icon: "file" },
                     { text: "Telemetry", link: "/reference/std/telemetry", icon: "file" },
                     { text: "Live state", link: "/reference/std/live", icon: "file" },
+                    { text: "Camera projection", link: "/reference/std/camera", icon: "file" },
                     { text: "Pit lane", link: "/reference/std/pitlane", icon: "file" },
                     { text: "Pit stops", link: "/reference/std/pit-stops", icon: "file" },
                     { text: "Tyre damage", link: "/reference/std/tyre-damage", icon: "file" },

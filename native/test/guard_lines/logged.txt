@@ -257,6 +257,10 @@
 [guard] weekends: track id %u has no record (%s, record 0x%llx, node 0x%llx, %llu tracks); the round shows no track
 [career] weekends track guard off: site_Career_WeekendsTrackRecordLoad is not resolved in this build
 
+[log career/team_activity_guard.cpp]
+[career] team activity: the activity calendar has no end block, so its animation is skipped instead of faulting. The career's calendar may have no race weekends left, which this does not repair (see the [career] race dates line)
+[career] team activity guard off: %s is not the code it reads
+
 [log career/team_move_sort_guard.cpp]
 [career] %s
 [career] team-move sort guard off (SWOFTY_TEAM_MOVE_SORT_GUARD=%s)
@@ -583,6 +587,9 @@
 [log session/audio_zone_guard.cpp]
 [session] track audio guard: a track line has no zone entries (line 0 holds %llu, line 1 holds %llu); the track audio step that would divide by zero is skipped
 [session] track audio guard off: this build does not resolve the track audio update
+
+[log session/car_engine_guard.cpp]
+[session] car engine: vehicle '%s' (addon %s) needs engine '%s', which has no entrants.engines row with a stat_id (the addon or the engine is switched off); it runs with the stock '%s' engine's stat id%s. A career reads the supplier from the car, so its own engine comes back with it; engine upgrade progress made meanwhile may be affected%s
 
 [log session/camera_target_key_guard.cpp]
 [camera] a camera event handler (%c) found a target table entry with no key, as happens right after a session ends; the entry is read as having no entity instead of faulting%s

@@ -305,6 +305,12 @@ void season_start(const sn::Moment &m)
         swofty_core::apply::moments::career_dated(m.year, m.index);
 }
 
+void note_reported(const sn::Season &s, const sn::Moment &m)
+{
+    if (m.dated && sn::owner_reports(s))
+        runtime::career_saves_season_reported(s.career, m.index, m.year);
+}
+
 snap::format::Freeze freeze_of(const std::string &data_group)
 {
     reg::Store &st = reg::store();
@@ -364,6 +370,7 @@ int on_hub(void *, SwoftyHookCall *)
         m = the_clock.hub(s, map);
     }
     say(m.lines);
+    note_reported(s, m);
     season_start(m);
     if (s.data_only)
         runtime::career_calendar_apply(s.data_group, "Team HQ");
@@ -618,6 +625,14 @@ std::string snapshots_career_id(const char *key)
 
 std::string snapshots_career_now() { return facts_career(); }
 
+int career_season_year(int index)
+{
+    sn::Season s = season_now(false);
+    if (sn::owner_reports(s))
+        return sn::season_year(s, {}, index, career_saves_season_year(s.career, index));
+    return sn::season_year(s, sn::year_map(reg::store(), s.data_group), index, 0);
+}
+
 int snapshots_report_season(const std::string &caller, int year, int season_index)
 {
     if (!the_book) {
@@ -636,6 +651,7 @@ int snapshots_report_season(const std::string &caller, int year, int season_inde
         r = the_clock.report(caller, s, year, map, m);
     }
     say(m.lines);
+    note_reported(s, m);
     season_start(m);
     return r == sn::Report::ok        ? int(SWOFTY_ASSET_OK)
            : r == sn::Report::late    ? int(SWOFTY_ASSET_LATE)

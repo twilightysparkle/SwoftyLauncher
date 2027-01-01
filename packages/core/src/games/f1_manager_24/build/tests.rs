@@ -3778,7 +3778,7 @@ fn amd_problems(name: &str, source: &str, aliases: Option<&[(&str, &str)]>) -> V
     problems
 }
 
-const CORE_ALIASES: &[(&str, &str)] = &[("options", "optionRows")];
+const CORE_ALIASES: &[(&str, &str)] = &[("options", "optionRows"), ("continue", "continueLog")];
 
 fn core_modules() -> Vec<(String, String)> {
     let core = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../games/f1_manager_24/core");

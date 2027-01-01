@@ -149,6 +149,18 @@ impl Launching {
         play_checks::fresh_left_out_db(last.as_ref(), launch.at)
     }
 
+    /// The cars whose engine is missing in the build this launch made, once the game shows up, unless the player was
+    /// already told.
+    pub(crate) fn missing_engines_warning(&mut self, store: &Store) -> Option<String> {
+        let launch = self
+            .launch
+            .as_mut()
+            .filter(|l| l.saw_game && !l.engines_checked)?;
+        launch.engines_checked = true;
+        let last = swofty_core::profile::conflicts::last(store, &launch.profile);
+        play_checks::fresh_missing_engines(store, &launch.profile, last.as_ref(), launch.at)
+    }
+
     /// The teams newly on a standard car, once the game shows up.
     pub(crate) fn stock_cars_warning(&mut self, store: &Store, game: &std::path::Path) -> Option<String> {
         let launch = self

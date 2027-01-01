@@ -448,6 +448,26 @@
   "career.table_notice": {
    "match": "0x141f47bcd",
    "target": "0x141f2d980"
+  },
+  "career.season_rollover.preseason": {
+   "match": "0x141ff24d0",
+   "target": "0x141ff24d0"
+  },
+  "career.season_rollover.settings_call": {
+   "match": "0x141ff255a",
+   "target": "0x141f0a6e0"
+  },
+  "career.season_rollover.current_season": {
+   "match": "0x141ff2816",
+   "target": "0x141f724c0"
+  },
+  "career.season_rollover.sponsor_reset": {
+   "match": "0x141ff282e",
+   "target": "0x14201a240"
+  },
+  "career.season_rollover.sponsor_reset_quiet": {
+   "match": "0x141ff2858",
+   "target": "0x14201a240"
   }
  },
  "unresolvable": {
@@ -606,6 +626,7 @@
   "race.puppet.weather": false,
   "race.puppet.tyres": false,
   "race.puppet.stints": false,
-  "race.puppet.restart_camera": false
+  "race.puppet.restart_camera": false,
+  "career.season_rollover": true
  }
 }

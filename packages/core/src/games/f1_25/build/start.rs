@@ -166,6 +166,7 @@ pub(super) fn report(run: Run) -> Report {
         waits: Vec::new(),
         missing_entrants: Vec::new(),
         hud_editor: None,
+        missing_engines: Vec::new(),
     }
 }
 

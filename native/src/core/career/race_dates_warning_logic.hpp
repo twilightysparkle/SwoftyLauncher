@@ -21,7 +21,10 @@
 // that count can be one too high, so judge waits until those days are over. It also says nothing when a figure it needs
 // did not read, or for a round in progress in this season with no date of its own. At the end of a year the championship
 // is a season ahead of the calendar until the next year begins, so round 1 not started a season ahead says nothing. A new
-// season whose calendar has no race weekend at all yet says nothing either. Career Mode Editor doesn't edit the rounds of
+// season whose calendar has no race weekend at all yet says nothing either. Otherwise a calendar with no race weekend
+// while rounds are left (wiped) is told at once. When its season is not ahead of the championship's the dates were lost
+// (lost). When the clock ran on into the next year, gone still names the round to go back to, and lost is said only when
+// there is none. Career Mode Editor doesn't edit the rounds of
 // a career with two players or of My Team, so without editor nobody is sent to the repair. unsure marks a shortage left
 // unsaid, which doesn't forget what the player was told before.
 //
@@ -34,13 +37,15 @@
 
 namespace runtime::race_dates_warning {
 
-enum class Kind { none, repair, ask, gone, no_dates };
+enum class Kind { none, repair, ask, gone, no_dates, lost };
 
 struct Warning {
     Kind kind = Kind::none;
     uint32_t last = 0, rounds = 0;
     size_t without = 0;
     bool unsure = false;
+    // The calendar has no race weekend at all while rounds are left, which is told at once.
+    bool wiped = false;
 
     bool operator==(const Warning &) const = default;
 };
@@ -55,6 +60,16 @@ inline Warning judge(const hub_calendar::RaceDates &d, const hub_calendar::Weeke
     bool fresh = w.round == 1 && w.progress == hc::WEEKEND_NOT_STARTED;
     if (fresh && (championship == int(season) + 1 || !d.weekends))
         return {};
+    const bool wiped = !d.weekends && hc::rounds_left(w);
+    if (wiped && championship >= int(season)) {
+        Warning out;
+        out.kind = Kind::lost;
+        out.wiped = true;
+        out.rounds = w.rounds;
+        out.without = hc::rounds_left(w);
+        out.last = w.rounds - uint32_t(std::min<size_t>(out.without, w.rounds));
+        return out;
+    }
     bool in_progress = w.progress == hc::WEEKEND_IN_PROGRESS, running = d.begun_today || d.waiting_today;
     bool stranded = in_progress && !w.complete && !running;
     size_t need = hc::rounds_left(w) + (stranded ? 1 : 0);
@@ -62,6 +77,7 @@ inline Warning judge(const hub_calendar::RaceDates &d, const hub_calendar::Weeke
     if (have >= need)
         return {};
     Warning out;
+    out.wiped = wiped;
     out.unsure = (w.progress == hc::WEEKEND_COMPLETE && d.begun_today) || (stranded && championship == int(season));
     if (out.unsure)
         return out;
@@ -69,7 +85,7 @@ inline Warning judge(const hub_calendar::RaceDates &d, const hub_calendar::Weeke
     out.rounds = w.rounds;
     out.last = w.rounds - uint32_t(std::min<size_t>(out.without, w.rounds));
     if (!out.last)
-        out.kind = Kind::no_dates;
+        out.kind = wiped ? Kind::lost : Kind::no_dates;
     else if (w.round > out.last || (w.round == out.last && w.progress == hc::WEEKEND_COMPLETE))
         out.kind = Kind::gone;
     else
@@ -88,6 +104,8 @@ inline const char *kind_name(Kind k)
         return "no date is left, an earlier save is needed";
     case Kind::no_dates:
         return "no round has a date";
+    case Kind::lost:
+        return "the calendar has no race weekend, an earlier version is needed";
     default:
         return "nothing to say";
     }
@@ -246,7 +264,7 @@ struct Text {
 };
 
 struct Words {
-    const char *languages, *title, *repair, *ask, *gone, *no_dates;
+    const char *languages, *title, *repair, *ask, *gone, *no_dates, *lost;
 };
 
 // The game's language codes, English last for every other one. The Career Mode Editor's button is English in all of them.
@@ -268,7 +286,12 @@ inline constexpr Words WORDS[] = {
      "Karriere.",
      "Keine der {rounds} Runden dieser Saison hat einen Renntermin, sie kann nicht gefahren werden. Rücke nicht weiter "
      "vor, bewahre eine Kopie deines Spielstands auf und bitte im Launcher über \"Logs senden\" um Hilfe. Wechsle das "
-     "Kalender-Add-on nicht mitten in einer Karriere."},
+     "Kalender-Add-on nicht mitten in einer Karriere.",
+     "Diese Karriere hat ihre Renntermine verloren: Noch zu fahrende Runden: {without} von {rounds}, Rennwochenenden im "
+     "Kalender: 0. Spiele nicht weiter: nicht im Kalender vorrücken und keine Teamaktivität wählen. Beende das Spiel, öffne im "
+     "Launcher Career Saves und stelle eine Version von vor dem Verlust wieder her. Die Vorschau der Wiederherstellung zeigt "
+     "vorher Saison und Runde jeder Karriere. Die Wiederherstellung setzt das ganze Profil zurück, also jede Karriere darin. Hat "
+     "keine Version die Termine, bewahre deinen Spielstand auf und drücke auf \"Logs senden\"."},
     {"spa mex", "Faltan fechas de carrera",
      "Rondas de esta temporada sin fecha de carrera: {without} de {rounds}. Según el calendario, la temporada se "
      "detendría más o menos después de la ronda {last}. Compruébalo antes de que termine la ronda {last}: quédate en "
@@ -286,7 +309,12 @@ inline constexpr Words WORDS[] = {
      "trayectoria.",
      "Ninguna de las {rounds} rondas de esta temporada tiene fecha de carrera, así que no se puede correr. No avances, "
      "guarda una copia de tu partida y pide ayuda con \"Enviar registros\" en el launcher. No cambies el complemento de "
-     "calendario en mitad de una trayectoria."},
+     "calendario en mitad de una trayectoria.",
+     "Esta trayectoria ha perdido sus fechas de carrera: rondas por disputar: {without} de {rounds}, fines de semana de carrera "
+     "en el calendario: 0. No sigas: no avances en el calendario ni elijas actividades de equipo. Cierra el juego, abre Career "
+     "Saves en el launcher y restaura una versión anterior a la pérdida. La vista previa de la restauración muestra antes la "
+     "temporada y la ronda de cada trayectoria. Restaurar repone el perfil entero, así que todas sus trayectorias retroceden. Si "
+     "ninguna versión tiene las fechas, guarda tu partida y pulsa \"Enviar registros\"."},
     {"bra", "Faltam datas de corrida",
      "Etapas desta temporada sem data de corrida: {without} de {rounds}. Pelo calendário, a temporada pararia mais ou "
      "menos depois da etapa {last}. Confira antes de a etapa {last} terminar: fique na sede da equipe e abra no launcher "
@@ -303,7 +331,12 @@ inline constexpr Words WORDS[] = {
      "etapa {last}. Lá esta mensagem dirá o que fazer. Não troque o complemento de calendário no meio de uma carreira.",
      "Nenhuma das {rounds} etapas desta temporada tem data de corrida, então ela não pode ser disputada. Não avance, "
      "guarde uma cópia do seu save e peça ajuda com \"Enviar logs\" no launcher. Não troque o complemento de calendário "
-     "no meio de uma carreira."},
+     "no meio de uma carreira.",
+     "Esta carreira perdeu as datas de corrida: etapas por correr: {without} de {rounds}, fins de semana de corrida no "
+     "calendário: 0. Não continue: não avance no calendário nem escolha atividades de equipe. Feche o jogo, abra Career Saves no "
+     "launcher e restaure uma versão de antes da perda. A prévia da restauração mostra antes a temporada e a etapa de cada "
+     "carreira. Restaurar repõe o perfil inteiro, então todas as carreiras dele voltam. Se nenhuma versão tiver as datas, guarde "
+     "seu save e use \"Enviar logs\"."},
     {"kor", "레이스 날짜 부족",
      "이번 시즌에서 레이스 날짜가 없는 라운드: {rounds}라운드 중 {without}개. 캘린더상 시즌이 "
      "{last}라운드 무렵 이후에 멈출 수 있습니다. {last}라운드가 끝나기 전에 확인하세요. 팀 "
@@ -323,7 +356,11 @@ inline constexpr Words WORDS[] = {
      "일을 알려 줍니다. 커리어 도중에는 캘린더 애드온을 바꾸지 마세요.",
      "이번 시즌의 {rounds}개 라운드 모두 레이스 날짜가 없어 시즌을 진행할 수 없습니다. 더 "
      "진행하지 말고 세이브 사본을 보관한 다음 런처의 \"로그 보내기\"로 도움을 요청하세요. "
-     "커리어 도중에는 캘린더 애드온을 바꾸지 마세요."},
+     "커리어 도중에는 캘린더 애드온을 바꾸지 마세요.",
+     "이 커리어의 레이스 날짜가 사라졌습니다. 남은 라운드: {rounds}라운드 중 {without}개, 캘린더의 레이스 주말: 0개. 더 진행하지 "
+     "마세요. 캘린더를 넘기거나 팀 활동을 고르지 마세요. 게임을 종료하고 런처에서 Career Saves를 열어 날짜가 사라지기 전의 "
+     "버전을 복원하세요. 복원 미리보기에서 각 커리어의 시즌과 라운드를 먼저 확인할 수 있습니다. 복원은 프로필 전체를 되돌리므로 "
+     "그 안의 모든 커리어가 함께 돌아갑니다. 날짜가 있는 버전이 없으면 세이브를 보관하고 \"로그 보내기\"를 누르세요."},
     {"rus", "Не хватает дат гонок",
      "Этапы этого сезона без даты гонки: {without} из {rounds}. По календарю "
      "сезон остановится примерно после этапа {last}. Проверьте это до "
@@ -350,7 +387,12 @@ inline constexpr Words WORDS[] = {
      "поэтому провести его нельзя. Не продвигайтесь дальше, сохраните "
      "копию своего сохранения и попросите помощи через \"Отправить "
      "журналы\" в лаунчере. Не меняйте дополнение с календарём в "
-     "середине карьеры."},
+     "середине карьеры.",
+     "Эта карьера потеряла даты гонок: осталось этапов: {without} из {rounds}, гоночных уик-эндов в календаре: 0. Не "
+     "продолжайте: не продвигайтесь по календарю и не выбирайте занятия команды. Закройте игру, откройте в лаунчере Career Saves "
+     "и восстановите версию, сделанную до потери дат. Предпросмотр восстановления заранее покажет сезон и этап каждой карьеры. "
+     "Восстановление возвращает весь профиль, то есть все карьеры в нём. Если ни в одной версии нет дат, сохраните своё "
+     "сохранение и нажмите \"Отправить журналы\"."},
     {"zhs", "缺少比赛日期",
      "本赛季没有比赛日期的轮次：共 {rounds} 轮中有 {without} 轮。按赛历，赛季大约会在第 "
      "{last} 轮之后停住。请在第 {last} 轮结束之前检查：停留在车队总部，在启动器中打开 "
@@ -366,7 +408,11 @@ inline constexpr Words WORDS[] = {
      "期，赛季无法从这里继续。请不要继续推进，改为载入第 {last} 轮比赛周末开始之前的存"
      "档。届时此消息会告诉你该怎么做。请不要在生涯中途更换赛历插件。",
      "本赛季的 {rounds} 轮都没有比赛日期，因此无法进行。请不要继续推进，保留一份存档副本"
-     "，并在启动器中通过“发送日志”寻求帮助。请不要在生涯中途更换赛历插件。"},
+     "，并在启动器中通过“发送日志”寻求帮助。请不要在生涯中途更换赛历插件。",
+     "此生涯丢失了比赛日期：尚未进行的轮次：共 {rounds} 轮中有 {without} 轮，赛历上的比赛周末：0 "
+     "个。请不要继续：不要推进赛历，也不要选择车队活动。关闭游戏，在启动器中打开 Career "
+     "Saves，恢复日期丢失之前的版本。恢复预览会先显示每个生涯的赛季和轮次。恢复会还原整个存档档案，其中的所有生涯都会回退。如果没"
+     "有任何版本带有日期，请保留存档并点击“发送日志”。"},
     {"", "Race dates are missing",
      "Rounds of this season without a race date: {without} of {rounds}. By the calendar the season would stop after about "
      "round {last}. Check this before round {last} is over: stay at Team HQ and open Career Editor > Season in the "
@@ -381,7 +427,12 @@ inline constexpr Words WORDS[] = {
      "season can't go on from here. Don't advance: load a save from before round {last}'s weekend. This message then says "
      "what to do there. Don't change your calendar add-on in the middle of a career.",
      "None of this season's {rounds} rounds has a race date, so it can't be raced. Don't advance, keep a copy of your save "
-     "and ask for help with \"Send logs\" in the launcher. Don't change your calendar add-on in the middle of a career."},
+     "and ask for help with \"Send logs\" in the launcher. Don't change your calendar add-on in the middle of a career.",
+     "This career has lost its race dates. Rounds still to race: {without} of {rounds}, race weekends on the calendar: 0. Don't "
+     "go on: don't advance the calendar and don't pick a team activity. Close the game, open Career Saves in the launcher and "
+     "restore a version from before the dates went. Review the restore shows the season and round of each career first. Restore "
+     "puts back the whole profile, so every career in it goes back. If no version has the dates, keep your save and press \"Send "
+     "logs\"."},
 };
 
 inline const Words &words(std::string_view language)
@@ -417,6 +468,7 @@ inline Text text(const Warning &w, std::string_view language)
                        : w.kind == Kind::ask      ? t.ask
                        : w.kind == Kind::gone     ? t.gone
                        : w.kind == Kind::no_dates ? t.no_dates
+                       : w.kind == Kind::lost     ? t.lost
                                                   : nullptr;
     if (!body)
         return {};

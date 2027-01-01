@@ -199,7 +199,7 @@ packages/sdk/include/
   swofty/services.hpp       services addons publish for each other (not in the template's native/include/)
   swofty/hud.hpp            toasts in the race HUD's own notification
   swofty/hud_slot.hpp       the placement of the addon's own HUD editor entry
-  swofty/view.hpp           the game's pause reason mask: paused(), pause_reasons()
+  swofty/view.hpp           the game's pause reason mask: paused(), pause_reasons(); a view's eye position: eye()
   swofty/hub.hpp            Team HQ tabs (not in the template's native/include/)
   swofty/mem.hpp            guarded memory reads: read, in_image, object_like, c_string
   swofty/game_mem.hpp       data binding writes and game allocator calls (not in the template's native/include/)

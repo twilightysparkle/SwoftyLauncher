@@ -31,6 +31,9 @@ constexpr size_t MAX_CHILDREN = 4096;
 constexpr size_t SLOTS_BEGIN = 0x250;
 constexpr size_t SLOTS_END = 0x258;
 constexpr size_t MAX_SLOTS = 4096;
+// A slot's career data and its size (Game_SaveSlotManager_LoadSlot, re/db/structs/SaveSlotInfo.h).
+constexpr size_t SLOT_DATA = 0x178;
+constexpr size_t SLOT_DATA_SIZE = 0x180;
 
 template <class S = g::SaveSlotInfo> bool read_slot(uintptr_t slot, cs::SlotRead &out)
 {
@@ -44,6 +47,8 @@ template <class S = g::SaveSlotInfo> bool read_slot(uintptr_t slot, cs::SlotRead
                   mem::read(slot + offsetof(S, info_vehicle), out.vehicle) &&
                   mem::read(slot + offsetof(S, info_date), out.date) && mem::read(slot + offsetof(S, type_flags), out.flags);
         out.details = ok;
+        if (!ok || !mem::read(slot + SLOT_DATA, out.data) || !mem::read(slot + SLOT_DATA_SIZE, out.data_size))
+            out.data = out.data_size = 0;
         if constexpr (layout::slot_name<S>) {
             uintptr_t name = 0;
             if (ok && mem::read(slot + offsetof(S, name), name) && name)

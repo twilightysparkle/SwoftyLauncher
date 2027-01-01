@@ -255,6 +255,9 @@ namespace standings_recount {
 enum class Rules;
 }
 standings_recount::Rules era_career_standings_rebuild(const char *what, bool season_changed = false);
+// Runs a season's standings rebuild (`rebuild`(arg)); a finished season of the career with box points of its own counts
+// with them, and the setup mode gets the current ones back. `season` and `current` are indexes into the championship.
+void era_career_season_points(size_t season, size_t current, void (*rebuild)(void *), void *arg);
 // Whether the loaded career's season points are in its setup mode now; never for an online career.
 bool era_career_points_in();
 // Whether the last career rules written held points: one load, for a check every frame.
@@ -277,6 +280,10 @@ std::string save_sandbox_file();
 void career_saves_renamed(const std::string &from, const std::string &to);
 // The index knows the career before its addon data is restored (online_career.cpp).
 void career_saves_known(const std::string &career);
+void career_saves_season_reported(const std::string &career, int index, int year);
+int career_saves_season_year(const std::string &career, int index);
+// Which year season `index` of the loaded career was (career/snapshots/clock.hpp); 0 when that isn't certain.
+int career_season_year(int index);
 std::string career_saves_id_for_slot(const std::string &key);
 std::string career_saves_content_for_slot(const std::string &key);
 std::string career_saves_slot_key(uint64_t slot_id, bool my_team);

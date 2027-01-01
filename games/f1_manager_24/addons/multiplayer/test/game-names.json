@@ -66,6 +66,7 @@
         "project/components/dataTable/DSCollectionTableCellIntDelta",
         "project/components/dataTable/DSCollectionTableCellPositionDelta",
         "project/components/dataTable/DSCollectionTableCellTeam",
+        "project/data/AdvanceTypesData",
         "project/data/FrontendData",
         "project/data/FrontendScreens",
         "project/data/GameTypes",

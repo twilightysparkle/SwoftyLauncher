@@ -16,6 +16,8 @@ inline constexpr fn<"Ui_Build_DriverCustomisationWillThumb", Ui_Build_DriverCust
 inline constexpr address<"Ui_Build_RewardAcclaim"> Ui_Build_RewardAcclaim{}; // L2 experimental
 inline constexpr address<"Ui_Build_ShowAcclaim"> Ui_Build_ShowAcclaim{}; // L2 experimental
 inline constexpr address<"Ui_Build_TeamHqMyTeamTabViewModels"> Ui_Build_TeamHqMyTeamTabViewModels{}; // L2 experimental
+using Ui_Camera_ProjectPointToClip_t = float *(float *out_clip, const float *point, uint32_t view, uint8_t rebuild);
+inline constexpr fn<"Ui_Camera_ProjectPointToClip", Ui_Camera_ProjectPointToClip_t> Ui_Camera_ProjectPointToClip{}; // L2 experimental
 using Ui_CarSetup_ConfirmSaveName_t = void(void *vm, void **answer);
 inline constexpr fn<"Ui_CarSetup_ConfirmSaveName", Ui_CarSetup_ConfirmSaveName_t> Ui_CarSetup_ConfirmSaveName{}; // L2 experimental
 inline constexpr address<"Ui_CareerContinueMyTeam_Flow"> Ui_CareerContinueMyTeam_Flow{}; // L2 experimental
@@ -174,6 +176,7 @@ using Ui_VmNode_GetOrCreateFloat_t = void **(void *registry, void **parent_handl
 inline constexpr fn<"Ui_VmNode_GetOrCreateFloat", Ui_VmNode_GetOrCreateFloat_t> Ui_VmNode_GetOrCreateFloat{}; // L2 experimental
 using Ui_Walk_ElementSubtree_InvokeSlot35_t = void(void *element, void *arg, uint8_t force);
 inline constexpr fn<"Ui_Walk_ElementSubtree_InvokeSlot35", Ui_Walk_ElementSubtree_InvokeSlot35_t> Ui_Walk_ElementSubtree_InvokeSlot35{}; // L2 experimental
+inline constexpr data<"g_Ui_Camera_ViewBlocks", float[4][64]> g_Ui_Camera_ViewBlocks{}; // L2 experimental
 inline constexpr site<"site_Ui_F1CsMinimapCarMarker_VehicleCount"> site_Ui_F1CsMinimapCarMarker_VehicleCount{}; // L2 experimental
 inline constexpr site<"site_Ui_F1CsMinimapCarMarker_VehicleSlot"> site_Ui_F1CsMinimapCarMarker_VehicleSlot{}; // L2 experimental
 

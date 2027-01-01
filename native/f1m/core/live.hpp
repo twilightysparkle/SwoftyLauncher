@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "../common/track_guard.h"
+#include "season_rollover.h"
 #include "capabilities.hpp"
 #include "career.hpp"
 #include "frame_limit.hpp"
@@ -156,6 +157,11 @@ public:
     void on_string_guard(int32_t num, const char *callers = "");
     bool string_callers_wanted() const;
     uint32_t string_guard_repairs() const { return string_repairs_.load(); }
+    // career.season_rollover: the pre-season start built the game's settings at `settings`, for the career behind `dbm`.
+    // True once the first season was set aside: the career's season is before 2024.
+    bool on_preseason_settings(uintptr_t dbm, uintptr_t settings);
+    // The flag the pre-season start gives the sponsor reset for `dbm`: `flag`, unless `run` says it must be cleared.
+    bool on_preseason_sponsors(const Preseason &run, uintptr_t dbm, bool flag);
     uint32_t sql_guard_repairs() const { return sql_repairs_.load(); }
     void on_heap_guard(uintptr_t site, int kind);
     uint32_t heap_guard_repairs() const { return heap_repairs_.load(); }
@@ -679,6 +685,10 @@ private:
     bool call_advance_days(uintptr_t gem, uintptr_t days, uint8_t mode);
     // What CanAdvanceDay refuses the day for, read from the functions its own code calls. Empty when unreadable.
     std::vector<std::string> day_blockers(uintptr_t dbm);
+    static constexpr int64_t REFUSAL_LOOK_MS = 5000;
+    void say_refusal(uintptr_t dbm);
+    int64_t refusal_day_ = -1, refusal_at_ms_ = -REFUSAL_LOOK_MS;
+    std::set<std::string> refusal_said_;
     void report_continue();
     std::unique_ptr<Looks> looks_;
     std::unique_ptr<RaceRules> rules_;

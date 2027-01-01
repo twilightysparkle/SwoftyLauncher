@@ -337,6 +337,9 @@ pub fn learn_stuck_weekends(store: &Store) {
     for line in swofty_core::saves::stuck::sweep(store, vault::now()) {
         say("warning", &line);
     }
+    for line in swofty_core::saves::race_dates::sweep(store, 1, vault::now()) {
+        say("warning", &line);
+    }
 }
 
 /// The vault notice a session that started at `since` raised.

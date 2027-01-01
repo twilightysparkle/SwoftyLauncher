@@ -6187,6 +6187,8 @@ pub type Ui_Build_DriverCustomisationWillThumb_t = unsafe extern "C" fn(
     f2: u8,
     out: *mut c_void,
 ) -> *mut c_void;
+pub type Ui_Camera_ProjectPointToClip_t =
+    unsafe extern "C" fn(out_clip: *mut f32, point: *const f32, view: u32, rebuild: u8) -> *mut f32;
 pub type Ui_CarSetup_ConfirmSaveName_t = unsafe extern "C" fn(vm: *mut c_void, answer: *mut *mut c_void);
 pub type Ui_CareerSelectMyTeam_SetDriverIconActive_t = unsafe extern "C" fn(self_: *mut c_void, value: u32);
 pub type Ui_CareerSetup_BuildScreenBindings_t = unsafe extern "C" fn(screen: *mut c_void);
@@ -23212,6 +23214,11 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Ui_Camera_ProjectPointToClip: Binding = Binding {
+        id: "Ui_Camera_ProjectPointToClip",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Ui_CarSetup_ConfirmSaveName: Binding = Binding {
         id: "Ui_CarSetup_ConfirmSaveName",
         kind: "func",
@@ -24677,6 +24684,11 @@ pub mod bindings {
         kind: "data",
         status: Status::Experimental,
     };
+    pub const g_Ui_Camera_ViewBlocks: Binding = Binding {
+        id: "g_Ui_Camera_ViewBlocks",
+        kind: "data",
+        status: Status::Experimental,
+    };
     pub const g_Vm_Registry: Binding = Binding {
         id: "g_Vm_Registry",
         kind: "data",
@@ -25204,6 +25216,11 @@ pub mod bindings {
     };
     pub const site_Career_LoadUpgradeRows_DeptPath: Binding = Binding {
         id: "site_Career_LoadUpgradeRows_DeptPath",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Career_MyTeamActivities_EndBlockStay: Binding = Binding {
+        id: "site_Career_MyTeamActivities_EndBlockStay",
         kind: "site",
         status: Status::Experimental,
     };
@@ -26952,6 +26969,11 @@ pub mod bindings {
         kind: "site",
         status: Status::Experimental,
     };
+    pub const site_Render_MainViewParamsCall: Binding = Binding {
+        id: "site_Render_MainViewParamsCall",
+        kind: "call",
+        status: Status::Experimental,
+    };
     pub const site_Sess_AiRecords_NameHash: Binding = Binding {
         id: "site_Sess_AiRecords_NameHash",
         kind: "site",
@@ -27005,6 +27027,11 @@ pub mod bindings {
     pub const site_Sess_InGameSessionCompleteAiCall: Binding = Binding {
         id: "site_Sess_InGameSessionCompleteAiCall",
         kind: "call",
+        status: Status::Experimental,
+    };
+    pub const site_Sess_Load_VehicleAiConfig_EngineFind: Binding = Binding {
+        id: "site_Sess_Load_VehicleAiConfig_EngineFind",
+        kind: "site",
         status: Status::Experimental,
     };
     pub const site_Sess_MarshalLights_PrevLightLoad: Binding = Binding {

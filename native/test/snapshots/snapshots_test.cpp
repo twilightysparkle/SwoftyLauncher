@@ -10,6 +10,7 @@
 #include "core/career/ops/report_queue.hpp"
 #include "core/career/save_splice_logic.hpp"
 #include "core/career/online_career_logic.hpp"
+#include "core/career/career_saves_logic.hpp"
 #include "core/career/snapshots/clock.hpp"
 #include "core/career/snapshots/snapshots.hpp"
 #include "core/career/snapshots/bag.hpp"
@@ -1183,6 +1184,73 @@ void test_pad_tests()
            "test pad: the entry decodes with the filler kept as an unknown item");
 }
 
+// Which year season n was, as the finished seasons' points ask it (clock.hpp season_year over the career index).
+static void season_year_tests()
+{
+    namespace cs = career::saves;
+    reg::Store st;
+    st.set_log([](const std::string &) {});
+    declare(st, "career.season", true);
+    for (int y = 2008; y <= 2010; y++)
+        add_season(st, "tails.pack", std::to_string(y), "pack", y);
+    const sn::YearMap pack = sn::year_map(st, "pack");
+
+    cs::Index index;
+    auto play = [&](const std::string &career, int season, int year) {
+        sn::Clock clock;
+        sn::Moment m;
+        sn::Season s{career, "pack", "swofty.progressive", season, true, ""};
+        clock.report("swofty.progressive", s, year, pack, m);
+        if (m.dated && sn::owner_reports(s))
+            index.season_reported(career, m.index, m.year);
+    };
+    auto year_of = [&](const std::string &career, int season) {
+        sn::Season s{career, "pack", "swofty.progressive", -1, false, ""};
+        return sn::season_year(s, pack, season, index.season_year(career, season));
+    };
+
+    play("normal", 0, 2008);
+    play("normal", 1, 2009);
+    play("normal", 2, 2010);
+    cs::Index reread;
+    expect(reread.load(index.to_json()) && reread.season_year("normal", 0) == 2008 && reread.season_year("normal", 1) == 2009,
+           "a 2008 to 2010 career keeps each season's year across a restart, before this session has any report");
+    expect(year_of("normal", 0) == 2008 && year_of("normal", 1) == 2009 && year_of("normal", 2) == 2010,
+           "and answers 2008, 2009 and 2010");
+
+    play("single", 0, 2010);
+    play("single", 1, 2010);
+    expect(year_of("single", 0) == 2010 && year_of("single", 1) == 2010, "a single season career repeats its year");
+
+    play("late", 0, 2025);
+    play("late", 1, 2026);
+    play("late", 2, 2026);
+    expect(year_of("late", 0) == 2025 && year_of("late", 1) == 2026 && year_of("late", 2) == 2026,
+           "a career past 2026 keeps 2025 for its first season");
+
+    play("older", 2, 2010);
+    expect(year_of("older", 0) == 0 && year_of("older", 1) == 0, "seasons never reported have no year, whatever the records say");
+
+    play("normal", 1, 2009);
+    expect(index.season_year("normal", 2) == 0 && index.season_year("normal", 0) == 2008,
+           "a report for an earlier season drops the years after it");
+
+    index.season_reported("driver_career:new1", 0, 2012);
+    expect(index.promote("driver_career:new1", "driver_career:3f0a") && index.season_year("driver_career:3f0a", 0) == 2012,
+           "the years move with a career that gets its save slot's id");
+
+    sn::Season held{"held", "pack", "tails.data-only", -1, false, "", true, true};
+    expect(sn::season_year(held, pack, 3, 0) == 2010 && sn::season_year(held, pack, 2, 0) == 2010 &&
+               sn::season_year(held, pack, 1, 0) == 2009,
+           "a data-only pack that holds its last year counts forward from its records");
+    held.hold_last = false;
+    expect(sn::season_year(held, pack, 3, 0) == 0, "past the end of a pack that holds nothing there is no year");
+    const sn::Season stock{"stock", "pack", "", -1, false, ""};
+    expect(sn::season_year(stock, pack, 0, 0) == 2008 && sn::season_year(stock, pack, 3, 0) == 0 &&
+               sn::season_year(sn::Season{}, pack, 0, 0) == 0 && sn::season_year(stock, pack, -1, 0) == 0,
+           "a career no addon owns takes the records' years, and no career has none");
+}
+
 int main(int argc, char **argv)
 {
     if (argc == 3 && std::string(argv[1]) == "--generate")
@@ -1196,6 +1264,7 @@ int main(int argc, char **argv)
     creation_tests();
     year_map_tests();
     clock_tests();
+    season_year_tests();
     queued_report_tests();
     career_id_tests();
     fuzz_tests();

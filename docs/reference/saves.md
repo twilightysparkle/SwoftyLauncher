@@ -399,6 +399,8 @@ $ swofty saves versions
 
 `swofty saves pin <snapshot>` adds the pin `pinned`; `unpin` removes only that pin. Pins from a backup, a restore or a missing career stay.
 
+The core counts the race dates in each career's own data at every profile load and save. When a session saves a career with none that had some when the profile loaded, the launcher pins the snapshot from before that session `race-dates-lost`, so retention keeps it. Nothing else happens by itself: restoring it is the player's choice.
+
 ### The plain store
 
 The core writes the launcher's own copy of every save container from inside the game, as plain data: not encrypted, not compressed. The launcher reads it and never writes a generation. `settings.json` hands the core the root:

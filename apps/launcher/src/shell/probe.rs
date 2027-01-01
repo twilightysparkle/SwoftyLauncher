@@ -345,6 +345,13 @@ impl Shell {
                 .autohide(false);
             self.addons.toasts.push(note);
         }
+        if let Some(text) = self.launching.missing_engines_warning(&self.store) {
+            crate::app::app_log::note(&format!("play: {text}"));
+            let note = Notification::warning(text)
+                .title(crate::services::play_checks::missing_engines_title())
+                .autohide(false);
+            self.addons.toasts.push(note);
+        }
         let game = self.game.install.as_ref().map(|i| i.dir.clone());
         if let Some(text) = game.and_then(|g| self.launching.stock_cars_warning(&self.store, &g)) {
             crate::app::app_log::note(&format!("play: {text}"));

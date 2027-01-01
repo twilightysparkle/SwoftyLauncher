@@ -46,6 +46,7 @@ impl Pipeline<'_, '_> {
             left_out_lists,
             waits,
             missing_entrants,
+            missing_engines,
             row_ids_unsaved,
             ..
         } = edits;
@@ -122,6 +123,7 @@ impl Pipeline<'_, '_> {
             left_out_db: std::mem::take(&mut built.report.left_out_db),
             waits,
             missing_entrants,
+            missing_engines,
             hud_editor: built.report.hud_editor.take(),
             ..report
         };

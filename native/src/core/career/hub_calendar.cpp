@@ -57,6 +57,7 @@
 // "[career] race dates warning" line per state (race_dates_warning_logic.hpp). The game's own popup tells the player too,
 // in the clear case only: one player, not My Team, not in a room, one season, no two weekends on a day, and the same
 // shortage on an earlier visit of another day or game start, which race-dates-seen.txt keeps. SWOFTY_RACE_DATES_POPUP=0
+// A calendar with no race weekend left is told at once, whoever plays it. SWOFTY_RACE_DATES_POPUP=0
 // turns it off, =1 shows it for every warning (in a room to the host only). With two human drivers both their calendars are looked up by
 // driver key. When every figure on them is the same, that is what is counted; otherwise the driver calendar with the most
 // race weekends is, the line says why, and no warning is given. My Team has no driver calendars: there the line is counted
@@ -606,14 +607,18 @@ race_dates_warning::Seen look_at(const Count &c, const hc::Weekend &w)
 {
     race_dates_warning::Seen seen;
     SwoftyCareerState career{};
-    if (!c.stop.empty() || (c.team && !my_team_calendar_on()) || (c.two_players && !c.humans_agree) || !career_now(career))
+    if (!c.stop.empty() || (c.two_players && !c.humans_agree) || !career_now(career))
+        return seen;
+    const race_dates_warning::Warning warning =
+        race_dates_warning::judge(c.dates, w, c.season, c.championship, !c.two_players && !c.team);
+    if (c.team && !my_team_calendar_on() && !warning.wiped)
         return seen;
     seen.career = career.key;
     seen.season = c.championship;
     seen.clear = race_dates_warning::clear_case(c.dates, c.season, c.championship, !c.two_players && !c.team);
     seen.weekends = c.dates.weekends;
     seen.day = c.day;
-    seen.warning = race_dates_warning::judge(c.dates, w, c.season, c.championship, !c.two_players && !c.team);
+    seen.warning = warning;
     return seen;
 }
 
@@ -652,7 +657,7 @@ void warn_race_dates(const race_dates_warning::Seen &seen)
     keep_sightings();
     const std::string &env = race_dates_popup_env();
     bool fresh = told().due(seen.career, seen.season, seen.warning);
-    bool show = rw::popup_on(env, confirmed) && popped().due(seen.career, seen.season, seen.warning);
+    bool show = rw::popup_on(env, confirmed || seen.warning.wiped) && popped().due(seen.career, seen.season, seen.warning);
     if (!fresh && !show)
         return;
     const char *result = "the player was told";

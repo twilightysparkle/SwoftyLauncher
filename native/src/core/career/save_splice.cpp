@@ -959,8 +959,10 @@ int slots_entry(void *iface, void *bag, void *ctx)
                 for (auto &r : reads)
                     if (cs::career_slot(r))
                         career_tally[current_child]++;
-            for (auto &r : reads)
+            for (auto &r : reads) {
+                r.container = current_child;
                 slot_reads.push_back(std::move(r));
+            }
         } else
             slots_clean = false;
     }
@@ -1323,8 +1325,10 @@ void saved_entry(SwoftyContext *c)
             for (const cs::SlotRead &r : own)
                 if (cs::career_slot(r))
                     slots[m.container].push_back(plain_slot(r));
-        for (auto &r : own)
+        for (auto &r : own) {
+            r.container = m.container;
             reads.push_back(std::move(r));
+        }
     }
     if (clean)
         runtime::career_saves_listed(reads, true, false);

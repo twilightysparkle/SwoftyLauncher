@@ -59,6 +59,10 @@ pub fn vault_at_start(store: &Store) {
     for l in swofty_core::saves::stuck::sweep(store, vault::now()) {
         crate::app::app_log::note(&l);
     }
+    use swofty_core::saves::race_dates;
+    for l in race_dates::sweep(store, race_dates::AT_START, vault::now()) {
+        crate::app::app_log::note(&l);
+    }
     for l in swofty_core::saves::plain::split_all_held(&store.root) {
         crate::app::app_log::note(&l);
     }
