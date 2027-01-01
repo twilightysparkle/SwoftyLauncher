@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use swofty_core::addons::files::{Damage, Damaged, Problem};
 use swofty_core::data::space::Room;
 use swofty_core::diagnostics::launch;
-use swofty_core::games::TextureFault;
+use swofty_core::games::{CarBindings, TextureFault};
 use swofty_core::online::multiplayer::matching::{self, Barred, LeftOff};
 use swofty_core::stdlib::careers::{MissingRound, Why};
 use swofty_core::store::Store;
@@ -206,6 +206,11 @@ pub(crate) fn run(inputs: Inputs) -> Checked {
                         })
                     });
                     notes.extend(note);
+                    lines.extend(found);
+                    let (warned, found) = timings.time("car bindings", || {
+                        car_bindings(&installed, &known_car_bindings(&store, &p))
+                    });
+                    notes.extend(warned);
                     lines.extend(found);
                     let found = timings.time("withdrawn", || {
                         swofty_core::catalog::withdrawn::enabled(&store, p.enabled())
@@ -1255,7 +1260,7 @@ fn short_textures(
 
 /// Reads the profile's archives that no Play has read yet, and gives the warning only when that found more than
 /// [`run`] already showed. Takes minutes on a hard drive at first, so it runs beside the game's start.
-pub(crate) fn late_textures(store: &Store, profile: &str) -> (Option<Note>, Vec<String>) {
+pub(crate) fn late_textures(store: &Store, profile: &str) -> (Vec<Note>, Vec<String>) {
     static BUSY: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let Ok(_one) = BUSY.try_lock() else {
         return Default::default();
@@ -1266,6 +1271,7 @@ pub(crate) fn late_textures(store: &Store, profile: &str) -> (Option<Note>, Vec<
     if p.is_vanilla() {
         return Default::default();
     }
+    let shown = known_car_bindings(store, &p);
     let mut warn = false;
     let (note, lines) = short_textures(&p, &installed, |build, enabled| {
         let known = build.known_short_textures(store, profile, enabled);
@@ -1275,7 +1281,100 @@ pub(crate) fn late_textures(store: &Store, profile: &str) -> (Option<Note>, Vec<
             .any(|s| s.fault == TextureFault::Short && !known.contains(s));
         if all == known { Vec::new() } else { all }
     });
-    (note.filter(|_| warn), lines)
+    let mut notes: Vec<Note> = note.filter(|_| warn).into_iter().collect();
+    let mut lines = lines;
+    let found: Vec<CarBindings> = known_car_bindings(store, &p)
+        .into_iter()
+        .filter(|b| !shown.contains(b))
+        .collect();
+    let (warned, said) = car_bindings(&installed, &found);
+    notes.extend(warned);
+    lines.extend(said);
+    (notes, lines)
+}
+
+fn known_car_bindings(store: &Store, profile: &swofty_core::profile::Profile) -> Vec<CarBindings> {
+    let enabled: Vec<String> = profile.enabled().map(str::to_owned).collect();
+    swofty_core::games::def(swofty_core::game::GameId::F1_25)
+        .build
+        .map(|build| build.known_car_bindings(store, &enabled))
+        .unwrap_or_default()
+}
+
+/// The warnings and log lines about addons' car body bindings.
+fn car_bindings(
+    installed: &std::collections::BTreeMap<String, swofty_core::manifest::AddonManifest>,
+    found: &[CarBindings],
+) -> (Vec<Note>, Vec<String>) {
+    let mut notes = Vec::new();
+    let mut lines = Vec::new();
+    for b in found {
+        let name = installed.get(&b.addon).map_or(&b.addon, |m| &m.name);
+        if b.unread > 0 {
+            let mut line = String::new();
+            let _ = write!(
+                line,
+                "[play] car body bindings not readable: {name}: {}",
+                b.unread
+            );
+            lines.push(line);
+        }
+        if b.cars.is_empty() {
+            continue;
+        }
+        let mut line = String::new();
+        let _ = write!(
+            line,
+            "[play] no body slot: {name}: {} (another add-on may already replace it)",
+            b.cars.join(", ")
+        );
+        lines.push(line);
+        notes.push(unbodied_note(name, &b.cars));
+    }
+    (notes, lines)
+}
+
+/// A car's folder as a name: `force_india` is Force India.
+fn car_name(folder: &str) -> String {
+    let words = folder
+        .split('_')
+        .filter(|word| !word.is_empty())
+        .map(|word| match word.to_ascii_lowercase().as_str() {
+            "mclaren" => "McLaren".to_owned(),
+            "redbull" => "Red Bull".to_owned(),
+            "racingbulls" => "Racing Bulls".to_owned(),
+            "astonmartin" => "Aston Martin".to_owned(),
+            "alphatauri" => "AlphaTauri".to_owned(),
+            "larrouss" => "Larrousse".to_owned(),
+            "myteam" => "My Team".to_owned(),
+            "fom" | "gm" | "rb" => word.to_ascii_uppercase(),
+            _ => {
+                let mut letters = word.chars();
+                letters
+                    .next()
+                    .map(|first| first.to_uppercase().chain(letters).collect())
+                    .unwrap_or_default()
+            }
+        })
+        .collect::<Vec<_>>();
+    words.join(" ")
+}
+
+fn unbodied_note(name: &str, cars: &[String]) -> Note {
+    let cars: Vec<String> = cars.iter().map(|folder| car_name(folder)).collect();
+    let body = match cars.as_slice() {
+        [car] => trf!(
+            "{name}: the {car} car is missing part of its body material. The game can get stuck on the start screen because of it. If that happens, turn this add-on off.",
+            name = name,
+            car = car
+        ),
+        _ => trf!(
+            "{name}: these cars are missing part of their body material: {cars}. The game can get stuck on the start screen because of it. If that happens, turn this add-on off.",
+            name = name,
+            cars = cars.join(", ")
+        ),
+    };
+    Note::warning(tr("An add-on car is incomplete"), body)
 }
 
 fn short_texture_note(places: &[String]) -> Note {
@@ -2349,8 +2448,8 @@ mod tests {
             archive(2048, &descriptor),
         )
         .unwrap();
-        let (note, lines) = late_textures(&store, "p");
-        assert_eq!(note, None);
+        let (notes, lines) = late_textures(&store, "p");
+        assert_eq!(notes, Vec::new());
         assert_eq!(
             lines,
             ["[play] texture with an old stream descriptor: Kit: a.tif.image in car.erp"]
@@ -2374,6 +2473,33 @@ mod tests {
     }
 
     #[test]
+    fn a_car_without_a_body_slot_is_warned_of_and_an_unreadable_binding_only_logged() {
+        let installed = Default::default();
+        let found = |cars: &[&str], unread| CarBindings {
+            addon: "a.kit".into(),
+            cars: cars.iter().map(|c| (*c).to_owned()).collect(),
+            unread,
+        };
+        assert_eq!(car_bindings(&installed, &[]), (Vec::new(), Vec::new()));
+        let (notes, lines) = car_bindings(&installed, &[found(&[], 1)]);
+        assert_eq!(notes, Vec::new());
+        assert_eq!(lines, ["[play] car body bindings not readable: a.kit: 1"]);
+        let (notes, lines) = car_bindings(&installed, &[found(&["haas"], 0)]);
+        assert_eq!(
+            lines,
+            ["[play] no body slot: a.kit: haas (another add-on may already replace it)"]
+        );
+        assert_eq!(notes.len(), 1);
+        assert_eq!(notes[0].level, NoteLevel::Warning);
+        assert!(
+            notes[0].body.starts_with("a.kit: the Haas car is missing"),
+            "{notes:?}"
+        );
+        let (notes, _) = car_bindings(&installed, &[found(&["force_india", "mclaren"], 0)]);
+        assert!(notes[0].body.contains("Force India, McLaren"), "{notes:?}");
+    }
+
+    #[test]
     fn play_shows_the_sound_file_and_the_texture_warnings_together() {
         let root = std::env::temp_dir().join(format!("swofty-play-both-{}", std::process::id()));
         std::fs::remove_dir_all(&root).ok();
@@ -2394,9 +2520,12 @@ mod tests {
         let bundles = root.join("game/audio/2025/bundles");
         std::fs::create_dir_all(&bundles).unwrap();
         std::fs::write(bundles.join("ferrari_2025.bdl"), b"RIFF").unwrap();
-        let late = late_textures(&store, "p").0.expect("the first read finds it");
+        let late = late_textures(&store, "p")
+            .0
+            .pop()
+            .expect("the first read finds it");
         assert!(late.body.contains("Kit: a.tif.image in helmet.erp"), "{late:?}");
-        assert_eq!(late_textures(&store, "p").0, None);
+        assert_eq!(late_textures(&store, "p").0, Vec::new());
         let checked = run(Inputs {
             store,
             profile: "p".into(),

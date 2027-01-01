@@ -1,18 +1,19 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use serde::{Deserialize, Serialize};
+use swofty_formats::emb;
 use swofty_formats::erp::ErpFile;
 
 use super::texture_check::shortfall;
 use crate::erp::LeftOut;
-use crate::games::{ShortTexture, TextureFault};
+use crate::games::{CarBindings, ShortTexture, TextureFault};
 use crate::platform::background::{self, Background};
 use crate::store::Store;
 
 const CACHE: &str = "texture-sizes.json";
-const RULE: u32 = 2;
+const RULE: u32 = 3;
 const BUILT: &str = "built-textures.json";
 
 /// What a build found about its textures, kept in its overlay folder: it holds for that profile's build alone.
@@ -102,6 +103,17 @@ struct Seen {
     len: u64,
     modified: u128,
     short: Vec<(String, u64, u64, TextureFault)>,
+    /// The cars a body binding in the file gives no `body` slot.
+    unbodied: Vec<String>,
+    /// The car body bindings in the file that could not be read.
+    unread: usize,
+}
+
+#[derive(Debug, Default, PartialEq)]
+struct Found {
+    short: Vec<(String, u64, u64, TextureFault)>,
+    unbodied: Vec<String>,
+    unread: usize,
 }
 
 /// The textures in the archives `addons` supply whose data does not match their headers. Of an archive
@@ -110,15 +122,21 @@ struct Seen {
 /// cannot be read is skipped: the build reports it.
 pub fn short_textures(store: &Store, addons: &[String]) -> Vec<ShortTexture> {
     let _background = Background::begin();
-    scan(store, addons, true)
+    scan(store, addons, true).0
 }
 
 /// Those of [`short_textures`] already found, without reading any archive.
 pub fn known_short_textures(store: &Store, addons: &[String]) -> Vec<ShortTexture> {
-    scan(store, addons, false)
+    scan(store, addons, false).0
 }
 
-fn scan(store: &Store, addons: &[String], reading: bool) -> Vec<ShortTexture> {
+/// The car body bindings of `addons` without a `body` slot, or unreadable, among the archives already read by
+/// [`short_textures`].
+pub fn known_car_bindings(store: &Store, addons: &[String]) -> Vec<CarBindings> {
+    scan(store, addons, false).1
+}
+
+fn scan(store: &Store, addons: &[String], reading: bool) -> (Vec<ShortTexture>, Vec<CarBindings>) {
     let addons_dir = store.root.join("addons");
     let interrupts = background::interrupts(&addons_dir);
     let at = store.root.join("cache").join(CACHE);
@@ -129,6 +147,7 @@ fn scan(store: &Store, addons: &[String], reading: bool) -> Vec<ShortTexture> {
         .unwrap_or_default();
     cache.rule = RULE;
     let mut out = Vec::new();
+    let mut bindings = Vec::new();
     for id in addons {
         let roots = [
             store.addon_dir(id),
@@ -137,6 +156,8 @@ fn scan(store: &Store, addons: &[String], reading: bool) -> Vec<ShortTexture> {
             store.addon_cache_dir(id),
         ];
         let mut changed = false;
+        let mut cars = BTreeSet::new();
+        let mut unread = 0;
         for root in &roots {
             let mut archives = Vec::new();
             find(root, &mut archives);
@@ -146,15 +167,21 @@ fn scan(store: &Store, addons: &[String], reading: bool) -> Vec<ShortTexture> {
                 let seen = match cache.files.get(&key) {
                     Some(seen) if seen.len == len && seen.modified == modified => seen.clone(),
                     _ if reading => {
-                        let Some(short) =
+                        let Some(found) =
                             read(&path, root, &|| background::interrupts(&addons_dir) != interrupts)
                         else {
                             if changed {
                                 save(&at, &cache);
                             }
-                            return out;
+                            return (out, bindings);
                         };
-                        let seen = Seen { len, modified, short };
+                        let seen = Seen {
+                            len,
+                            modified,
+                            short: found.short,
+                            unbodied: found.unbodied,
+                            unread: found.unread,
+                        };
                         changed = true;
                         cache.files.insert(key, seen.clone());
                         seen
@@ -163,6 +190,8 @@ fn scan(store: &Store, addons: &[String], reading: bool) -> Vec<ShortTexture> {
                 };
                 let file = path.strip_prefix(root).unwrap_or(&path);
                 let file = file.to_string_lossy().replace('\\', "/");
+                cars.extend(seen.unbodied);
+                unread += seen.unread;
                 out.extend(
                     seen.short
                         .into_iter()
@@ -180,8 +209,15 @@ fn scan(store: &Store, addons: &[String], reading: bool) -> Vec<ShortTexture> {
         if changed {
             save(&at, &cache);
         }
+        if !cars.is_empty() || unread > 0 {
+            bindings.push(CarBindings {
+                addon: id.clone(),
+                cars: cars.into_iter().collect(),
+                unread,
+            });
+        }
     }
-    out
+    (out, bindings)
 }
 
 /// Written aside and moved into place, so a launcher that closes or a reader never meets half a cache.
@@ -222,16 +258,12 @@ fn find(dir: &Path, out: &mut Vec<(PathBuf, u64, u128)>) {
 }
 
 /// `None` once an addon is about to be moved or removed: the pass ends so no file of it stays open.
-fn read(
-    path: &Path,
-    root: &Path,
-    interrupted: &dyn Fn() -> bool,
-) -> Option<Vec<(String, u64, u64, TextureFault)>> {
+fn read(path: &Path, root: &Path, interrupted: &dyn Fn() -> bool) -> Option<Found> {
     let Ok(file) = ErpFile::open(path) else {
-        return Some(Vec::new());
+        return Some(Found::default());
     };
     let Ok(mut data) = std::fs::File::open(path) else {
-        return Some(Vec::new());
+        return Some(Found::default());
     };
     let len = data.metadata().map_or(0, |m| m.len());
     let beside = path.parent().unwrap_or(root);
@@ -240,7 +272,27 @@ fn read(
             .iter()
             .find_map(|dir| std::fs::metadata(dir.join(rel)).ok().map(|m| m.len()))
     };
-    let mut out = Vec::new();
+    let mut found = Found::default();
+    for res in &file.erp.resources {
+        let Some(car) = car_of(&res.name).filter(|_| res.kind() == "GfxMatBindRes") else {
+            continue;
+        };
+        if interrupted() {
+            return None;
+        }
+        let body = file
+            .fragment_data_within(&mut data, res, 0, MAX_BINDING)
+            .ok()
+            .and_then(|bytes| emb::has_slot(&bytes, "body").ok());
+        match body {
+            Some(true) => {}
+            Some(false) => found.unbodied.push(car.to_owned()),
+            None => found.unread += 1,
+        }
+    }
+    found.unbodied.sort();
+    found.unbodied.dedup();
+    let out = &mut found.short;
     for res in file.erp.resources.iter().filter(|r| r.kind() == "GfxSurfaceRes") {
         if interrupted() {
             return None;
@@ -259,7 +311,19 @@ fn read(
             out.push((res.name.clone(), have, need, fault));
         }
     }
-    Some(out)
+    Some(found)
+}
+
+/// The stock car bindings are a few hundred bytes.
+const MAX_BINDING: u64 = 1 << 20;
+
+/// The team of a car's own binding, `.../teams/<team>/idf/<team>.emb?context=N`: the material the game looks its
+/// `body` slot up in.
+fn car_of(resource: &str) -> Option<&str> {
+    let (path, _) = resource.split_once("?context=")?;
+    let mut parts = path.strip_suffix(".emb")?.rsplit('/');
+    let (file, idf, team, teams) = (parts.next()?, parts.next()?, parts.next()?, parts.next()?);
+    (idf == "idf" && teams == "teams" && file == team).then_some(team)
 }
 
 #[cfg(test)]

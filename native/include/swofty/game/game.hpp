@@ -1723,6 +1723,10 @@ inline constexpr site<"site_Game_PitStopObserver_StopGoAnswerPlain"> site_Game_P
 inline constexpr site<"site_Game_PitStopObserver_StopGoAnswerPrefixed"> site_Game_PitStopObserver_StopGoAnswerPrefixed{}; // L2 experimental
 inline constexpr site<"site_Game_PitStops_CrewTemplateRead"> site_Game_PitStops_CrewTemplateRead{}; // L2 experimental
 inline constexpr site<"site_Game_PitStops_CrewTemplateSkip"> site_Game_PitStops_CrewTemplateSkip{}; // L2 experimental
+inline constexpr site<"site_Game_PodiumScreens_NationalityRow1st"> site_Game_PodiumScreens_NationalityRow1st{}; // L2 experimental
+inline constexpr site<"site_Game_PodiumScreens_NationalityRow2nd"> site_Game_PodiumScreens_NationalityRow2nd{}; // L2 experimental
+inline constexpr site<"site_Game_PodiumScreens_NationalityRow3rd"> site_Game_PodiumScreens_NationalityRow3rd{}; // L2 experimental
+inline constexpr site<"site_Game_PodiumScript_WinnerNationalityRow"> site_Game_PodiumScript_WinnerNationalityRow{}; // L2 experimental
 inline constexpr site<"site_Game_SaveData_ContainersChildren"> site_Game_SaveData_ContainersChildren{}; // L3 stable
 inline constexpr site<"site_Game_SaveData_ContainersCount"> site_Game_SaveData_ContainersCount{}; // L3 stable
 inline constexpr site<"site_Game_SaveData_ContainersDone"> site_Game_SaveData_ContainersDone{}; // L2 experimental

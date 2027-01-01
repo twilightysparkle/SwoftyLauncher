@@ -149,6 +149,14 @@ impl Build for Pipeline {
         content::texture_scan::with_built(store, profile, addons, scanned)
     }
 
+    fn known_car_bindings(
+        &self,
+        store: &crate::store::Store,
+        addons: &[String],
+    ) -> Vec<crate::games::CarBindings> {
+        content::texture_scan::known_car_bindings(store, addons)
+    }
+
     fn damaged_sound_files(&self, game_dir: &std::path::Path) -> Vec<String> {
         build::sound_bundles::damaged(game_dir)
     }

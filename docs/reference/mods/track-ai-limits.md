@@ -109,6 +109,7 @@ An `ERSBoost` table from another track can even crash the game, see [What crashe
 ## See also
 
 - [What's inside a track](/reference/mods/track-contents) for the lines, zones and layers.
+- [Measures of the game's own tracks](/reference/mods/track-measures) for the numbers of the game's tracks, to compare yours with.
 - [Track packages](/reference/mods/tracks#limits-the-build-warns-about) for the limits the build warns about.
 - [What crashes the game](/reference/crash-causes#tracks) for corners without a brake line.
 - [Add a track](/make/track) for the whole way from the files to the game.

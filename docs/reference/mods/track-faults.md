@@ -190,6 +190,7 @@ If only the last tiles are missing, you may have too many, see [Known limits](/r
 ## See also
 
 - [What's inside a track](/reference/mods/track-contents) for the parts of a track.
+- [Measures of the game's own tracks](/reference/mods/track-measures) for the numbers of the game's tracks, to compare yours with.
 - [Track materials](/reference/mods/track-materials) for the values of asphalt, lines, ground and objects.
 - [The light of a track](/reference/mods/track-lighting) for sun, fog, lamps and reflections.
 - [What crashes the game](/reference/crash-causes#tracks) for crashes by address.

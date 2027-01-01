@@ -30,6 +30,12 @@ pub const COMMAND_PREFIX: &str = "swofty_resume:";
 
 const TITLE: &str = "CAREER";
 const NEW_ROW: &str = "row_new";
+const NEW_TITLE: &str = "New career";
+const NEW_BODY: &str = "Start a new Driver Career or My Team.";
+const DELETE_ROW: &str = "row_delete";
+const DELETE_TITLE: &str = "Delete a career";
+const DELETE_BODY: &str = "Opens the game's Career menu. Choose Driver Career or My Team and the career's season, \
+                           then delete it on the game's Resume Career screen. It leaves this list at the next Play.";
 const READY: [u8; 4] = [0x2e, 0xcc, 0x71, 0xff];
 const MISSING: [u8; 4] = [0xe7, 0x4c, 0x3c, 0xff];
 const VERSION: [u8; 4] = [0xf5, 0xa6, 0x23, 0xff];
@@ -247,30 +253,36 @@ fn focused(title: &str, body: &str) -> Node {
     )
 }
 
-fn new_career_row(src: &Sources) -> Result<Node> {
-    let mut t = base_row(src, NEW_ROW, ["NEW CAREER", "", "", "", ""], None)?;
-    add_events(
-        &mut t,
-        vec![
-            focused("New career", "Start a new Driver Career or My Team."),
-            event(
-                "pressed",
-                vec![
-                    sig(
-                        &format!("{RESUME_SCREEN}.audio_theme_trigger"),
-                        "confirm",
-                        "pressed",
-                    ),
-                    sig_with(
-                        &format!("{RESUME_SCREEN}.Action"),
-                        "route",
-                        "pressed",
-                        &[("key", NEW_CAREER_ROUTE.into())],
-                    ),
-                ],
-            ),
-        ],
-    )?;
+fn career_menu_events(title: &str, body: &str) -> Vec<Node> {
+    vec![
+        focused(title, body),
+        event(
+            "pressed",
+            vec![
+                sig(
+                    &format!("{RESUME_SCREEN}.audio_theme_trigger"),
+                    "confirm",
+                    "pressed",
+                ),
+                sig_with(
+                    &format!("{RESUME_SCREEN}.Action"),
+                    "route",
+                    "pressed",
+                    &[("key", NEW_CAREER_ROUTE.into())],
+                ),
+            ],
+        ),
+    ]
+}
+
+fn delete_career_events(careers: usize) -> Option<Vec<Node>> {
+    (careers > 0).then(|| career_menu_events(DELETE_TITLE, DELETE_BODY))
+}
+
+fn menu_row(src: &Sources, name: &str, title: &str, events: Vec<Node>) -> Result<Node> {
+    let label = title.to_uppercase();
+    let mut t = base_row(src, name, [&label, "", "", "", ""], None)?;
+    add_events(&mut t, events)?;
     Ok(t)
 }
 
@@ -305,7 +317,8 @@ fn row_node(src: &Sources, r: &ResumeRow) -> Result<Node> {
     Ok(t)
 }
 
-/// The Career list screen: the New Career row, then `rows`, which must be in index order.
+/// The Career list screen: the New Career row, then `rows`, which must be in index order, then the Delete a career
+/// row when there is a career to delete.
 pub fn build_resume_page(src: &Sources, rows: &[ResumeRow]) -> Result<(String, Vec<u8>)> {
     let sname = RESUME_SCREEN;
     let scr = src.screen(sname, PAGE_LAYOUT)?;
@@ -343,18 +356,24 @@ pub fn build_resume_page(src: &Sources, rows: &[ResumeRow]) -> Result<(String, V
         src.t("settings_edit_description_set")?,
         &format!("{sname}.description"),
         "set",
-        &[
-            ("title", "NEW CAREER"),
-            ("body", "Start a new Driver Career or My Team."),
-        ],
+        &[("title", &NEW_TITLE.to_uppercase()), ("body", NEW_BODY)],
         true,
     )?);
     kids.extend([about, panel]);
     let mut rows_at = vec![kids.len()];
-    kids.push(new_career_row(src)?);
+    kids.push(menu_row(
+        src,
+        NEW_ROW,
+        NEW_TITLE,
+        career_menu_events(NEW_TITLE, NEW_BODY),
+    )?);
     for r in rows {
         rows_at.push(kids.len());
         kids.push(row_node(src, r)?);
+    }
+    if let Some(events) = delete_career_events(rows.len()) {
+        rows_at.push(kids.len());
+        kids.push(menu_row(src, DELETE_ROW, DELETE_TITLE, events)?);
     }
     chain_focus(sname, &mut kids, &rows_at)?;
     fr.before_focus = scroll_rows(sname, &mut kids, rows_at[0], &rows_at)?;
@@ -368,6 +387,18 @@ pub fn build_resume_page(src: &Sources, rows: &[ResumeRow]) -> Result<(String, V
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_delete_row_opens_the_career_menu_and_loads_nothing() {
+        assert!(delete_career_events(0).is_none());
+        let events = format!("{:?}", delete_career_events(2).unwrap());
+        assert!(events.contains(NEW_CAREER_ROUTE), "{events}");
+        assert!(!events.contains(COMMAND_PREFIX), "{events}");
+        assert_eq!(
+            clip_col(&DELETE_TITLE.to_uppercase(), &career_row::DRIVER),
+            "DELETE A CAREER"
+        );
+    }
 
     #[test]
     fn long_team_names_are_cut_at_a_word_by_their_drawn_width() {

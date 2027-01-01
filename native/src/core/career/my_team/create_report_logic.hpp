@@ -17,6 +17,11 @@ namespace career::my_team::create_report {
 
 constexpr uint8_t NO_ENGINE = 0xff;
 
+inline constexpr const char *BROKEN_TITLE = "This career is broken";
+inline constexpr const char *BROKEN_BODY =
+    "The game made this My Team career without a player, and it can crash at Team HQ. Do not carry on with it: delete it "
+    "and start a new career.";
+
 struct Facts {
     std::optional<uint8_t> engine;
     std::optional<std::vector<uint8_t>> stock_engines;

@@ -120,7 +120,7 @@ void loaded(const SwoftyCareerState &s, const std::vector<std::string> &aliases,
                 mode_name(s.component_mode), mode_name(s.team_hq_mode), o.online ? ", an online career" : "");
     if (s.mode == SWOFTY_CAREER_MY_TEAM)
         career::game::heal_my_team();
-    career::my_team::career_loaded();
+    career::my_team::career_loaded(s.mode, s.key[0] != 0);
     career::ops::live::teammate_check_career_loaded();
     if (o.created)
         runtime::snapshots_career_new();

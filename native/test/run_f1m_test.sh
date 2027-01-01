@@ -38,6 +38,7 @@ python3 -I f1m/tools/test_kepler_def.py
 python3 -I test/f1m/database_images.py "$OUT/f1m-databases"
 "$OUT/f1m_database_test" "$OUT/f1m-databases"
 "$OUT/f1m_follow_slice_test"
+"$OUT/f1m_render_check_test"
 "$OUT/f1m_looks_test"
 "$OUT/f1m_race_rules_test"
 "$OUT/f1m_frame_limit_test"

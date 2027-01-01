@@ -71,7 +71,12 @@
      "section": "Name",
      "kind": "ref",
      "refs": {
-      "rows": "entrants.audio_names.audio_name"
+      "rows": "entrants.audio_names.audio_name",
+      "name": {
+       "field": "language_string",
+       "lng": true,
+       "with_label": true
+      }
      },
      "help": "The name the commentators say."
     },

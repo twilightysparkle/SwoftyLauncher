@@ -141,7 +141,7 @@ export function useProfileForm({ call, me, route, baseName, acting }) {
         ),
       );
       if (me.value) me.value.profile = out;
-      if (acting.isGroup.value) acting.update({ name: out.name });
+      acting.update({ name: out.name });
       fill(out);
       savedNote.value = true;
     } catch (err) {

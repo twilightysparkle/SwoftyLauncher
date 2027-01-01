@@ -427,6 +427,7 @@ void declare_game_points(Table &t)
 {
     game_points::Probe p;
     p.observe_add = runtime::hub_calendar_added;
+    p.observe_decide = runtime::hub_calendar_contract_decided;
     p.add_activity = probe_add_activity;
     p.contract_sign = probe_contract_sign;
     p.fuel_track = [](void *setup, uint32_t &type) {

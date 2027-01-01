@@ -73,6 +73,20 @@ either). A log that only says `exit record: on` can't tell.
 
 `SWOFTY_F1M_EXIT_RECORD=0` (or `off`) leaves the hooks out.
 
+## Render data check
+
+A log only check for a crash at a race weekend's teardown, where one byte of an instanced static mesh's reference
+controller was overwritten (`core/render_check.hpp`). While a race weekend is on, the game thread compares every
+`InstancedStaticMeshComponent`'s controller with the table the game makes it with, at most 150 us a tick, a pass every
+2 s and again at each weekend stage change. The first difference is one `render data check: MISMATCH` line in
+`native.log`: the expected and the found table pointer and the bytes that differ, no other memory. The check ends for
+that run. Epic 1.10.0 has no address row, so it is off there. `SWOFTY_F1M_RENDER_CHECK=0` (or `off`) leaves it out.
+
+## What string.guard logs
+
+Beside the length of a string it would not copy, `native.log` has the callers, as module file name and offset, for the
+first four of a run. No memory is logged.
+
 ## Hooks and UE4SS
 
 UE4SS follows the jump at a hooked `UGameEngine::Tick` and reads the bytes of the address it lands on as an

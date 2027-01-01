@@ -3,11 +3,10 @@ import { computed } from "vue";
 import { Icon } from "../parts.js";
 import { usePublish } from "../composables/context.js";
 
-const { game, route, store, attention, modPacks, form, card, acting } = usePublish();
+const { game, route, store, attention, modPacks, form, acting } = usePublish();
 const { isGroup } = acting;
 const { gameInfo } = game;
 const { gameAddons } = store;
-const { author, avatarBroken } = card;
 const hasModPacks = modPacks.has;
 const profileDirty = form.dirty;
 
@@ -39,14 +38,6 @@ const nav = computed(() => [
         <span v-if="n.dot" class="dash-link-dot" title="Unsaved changes"></span>
       </a>
     </nav>
-    <div class="dash-side-card">
-      <img v-if="author.avatar" class="pub-avatar" :src="author.avatar" alt="" width="40" height="40" @error="avatarBroken = true" />
-      <span v-else class="pub-avatar" :style="author.tint" aria-hidden="true">{{ author.initial }}</span>
-      <span class="dash-side-who">
-        <span class="dash-side-name">{{ author.name }}</span>
-        <span class="dash-side-role"><Icon name="check" />{{ isGroup ? "Publisher account" : "Addon Creator" }}</span>
-      </span>
-    </div>
     <a class="dash-side-doc" :href="gameInfo.docs">
       <Icon name="book" /><span>{{ gameInfo.docsName }}</span><Icon name="external" />
     </a>

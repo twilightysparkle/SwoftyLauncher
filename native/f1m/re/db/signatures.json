@@ -5848,6 +5848,34 @@
    "capability": "race.puppet.restart_camera",
    "match_count": 1,
    "expect": "48 8B 87 98"
+  },
+  {
+   "id": "ue.ism.render_data_table",
+   "section": ".udata",
+   "pattern": "B9 18 00 00 00 48 89 74 24 48 E8 ?? ?? ?? ?? 48 8B F8 48 85 C0 74 ?? C7 40 08 01 00 00 00 C7 40 0C 01 00 00 00 48 8D 05 ?? ?? ?? ?? 48 89 07 48 89 77 10",
+   "match": "0x1442acd86",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "riprel",
+    "insn": 37,
+    "len": 7
+   },
+   "target": "0x14681b0b8",
+   "kind": "mid",
+   "names": [
+    "TReferenceControllerWithDeleter_FPerInstanceRenderData_vftable"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2027-01-02",
+     "by": "f1m-crash-11675",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "game",
+   "match_count": 1
   }
  ]
 }

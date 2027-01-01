@@ -93,6 +93,15 @@ fn within(from: f64, to: f64) -> bool {
     (0.0..=CLOSE_SECS).contains(&(to - from))
 }
 
+/// Whether `loader` ends with a reported hang the game never came back from.
+pub(super) fn froze_for_good(loader: &str) -> bool {
+    let mut watch = CloseWatch::default();
+    for line in loader.lines() {
+        watch.line(line);
+    }
+    watch.hang_before_close.is_some()
+}
+
 /// When the minute began whose frames a frame count line logged at `now` gives, if the game drew any in it.
 fn frames_since(line: &str, now: f64) -> Option<f64> {
     let (_, text) = line.split_once(FRAME_COUNT)?;

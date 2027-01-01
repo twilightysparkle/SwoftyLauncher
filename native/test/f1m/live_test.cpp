@@ -2995,6 +2995,54 @@ static void string_guard()
     expect(l.string_guard_repairs() == 6 && lines.size() == 4 && has(lines[0], "-1313891584") &&
                has(lines[3], "not logged again"),
            "every repair is counted, the first four logged");
+
+    Live callers;
+    callers.start(&p, rows, t, nullptr, [&](const std::string &s) { lines.push_back(s); });
+    lines.clear();
+    for (int i = 0; i < 6; i++) {
+        expect(callers.string_callers_wanted() == (i < 4), "callers are wanted for the first four refusals only");
+        callers.on_string_guard(-1, " game.exe+0x10");
+    }
+    expect(lines.size() == 4 && has(lines[0], "called from game.exe+0x10"), "and are in their lines");
+}
+
+static void render_data()
+{
+    using namespace f1m;
+    std::vector<uint8_t> code(render_check::DESTROY_OBJECT.begin(), render_check::DESTROY_OBJECT.end()), slot(16);
+    const uintptr_t destroy = reinterpret_cast<uintptr_t>(code.data());
+    std::memcpy(slot.data(), &destroy, sizeof destroy);
+    Fake p;
+    p.allow(code.data(), code.size());
+    p.allow(slot.data(), slot.size());
+    auto rows = all_rows();
+    rows["ue.ism.render_data_table"].address = reinterpret_cast<uintptr_t>(slot.data());
+    char on[64];
+    std::snprintf(on, sizeof on, "render data check: on, table 0x%llx",
+                  (unsigned long long)reinterpret_cast<uintptr_t>(slot.data()));
+    for (bool allowed : {true, false}) {
+        Live l;
+        auto t = table(arm_of({"game"}));
+        std::vector<std::string> lines;
+        l.allow_render_check(allowed);
+        l.start(&p, rows, t, nullptr, [&](const std::string &s) { lines.push_back(s); });
+        l.on_engine_tick();
+        int started = 0, said = 0;
+        for (const auto &line : lines) {
+            started += has(line, on);
+            said += has(line, "render data check");
+        }
+        expect(allowed ? started == 1 && said == 1 : said == 0,
+               "the engine tick starts the check at its row's address, and not when it is switched off");
+    }
+    Live off;
+    auto t = table(arm_of({"string.guard"}));
+    std::vector<std::string> lines;
+    off.start(&p, rows, t, nullptr, [&](const std::string &s) { lines.push_back(s); });
+    int said = 0;
+    for (const auto &line : lines)
+        said += has(line, "render data check: not started: state reading is off");
+    expect(said == 1, "with state reading off one line says the check never starts");
 }
 
 static void track_fallback()
@@ -12301,11 +12349,11 @@ static std::vector<std::function<void()>> sections()
             for (void (*section)(const Layout &, const Layout &) :
                  {whole_session, practice_knowledge, driver_feedback, race_events, race_laps, stint_history})
                 add([=] { section(host, guest); });
-    for (void (*section)() :
-         {battery_log,  career,         career_file,  autosave_copy, career_backups, autosave_hold,   reflection,
-          game_state,   radio,          guest_orders, car_setups,    drivers,        race_incidents,  flow,
-          blockers,     ai_base,        track_guard,  heap_guard,    sql_guard,      track_entry,     string_guard,
-          advance_lock, track_fallback, humans,       humans_list,   humans_day,     humans_handback, base64_round_trip})
+    for (void (*section)() : {battery_log,    career,      career_file,     autosave_copy,     career_backups, autosave_hold,
+                              reflection,     game_state,  radio,           guest_orders,      car_setups,     drivers,
+                              race_incidents, flow,        blockers,        ai_base,           track_guard,    heap_guard,
+                              sql_guard,      track_entry, string_guard,    advance_lock,      track_fallback, humans,
+                              humans_list,    humans_day,  humans_handback, base64_round_trip, render_data})
         add(section);
     return all;
 }

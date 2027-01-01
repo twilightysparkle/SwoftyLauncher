@@ -16,6 +16,7 @@ use swofty_core::addons::builtin::CORE_ID;
 use swofty_core::data::relocate::find::{self, Found};
 use swofty_core::data::relocate::{self as data_move, Location};
 use swofty_core::session::Config;
+use swofty_core::store::Store;
 use swofty_core::updates::managed;
 use swofty_i18n::{tr, trf, trn};
 
@@ -58,6 +59,22 @@ fn epoch_secs(at: SystemTime) -> f64 {
         .map_or(0., |d| d.as_secs_f64())
 }
 
+/// The addons that ship with the launcher, which don't make a folder one of the player's.
+pub(crate) fn bundled_ids(store: &Store) -> Vec<String> {
+    let mut ids = vec![CORE_ID.to_owned(), managed::ID.to_owned()];
+    ids.extend(store.builtins().iter().map(|b| b.addon.manifest().id.clone()));
+    if let Some(shipped) = install_folder().map(|root| root.join("addons"))
+        && !swofty_core::platform::process::same_folder(&shipped, &store.addons_dir())
+        && let Ok(read) = std::fs::read_dir(shipped)
+    {
+        ids.extend(
+            read.flatten()
+                .map(|e| e.file_name().to_string_lossy().into_owned()),
+        );
+    }
+    ids
+}
+
 impl Shell {
     fn user_addon_count(&self) -> usize {
         self.store
@@ -68,26 +85,6 @@ impl Shell {
                     .count()
             })
             .unwrap_or(0)
-    }
-
-    fn bundled_ids(&self) -> Vec<String> {
-        let mut ids = vec![CORE_ID.to_owned(), managed::ID.to_owned()];
-        ids.extend(
-            self.store
-                .builtins()
-                .iter()
-                .map(|b| b.addon.manifest().id.clone()),
-        );
-        if let Some(shipped) = install_folder().map(|root| root.join("addons"))
-            && !swofty_core::platform::process::same_folder(&shipped, &self.store.addons_dir())
-            && let Ok(read) = std::fs::read_dir(shipped)
-        {
-            ids.extend(
-                read.flatten()
-                    .map(|e| e.file_name().to_string_lossy().into_owned()),
-            );
-        }
-        ids
     }
 
     pub(crate) fn scan_for_lost_data(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -116,7 +113,7 @@ impl Shell {
             .collect();
         let location = Location::find(install_folder(), games);
         let installs: Vec<PathBuf> = install_folder().into_iter().collect();
-        let bundled = self.bundled_ids();
+        let bundled = bundled_ids(&self.store);
         cx.spawn_in(window, async move |this, cx| {
             let found = cx
                 .background_executor()
@@ -175,7 +172,7 @@ impl Shell {
             .collect();
         let location = Location::find(install_folder(), games);
         let installs: Vec<PathBuf> = install_folder().into_iter().collect();
-        let bundled = self.bundled_ids();
+        let bundled = bundled_ids(&self.store);
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
             let target = chosen.clone();

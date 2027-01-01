@@ -20,6 +20,21 @@ const HEAD_CAP: u64 = 4 << 20;
 /// The end of the line that stands for the middle left out of a file over [`READ_CAP`].
 pub(super) const MIDDLE_LEFT_OUT: &str = "bytes of the middle of this log were not read";
 
+/// The file name of the last load-stall report `loader` says was written for a frozen session.
+fn froze_report_name(loader: &str) -> Option<String> {
+    let line = loader
+        .lines()
+        .rev()
+        .find(|l| l.contains("[stall] load-stall report ") && l.contains(": the session froze: "))?;
+    let name = line
+        .split_once("written to ")?
+        .1
+        .trim()
+        .rsplit(['\\', '/'])
+        .next()?;
+    crate::diagnostics::crash_report::is_stall_name(name).then(|| name.to_owned())
+}
+
 /// What a crashed session left behind, as the rules read it.
 #[derive(Debug, Clone, Default)]
 pub struct Evidence {
@@ -29,6 +44,8 @@ pub struct Evidence {
     pub report: Option<String>,
     /// The session's perf.log.
     pub perf: Option<String>,
+    /// The last load-stall report the log says the core wrote for a frozen session, when it can be found.
+    pub stall: Option<String>,
     /// Whether the session's Proton log says vkd3d-proton ran out of device memory.
     pub vulkan_out_of_memory: bool,
     /// The names of the files and folders in the game folder.
@@ -84,7 +101,7 @@ impl Evidence {
             .and_then(|p| read_capped(&p))
             .unwrap_or_default();
         let perf = read_perf(&session.dir);
-        let report = report_name(&loader).and_then(|name| {
+        let written = |name: String| {
             let mut dirs = vec![session.dir.clone(), session.dir.join("game-logs")];
             if let Some(game) = game {
                 dirs.insert(0, game.join(LOADER_DIR));
@@ -96,7 +113,9 @@ impl Evidence {
                 .map(|d| d.join(&name))
                 .find(|p| p.is_file())
                 .and_then(|p| read_capped(&p))
-        });
+        };
+        let report = report_name(&loader).and_then(written);
+        let stall = froze_report_name(&loader).and_then(written);
         let game_files = game
             .and_then(|g| std::fs::read_dir(g).ok())
             .into_iter()
@@ -115,6 +134,7 @@ impl Evidence {
             loader,
             report,
             perf,
+            stall,
             vulkan_out_of_memory: super::graphics::vkd3d_out_of_memory(&session.wine_log()),
             game_files,
             sound_bundles: game

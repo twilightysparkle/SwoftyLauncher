@@ -79,6 +79,13 @@ public:
         log("[hooks] " + point_ + " has no subscriber left; the detour on " + binding_ + " is removed");
     }
 
+    // Whether an addon's raw overwrite sits on the function, without reporting a conflict.
+    bool overwritten() const
+    {
+        uintptr_t at = ops_.resolve ? ops_.resolve(binding_) : 0;
+        return at && ops_.overwritten_by && !ops_.overwritten_by(binding_, at).empty();
+    }
+
     bool installed() const override
     {
         std::lock_guard<std::recursive_mutex> g(lock_);

@@ -31,11 +31,12 @@ use std::ffi::OsString;
 use std::process::ExitCode;
 
 use anyhow::Result;
-use clap::FromArgMatches;
+use clap::{ArgMatches, FromArgMatches};
 use swofty_core::store::Store;
 
 use crate::addon_commands::AddonCommands;
 use crate::commands::cli::{Cli, Command, data_dir_arg};
+use crate::commands::logs::LogsCommand;
 use crate::commands::run::wrapper_process::DriveFull;
 use crate::commands::{Execute, Invocation, doctor, registry};
 
@@ -91,6 +92,36 @@ fn migrate(store: &Store) {
     }
 }
 
+/// Whether the command still does something useful while the data folder is missing: Overcooked 2's Steam launch
+/// option starts the game as Steam gave it, `uninstall` takes out what it can tell is the launcher's, and `logs send`
+/// sends the games' logs.
+fn works_without_data(cli: &Cli) -> bool {
+    match &cli.command {
+        Command::Run(_) => swofty_core::games::def(cli.game).addons.is_some(),
+        Command::Uninstall(_) => true,
+        Command::Logs(logs) => matches!(logs.action, Some(LogsCommand::Send(_))),
+        _ => false,
+    }
+}
+
+/// A data folder whose link points nowhere fails every write with an error that names neither. Whether it is one,
+/// for a command that goes on all the same; an error for any other.
+fn dead_link_guard(store: &Store, matches: &ArgMatches) -> Result<bool> {
+    let Some(target) = swofty_core::data::relocate::dead::find(&store.root) else {
+        return Ok(false);
+    };
+    if Cli::from_arg_matches(matches).is_ok_and(|cli| works_without_data(&cli)) {
+        return Ok(true);
+    }
+    let bin = if cfg!(windows) { "Recycle Bin" } else { "trash" };
+    anyhow::bail!(
+        "your addons and saves were in {}, but that folder isn't there. If it is on a drive that isn't connected or \
+         is locked, connect or unlock it. If it was deleted, look in the {bin}, or open Swofty Launcher to find it or \
+         start fresh.",
+        target.display()
+    )
+}
+
 fn run_cli(store: &Store, mut args: Vec<OsString>) -> Result<ExitCode> {
     let addons = AddonCommands::load(store);
     if addons.provides("mods") {
@@ -103,7 +134,10 @@ fn run_cli(store: &Store, mut args: Vec<OsString>) -> Result<ExitCode> {
         args = forwarded;
     }
     let matches = addons.command().get_matches_from(args);
-    migrate(store);
+    // Migrating writes in the data folder.
+    if !dead_link_guard(store, &matches)? {
+        migrate(store);
+    }
     if let Some((name, sub)) = matches.subcommand()
         && let Some((id, spec)) = addons.find(name)
     {
@@ -213,6 +247,42 @@ impl Execute for Command {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_dead_data_folder_link_stops_all_but_the_commands_that_work_without_it() {
+        let dir = std::env::temp_dir().join(format!("swofty-cli-dead-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(&dir).unwrap();
+        let (root, target) = (dir.join("data"), dir.join("moved"));
+        std::os::unix::fs::symlink(&target, &root).unwrap();
+        let store = Store::new(&root);
+        let guard = |args: &[&str]| {
+            let matches = <Cli as clap::CommandFactory>::command().get_matches_from(args);
+            dead_link_guard(&store, &matches)
+        };
+        for args in [
+            &["swofty", "build"][..],
+            &["swofty", "run", "--", "game"],
+            &["swofty", "--game", "f1_manager_24", "restore"],
+            &["swofty", "logs"],
+        ] {
+            let e = guard(args).unwrap_err().to_string();
+            assert!(e.contains(&target.display().to_string()), "{args:?}: {e}");
+        }
+        for args in [
+            &["swofty", "--game", "overcooked_2", "run", "--", "game"][..],
+            &["swofty", "uninstall"],
+            &["swofty", "logs", "send", "--dry-run"],
+        ] {
+            assert!(guard(args).unwrap(), "{args:?}");
+        }
+        assert!(!target.exists() && std::fs::symlink_metadata(&root).unwrap().is_symlink());
+        let there = Store::new(&dir);
+        let matches = <Cli as clap::CommandFactory>::command().get_matches_from(["swofty", "build"]);
+        assert!(!dead_link_guard(&there, &matches).unwrap());
+        std::fs::remove_dir_all(&dir).ok();
+    }
 
     #[test]
     fn an_error_says_its_os_message_once() {

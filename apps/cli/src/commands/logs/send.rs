@@ -84,7 +84,10 @@ pub fn send_to(store: &Store, args: SendArgs, to: Option<LogServer>) -> Result<E
     }
     sent.map_err(|e| anyhow!(e))?;
     let mut config = store.config();
-    if config.discord_username.as_deref() != Some(name.as_str()) {
+    // A data folder that is missing has nowhere to keep the name, and the logs are already sent.
+    if config.discord_username.as_deref() != Some(name.as_str())
+        && swofty_core::data::relocate::dead::find(&store.root).is_none()
+    {
         config.discord_username = Some(name);
         store.save_config(&config)?;
     }

@@ -404,6 +404,13 @@ impl Bundle {
                 s.push_str(&format!("  {l}\n"));
             }
         }
+        if let Some(d) = crate::diagnostics::known_problems::newest_frame_generation_freeze(
+            &from.sessions,
+            from.game,
+            store,
+        ) {
+            s.push_str(&format!("\n\nFreeze\n  found: {}\n", d.text()));
+        }
         let overcooked_2_section = || {
             let mut out = String::from("Overcooked 2\n");
             for l in overcooked_2.section() {

@@ -10,12 +10,12 @@ use crate::manifest::AddonManifest;
 use crate::{Error, Result, waiting_out_locks};
 
 /// Where an addon's old copy waits to be deleted, next to the addons.
-pub(super) const OLD_PREFIX: &str = ".old-";
+pub(crate) const OLD_PREFIX: &str = ".old-";
 
-pub(super) const STAGING_PREFIX: &str = ".installing-";
+pub(crate) const STAGING_PREFIX: &str = ".installing-";
 
 /// Where an archive is unpacked before its addons are installed.
-pub(super) const SCRATCH_PREFIX: &str = ".importing-";
+pub(crate) const SCRATCH_PREFIX: &str = ".importing-";
 
 pub(super) type Rename<'a> = &'a mut dyn FnMut(&Path, &Path) -> std::io::Result<()>;
 

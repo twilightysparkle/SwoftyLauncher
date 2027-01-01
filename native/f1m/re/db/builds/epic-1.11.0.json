@@ -171,6 +171,10 @@
    "match": "0x144256a60",
    "target": "0x144256a60"
   },
+  "ue.ism.render_data_table": {
+   "match": "0x1443049a6",
+   "target": "0x146875a58"
+  },
   "ue.guobjectarray": {
    "match": "0x1426bc91b",
    "target": "0x1478872d0"

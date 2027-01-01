@@ -146,9 +146,26 @@ The three numbers of `damage_rate_multiplier` look like the three damage setting
 
 ## Weather forecast and rear light
 
-- `weather.session_weather_data.session_weather_data_N` sets the minutes at which a session has a weather sample. A 100% race has nine: 0, 5, 10, 15, 30, 45, 60, 90 and 120. A race set in laps has three, up to minute 10.
+- `weather.session_weather_data.session_weather_data_N` sets the minutes at which a session has a weather sample, see the table below.
 - `weather.drying_line_light_rain` and `weather.drying_line_heavy_rain` are both 0.55.
 - `rear_lights.flash_settings_N` sets the flashing rear light in seconds: `raining` is on for 0.2 of every 0.3, `harvesting` for 0.5 with a period of 0.5.
+
+The samples stand in two lists of each row, `weather.session_weather_data.session_weather_data_N.brief_weather_sample_list.session_weather_sample_data_N.minutes_offset` and `weather.session_weather_data.session_weather_data_N.full_weather_sample_list.session_weather_sample_data_N.minutes_offset`. In the stock game both lists are the same:
+
+| Row of `weather.session_weather_data.session_weather_data_N` | `minutes_offset` |
+|---|---|
+| `short_practice` | 0, 5, 10, 15, 30 |
+| `medium_practice` | 0, 5, 10, 15, 30, 45 |
+| `full_practice` | 0, 5, 10, 15, 30, 45, 60 |
+| `one_shot_qualifying` | 0, 5, 10 |
+| `short_qualifying` | 0, 5, 10, 15 |
+| `full_qualifying` | 0, 5, 10, 15, 20 |
+| `laps_race` | 0, 5, 10 |
+| `25%_race` | 0, 5, 10, 15, 30 |
+| `50%_race` | 0, 5, 10, 15, 30, 45, 60 |
+| `100%_race` | 0, 5, 10, 15, 30, 45, 60, 90, 120 |
+
+For a scripted forecast in code, see [Weather](/std/systems/weather#a-scripted-forecast).
 
 ## HUD thresholds
 

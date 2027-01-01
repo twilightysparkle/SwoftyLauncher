@@ -1,0 +1,97 @@
+{
+ "schema": 1,
+ "name": "site_Game_PodiumScreens_NationalityRow3rd",
+ "table": "globals",
+ "author": "podium-nationality",
+ "row": {
+  "addr": "0x140358e37",
+  "type": "code",
+  "level": "L2",
+  "subsystem": "game",
+  "evidence": "decomp:own objdump 0x140358d40-0x140359dd2;xref:0x14035a23c,0x140364bec",
+  "notes": "shl rax,4 there: the same read for third place. No bounds test."
+ },
+ "signature": {
+  "id": "game.podium_screens_nationality_row3rd",
+  "section": ".xtls",
+  "pattern": "48 8B 0D ?? ?? ?? ?? 48 8B 89 90 02 00 00 0F B6 57 0E 48 8B 89 E8 03 00 00 48 C1 E2 04 48 8B 54 11 08 48 8B 6A 20 0F B6 53 0E 48 C1 E2 04 48 8B 54 11 08 48 8B 7A 20 0F B6 40 0E 48 C1 E0 04 48 8B 44 01 08",
+  "match": "0x140358dfc",
+  "anchor": "0x3b",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x140358e37",
+  "kind": "mid",
+  "names": [
+   "site_Game_PodiumScreens_NationalityRow3rd"
+  ],
+  "verified": [
+   {
+    "build": "46009bd31f49d93a",
+    "date": "2027-01-02",
+    "by": "podium-nationality",
+    "how": "static"
+   }
+  ],
+  "used_by": [
+   "native/src/core/guards/career/podium_nationality_guard.cpp"
+  ],
+  "expect": "48 C1 E0 04 48 8B 44 01 08",
+  "made_on": "46009bd31f49d93a",
+  "made_on_match": "0x140358e3c",
+  "made_on_target": "0x140358e77",
+  "twin": "made on steam-26566308; the target 0x140358e77 is KB 0x140358e37: Game_GarageCrewInstance_Hide (0x3553a0) and Game_Pod2019First_RequestPodiumThumbnails (0x3616b0) on either side both sit 0x40 above their KB addresses"
+ },
+ "verify": [
+  {
+   "date": "2027-01-02",
+   "verifier": "ae88ee684a77230b6",
+   "kind": "global",
+   "item": "site_Game_PodiumScreens_NationalityRow3rd",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own capstone 0x140358d40-0x140359dd2;xref:0x140358e33,0x140358e3b",
+   "notes": "gh:ae88ee684a77230b6 Derived blind from the exe before seeing PR #3820 (note mp7/notes/verify-sites-ae88-2jan.md). Anchor checked after: rax = zero-extended byte rec+0xe of getter slot 2; shl+read are 4+5 bytes, no branch in, flags overwritten unread; no bounds test."
+  }
+ ],
+ "proofs": [
+  {
+   "by": "podium-nationality",
+   "date": "2027-01-02",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x140358e3c",
+    "target": "0x140358e77"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "c689857c4337e6c1403be2fb72a09a17f8bb2024b42e347ed1f580ea9540ecd6"
+  },
+  {
+   "by": "ae88ee684a77230b6",
+   "date": "2027-01-02",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x140358dfc",
+    "target": "0x140358e37"
+   },
+   "sigcheck": "passed",
+   "digest": "dc79257d448827388bec78bfe5b2806002b10f69589a11d3c76105907f76dcd2"
+  }
+ ]
+}

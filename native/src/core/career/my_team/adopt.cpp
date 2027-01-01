@@ -249,21 +249,10 @@ std::atomic<uint32_t> kit_team{0};
 std::atomic<uint32_t> substitute{0};
 uint32_t substitute_entry[4] = {};
 
-struct Adoption {
-    bool pending = false;
-    bool applied = false;
-    uint32_t team = 0;
-    uint32_t teammate = al::NONE;
-    uint32_t driver = al::NONE;
-    std::string group;
-    std::string path;
-    uintptr_t wizard = 0;
-    uint32_t option = 0;
-    bool test = false;
-};
+using al::Adoption;
 
 std::mutex lock;
-Adoption state;
+Adoption state, dropped;
 
 std::string wizard_group()
 {
@@ -1534,10 +1523,14 @@ void run_create(void *setup, void *data)
             f.row_after = has_row(after, *f.driver);
     }
     swofty::log("[myteam] create: %s", cr::line(f).c_str());
-    if (cr::broken(f))
-        swofty::log("[myteam] create: ERROR: the game made this career without a human player (%s). The career is probably "
-                    "broken: Advance at Team HQ can crash the game",
-                    cr::cause(f));
+    if (!cr::broken(f))
+        return;
+    swofty::log("[myteam] create: ERROR: the game made this career without a human player (%s). The career is probably "
+                "broken: Advance at Team HQ can crash the game",
+                cr::cause(f));
+    int rc = runtime::popup_show(cr::BROKEN_TITLE, cr::BROKEN_BODY, "swofty.core");
+    if (rc != SWOFTY_ASSET_OK)
+        swofty::log("[myteam] create: the player could not be told (popup code %d)", rc);
 }
 
 void create_own(void *setup, void *data)
@@ -1557,8 +1550,14 @@ void create(void *setup, void *data)
     test_adoption();
     Adoption a;
     {
+        void *w = wz::running_wizard();
         std::lock_guard<std::mutex> g(lock);
-        a = state;
+        a = al::for_create(state, dropped, reinterpret_cast<uintptr_t>(w));
+        if (a.pending && !state.pending) {
+            swofty::log("[myteam] adopt: this wizard picked %s and a career load dropped the pick; it is applied again",
+                        label(a.team, true).c_str());
+            state = a;
+        }
     }
     std::string group = wizard_group();
     if (!a.pending || (!a.group.empty() && !group.empty() && a.group != group)) {
@@ -1575,6 +1574,7 @@ void create(void *setup, void *data)
                         label(a.team, true).c_str(), unsigned(a.option));
             std::lock_guard<std::mutex> g(lock);
             state = {};
+            dropped = {};
             return create_own(setup, data);
         }
     }
@@ -1808,15 +1808,17 @@ bool created_team_present()
     return false;
 }
 
-void career_loaded()
+void career_loaded(uint32_t mode, bool saved)
 {
     {
         std::lock_guard<std::mutex> g(lock);
-        if (state.pending) {
-            swofty::log("[myteam] adopt: a career loaded; the adoption of %s is %s", label(state.team, true).c_str(),
-                        state.path.empty() ? "dropped (a new career run)" : "done");
-            state = {};
-        }
+        std::string team_label = state.pending ? label(state.team, true) : std::string();
+        al::Loaded was = al::career_loaded(state, dropped, mode == SWOFTY_CAREER_MY_TEAM, saved);
+        if (was == al::Loaded::building)
+            swofty::log("[myteam] adopt: the career being created loaded; the adoption of %s is kept", team_label.c_str());
+        else if (was != al::Loaded::nothing)
+            swofty::log("[myteam] adopt: a career loaded; the adoption of %s is %s", team_label.c_str(),
+                        was == al::Loaded::dropped ? "dropped (another career)" : "done");
     }
     SwoftyMyTeamInfo info{};
     info.size = sizeof info;
@@ -1901,6 +1903,7 @@ int adopt(SwoftyText request_json)
     }
     std::lock_guard<std::mutex> g(lock);
     state = {};
+    dropped = {};
     state.pending = true;
     state.team = uint32_t(t);
     state.teammate = m < 0 ? al::NONE : uint32_t(m);
@@ -1947,6 +1950,7 @@ int clear_adoption()
     if (state.pending)
         swofty::log("[myteam] adopt: %s adoption cleared", label(state.team, true).c_str());
     state = {};
+    dropped = {};
     return SWOFTY_ASSET_OK;
 }
 

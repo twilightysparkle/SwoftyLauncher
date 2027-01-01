@@ -557,16 +557,18 @@ impl Launching {
                 cx.notify();
             })
             .ok();
-            let (note, lines) = cx
+            let (notes, lines) = cx
                 .background_executor()
                 .spawn(async move { play_checks::late_textures(&store, &checking) })
                 .await;
             for line in &lines {
                 crate::app::app_log::note(line);
             }
-            if let Some(note) = note {
+            if !notes.is_empty() {
                 this.update_in(cx, |host, window, cx| {
-                    host.prompt(Prompt::Notice(note_notification(&note)), window, cx);
+                    for note in &notes {
+                        host.prompt(Prompt::Notice(note_notification(note)), window, cx);
+                    }
                 })
                 .ok();
             }

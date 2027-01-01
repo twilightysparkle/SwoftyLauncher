@@ -30,7 +30,7 @@ SCHEMA = {
                {"scope", "filter", "label", "name", "links", "notes"}),
     "scope": ({"title", "rows"}, {"label", "default", "name", "filter"}),
     "filter": ({"field"}, {"any", "not", "prefix"}),
-    "name": (set(), {"field", "template", "lng"}),
+    "name": (set(), {"field", "template", "lng", "with_label"}),
     "field": ({"id", "label", "path"},
               {"section", "kind", "min", "max", "step", "unit", "options", "refs", "help", "lng", "readonly", "optional"}),
     "option": ({"value", "label"}, set()),
@@ -314,6 +314,9 @@ class Checker:
             text = re.sub(r"\{([^}]+)\}", sub, spec["template"]).strip()
             return text or label or ""
         v = self.label(row, spec["field"]) or ""
+        if spec.get("with_label"):
+            text = (self.english(v) if spec.get("lng") else v) or ""
+            return "%s (%s)" % (text, label) if text not in ("", "None") else label or ""
         if spec.get("lng"):
             v = self.english(v) or v
         return v or label or ""

@@ -266,6 +266,7 @@ export default {
             { text: "The Simplified importer", link: "/std/importer", icon: "file" },
             { text: "Mods", link: "/reference/mods/", icon: "file" },
             { text: ".serps packages", link: "/reference/mods/serps", icon: "file" },
+            { text: "Build the parts of a car", link: "/reference/mods/car-model-parts", icon: "file" },
             { text: "Faults of your own car model", link: "/reference/mods/car-model-faults", icon: "file" },
             { text: "Track packages", link: "/reference/mods/tracks", icon: "file" },
             { text: "What's inside a track", link: "/reference/mods/track-contents", icon: "file" },

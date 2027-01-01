@@ -367,6 +367,8 @@ void watchdog_load(const char *why);
 void watchdog_screen(const char *name);
 void hub_calendar_flow(uint32_t hash, uint32_t to);
 void hub_calendar_team_hq();
+// career.contract.decide answered with `link`: the player's contract and the decision in the log.
+void hub_calendar_contract_decided(uint32_t link);
 void hub_calendar_tick();
 // The career day from the game's clock; false without a career or when it does not read.
 bool hub_calendar_day(unsigned &day);

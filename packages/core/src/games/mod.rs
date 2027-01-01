@@ -29,6 +29,16 @@ pub fn is_apple_double(name: &str) -> bool {
     name.rsplit('/').next().is_some_and(|file| file.starts_with("._"))
 }
 
+/// An addon's car body bindings that are not what the game needs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CarBindings {
+    pub addon: String,
+    /// The cars with a binding that has no `body` slot: a car of theirs can stay unready for good.
+    pub cars: Vec<String>,
+    /// How many bindings could not be read.
+    pub unread: usize,
+}
+
 /// A texture of an addon's file whose data does not match its header.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ShortTexture {
@@ -110,6 +120,11 @@ pub trait Build: Sync {
         _profile: &str,
         _addons: &[String],
     ) -> Vec<ShortTexture> {
+        Vec::new()
+    }
+
+    /// The car body bindings of `addons` to warn about, among the files [`Build::short_textures`] has read.
+    fn known_car_bindings(&self, _store: &crate::store::Store, _addons: &[String]) -> Vec<CarBindings> {
         Vec::new()
     }
 

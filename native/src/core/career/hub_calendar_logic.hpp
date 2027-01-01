@@ -692,4 +692,43 @@ inline std::string more_weekends_line(size_t weekends, const Weekend &w, uint32_
     return buf;
 }
 
+// The player's Driver Career contract (game::DriverContract). The record's end season at +0x24 is what the game's
+// contract-ends check 0x140d79cd0 compares with the current season; its length in seasons at +0x20 is known only from
+// how Career_Build_DriverContract fills the record, so the line names it, and the first season worked out from it, as
+// unproven.
+inline constexpr size_t CONTRACT_SEASONS = 0x20, CONTRACT_END_SEASON = 0x24;
+
+struct Contract {
+    uint32_t team = 0, seasons = 0, end_season = 0;
+    uint16_t signed_day = 0;
+    uint8_t state = 0, active = 0;
+};
+
+inline std::string contract_line(const char *at, const Contract &c, uint32_t current_team, uint32_t season, uint16_t day)
+{
+    char buf[420];
+    snprintf(buf, sizeof buf,
+             "[career] contract at %s: team 0x%08x (%s the player's current team 0x%08x), state %u, active %u, signed on "
+             "day %u (today %u), end season %u, current season %u, length in seasons (unproven) %u, first season "
+             "(unproven, end - length + 1) %lld",
+             at, c.team, c.team == current_team ? "is" : "not", current_team, unsigned(c.state), unsigned(c.active),
+             unsigned(c.signed_day), unsigned(day), c.end_season, season, c.seasons,
+             static_cast<long long>(c.end_season) - static_cast<long long>(c.seasons) + 1);
+    return buf;
+}
+
+// The link Career_Decide_ContractNegotiation answers with: the scene the game shows next.
+inline std::string contract_decision(uint32_t link)
+{
+    if (link == 0x5e3c3c2d)
+        return "own team only";
+    if (link == 0xd2985448)
+        return "choose a team";
+    if (link == 0x7c9b1ec4)
+        return "next, without a contracts component";
+    char buf[32];
+    snprintf(buf, sizeof buf, "link 0x%08x", link);
+    return buf;
+}
+
 }

@@ -305,6 +305,12 @@ unresolved [cutscene] driver guard off: needs Game_Entrants_FindDriverStatIdByEn
 armed [cutscene] driver guard armed: a finishing scene that asks for a car with no driver record should get another car's driver instead of faulting
 not_installed [cutscene] driver guard did not install (see the [core] lines)
 
+[podium_nationality]
+off [podium] nationality guard off (SWOFTY_PODIUM_NATIONALITY_GUARD=%s)
+unresolved [podium] nationality guard off: needs site_Game_PodiumScreens_NationalityRow1st, site_Game_PodiumScreens_NationalityRow2nd, site_Game_PodiumScreens_NationalityRow3rd and site_Game_PodiumScript_WinnerNationalityRow, which this build does not resolve
+armed [podium] nationality guard armed: a podium driver whose nationality has no row is shown as British instead of faulting
+not_installed [podium] nationality guard did not install (see the [core] lines)
+
 [coop_list]
 off [era] co-op list guard off (SWOFTY_COOP_LIST_GUARD=%s)
 unresolved [era] co-op list guard off: needs site_Sess_GarageSlots_ListStandings and site_Sess_GarageSlots_ListAssignments, which this build does not resolve

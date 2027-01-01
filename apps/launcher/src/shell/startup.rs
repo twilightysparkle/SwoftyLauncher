@@ -1,3 +1,4 @@
+use crate::dialogs::data_move::{check_old_copy, delete_old_copy};
 use crate::dialogs::game_edited::Edited;
 use crate::features::browser::Browser;
 use crate::features::multiplayer::kept_line;
@@ -453,22 +454,24 @@ impl Shell {
     ) {
         let stale = store.clone();
         cx.spawn_in(window, async move |this, cx| {
-            let stuck = cx
+            let (old_copy, stuck) = cx
                 .background_executor()
                 .spawn(async move {
+                    // Before anything below records or prunes saves, which would read as files missing from a move.
+                    let old_copy = check_old_copy();
                     let stuck = restore_unfinished(&stale);
                     game::vault_at_start(&stale);
                     swofty_core::games::f1_manager_24::tracks::careers::remove_leftovers(&stale.root);
                     if clear_old_session_logs {
                         crate::features::settings::clear_logs_at_start(&stale.root);
                     }
-                    stuck
+                    (old_copy, stuck)
                 })
                 .await;
-            let Some((why, folder_moved)) = stuck else {
-                return;
-            };
             this.update_in(cx, |s, window, cx| {
+                let Some((why, folder_moved)) = stuck else {
+                    return;
+                };
                 // A Play pressed in the meantime restores the game folder itself.
                 if s.launching.launch.is_none() && s.launching.game_edited.is_none() {
                     s.launching.game_edited = Some(Edited::Unfinished { why, folder_moved });
@@ -477,6 +480,15 @@ impl Shell {
                 }
             })
             .ok();
+            // Last, since a large folder takes long to delete and nothing above has to wait for it.
+            let left = cx
+                .background_executor()
+                .spawn(async move { delete_old_copy(old_copy) })
+                .await;
+            if let Some(left) = left {
+                this.update_in(cx, |s, window, cx| s.say_old_copy_left(left, window, cx))
+                    .ok();
+            }
         })
         .detach();
     }
@@ -705,5 +717,27 @@ fn restore_unfinished(store: &Store) -> Option<(String, bool)> {
             note(&format!("could not restore after an unfinished session: {e}"));
             swofty_core::game_folder::recovery::session_left_open(&store.root).then_some((e, false))
         }
+    }
+}
+
+#[cfg(test)]
+mod start_order_tests {
+    /// Saves pruned or recorded before the comparison would keep a moved folder's old copy for ever. The delete can be
+    /// long, so the rest of a start doesn't wait for it.
+    #[test]
+    fn a_start_compares_a_moved_folders_old_copy_first_and_deletes_it_last() {
+        let source = include_str!("startup.rs");
+        let task = &source[source.find("fn recover_in_background(").unwrap()..];
+        let at = |what: &str| {
+            task.find(what)
+                .unwrap_or_else(|| panic!("{what} is not in the task"))
+        };
+        let check = at("check_old_copy();");
+        let delete = at("delete_old_copy(old_copy)");
+        for other in ["restore_unfinished(&stale)", "game::vault_at_start(&stale)"] {
+            assert!(check < at(other));
+            assert!(at(other) < delete);
+        }
+        assert!(at("clear_logs_at_start") < delete);
     }
 }

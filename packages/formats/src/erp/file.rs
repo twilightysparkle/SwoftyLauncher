@@ -108,12 +108,39 @@ impl ErpFile {
 
     /// The data of one fragment of `res`, read without the others from `file`, this archive opened.
     pub fn fragment_data(&self, file: &mut std::fs::File, res: &Resource, index: usize) -> Result<Vec<u8>> {
+        self.read_fragment(file, res, index, u64::MAX)?.data()
+    }
+
+    /// [`ErpFile::fragment_data`] with the limits of [`Fragment::data_within`], checked before a byte is read.
+    pub fn fragment_data_within(
+        &self,
+        file: &mut std::fs::File,
+        res: &Resource,
+        index: usize,
+        max: u64,
+    ) -> Result<Vec<u8>> {
+        self.read_fragment(file, res, index, max)?.data_within(max)
+    }
+
+    fn read_fragment(
+        &self,
+        file: &mut std::fs::File,
+        res: &Resource,
+        index: usize,
+        max: u64,
+    ) -> Result<crate::erp::Fragment> {
         let mut f = res
             .fragments
             .get(index)
             .ok_or_else(|| Error::Format(format!("{}: no fragment {index}", res.name)))?
             .clone();
         let (packed, _) = f.stored()?;
+        if packed > max || f.size > max {
+            return Err(Error::Format(format!(
+                "{}: a fragment is over {max} bytes",
+                res.name
+            )));
+        }
         let len = file.metadata().map_err(crate::io_at(&self.path))?.len();
         let at = self.data_off.saturating_add(f.offset);
         if at.checked_add(packed).is_none_or(|end| end > len) {
@@ -127,7 +154,7 @@ impl ErpFile {
             path: Some(self.path.clone()),
             resource: res.name.clone(),
         }));
-        f.data()
+        Ok(f)
     }
 
     /// Writes `entries` to `dst`, copying stock resources from this archive and compressing any owned

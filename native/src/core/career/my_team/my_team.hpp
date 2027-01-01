@@ -19,7 +19,7 @@ int adoption(char *json, size_t cap, size_t *len);
 int clear_adoption();
 // An adopted career's sessions load the stock world, not the My Team one (adopt.cpp); career.cpp calls these on the
 // load and unload edges.
-void career_loaded();
+void career_loaded(uint32_t mode, bool saved);
 void career_unloaded();
 void hub_entered();
 // True when route opens one of a created team's livery, colour, badge or decal editors and the loaded career runs an

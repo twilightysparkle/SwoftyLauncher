@@ -40,7 +40,7 @@ mod wording;
 #[cfg(test)]
 mod tests;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::diagnostics::{memory_end, start_memory};
 use crate::session::SessionRecord;
@@ -153,6 +153,16 @@ pub fn crash(session: &SessionRecord, game: Option<&Path>, store: &Store) -> Opt
 pub fn stall(session: &SessionRecord, game: Option<&Path>, store: &Store) -> Option<Diagnosis> {
     perf_start_screen(&read_perf(&session.dir)?).filter(|s| *s >= BOOT_STALL_SECS)?;
     stalled(&evidence(session, game, store))
+}
+
+/// The frame generation freeze the newest of `sessions`, newest first, ended in. Older sessions don't count.
+pub(crate) fn newest_frame_generation_freeze(
+    sessions: &[PathBuf],
+    game: Option<&Path>,
+    store: &Store,
+) -> Option<Diagnosis> {
+    let found = crash(&SessionRecord::read(sessions.first()?), game, store)?;
+    (found.id == "frame_generation_freeze").then_some(found)
 }
 
 /// Why the career of `session`, which ended without a crash, can't go on: it
@@ -301,6 +311,7 @@ const RULES: &[Rule] = &[
         track_data::track_info_heap(code, &message)
             .then(|| track_data::track_info_tiles(c.evidence, Some(&c.fatal)))
     },
+    graphics::frame_generation_freeze,
     |c| hang_watchdog(c.evidence, &c.fatal).then(|| hang(c.evidence, &c.fatal, &c.mods, c.on_windows)),
     |c| pitlane_crash(c.evidence, &c.fatal).then(|| pitlane(c.evidence)),
     |c| td_wheel_off_crash(c.evidence, &c.fatal).then(|| td_wheel_off(c.evidence)),

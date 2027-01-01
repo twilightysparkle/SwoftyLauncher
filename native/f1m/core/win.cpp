@@ -429,7 +429,23 @@ uintptr_t string_guard(uintptr_t variant, uintptr_t source)
         if (swofty_f1m_string_ok(num, data, string_readable))
             return g_string_guard.call<uintptr_t>(variant, source);
     }
-    f1m::live().on_string_guard(num);
+    char callers[512] = "";
+    if (f1m::live().string_callers_wanted()) {
+        void *stack[8];
+        const USHORT depth = RtlCaptureStackBackTrace(1, 8, stack, nullptr);
+        for (USHORT i = 0; i < depth; i++) {
+            HMODULE module = nullptr;
+            char path[MAX_PATH];
+            if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                    static_cast<LPCWSTR>(stack[i]), &module))
+                continue;
+            const DWORD length = GetModuleFileNameA(module, path, MAX_PATH);
+            if (length && length < MAX_PATH)
+                swofty_f1m_string_caller(callers, sizeof callers, path,
+                                         reinterpret_cast<uintptr_t>(stack[i]) - reinterpret_cast<uintptr_t>(module));
+        }
+    }
+    f1m::live().on_string_guard(num, callers);
     swofty_f1m_string_empty(reinterpret_cast<uint8_t *>(variant));
     return variant;
 }
@@ -864,7 +880,8 @@ SWOFTY_F1M_EXPORT int SwoftyF1mCoreStart(const SwoftyF1mBoot *boot)
          {std::pair{"SWOFTY_F1M_MESSAGES", &env.messages_env}, std::pair{"SWOFTY_F1M_REPLAYS", &env.replays_env},
           std::pair{"SWOFTY_F1M_ERS_LIMIT", &env.ers_limit_env}, std::pair{"SWOFTY_F1M_ERS_WEAR", &env.ers_wear_env},
           std::pair{"SWOFTY_F1M_RELEASE_CARDS", &env.release_cards_env},
-          std::pair{"SWOFTY_F1M_ROOM_START_FUEL", &env.start_fuel_env}, std::pair{"SWOFTY_F1M_API", &env.api_env}}) {
+          std::pair{"SWOFTY_F1M_ROOM_START_FUEL", &env.start_fuel_env}, std::pair{"SWOFTY_F1M_API", &env.api_env},
+          std::pair{"SWOFTY_F1M_RENDER_CHECK", &env.render_check_env}}) {
         char value[16] = {};
         if (GetEnvironmentVariableA(name, value, sizeof value) < sizeof value)
             *into = value;

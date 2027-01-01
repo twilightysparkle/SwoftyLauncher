@@ -779,8 +779,28 @@ static void rounds_against_dates()
     expect(line.find("rounds left unknown") != std::string::npos, "a weekend that does not read leaves the rounds unknown");
 }
 
+static void contracts()
+{
+    hc::Contract c{0x01dc0000, 3, 2, 40, 12, 1};
+    expect(hc::contract_line("Team HQ", c, 0x01dc0000, 1, 310) ==
+               "[career] contract at Team HQ: team 0x01dc0000 (is the player's current team 0x01dc0000), state 12, active 1, "
+               "signed on day 40 (today 310), end season 2, current season 1, length in seasons (unproven) 3, first season "
+               "(unproven, end - length + 1) 0",
+           "the contract line: " + hc::contract_line("Team HQ", c, 0x01dc0000, 1, 310));
+    c.seasons = 5;
+    std::string other = hc::contract_line("the contract decision", c, 0x00050000, 2, 400);
+    expect(other.find("(not the player's current team 0x00050000)") != std::string::npos &&
+               other.find("(unproven, end - length + 1) -2") != std::string::npos,
+           "another team, and a length longer than the end season allows: " + other);
+    expect(hc::contract_decision(0x5e3c3c2d) == "own team only" && hc::contract_decision(0xd2985448) == "choose a team" &&
+               hc::contract_decision(0x7c9b1ec4) == "next, without a contracts component" &&
+               hc::contract_decision(0x12) == "link 0x00000012",
+           "the decision's words");
+}
+
 int main()
 {
+    contracts();
     race_dates_left();
     whose_calendar();
     two_human_drivers();

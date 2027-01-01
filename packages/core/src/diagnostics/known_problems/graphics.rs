@@ -1,14 +1,16 @@
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
+use crate::diagnostics::close_fault::froze_for_good;
 use crate::diagnostics::memory_end::MemoryEnd;
 use crate::diagnostics::overlay_guard::{Removal, SessionOverlay};
 use crate::games::TextureFault;
 
 use super::crash_record::{NEAR_FRAMES, crash_holds, crash_line, stamp, thread};
 use super::evidence::Evidence;
-use super::memory::{KEEP_YEARS, NOT_RESPONDING, needs_all_years};
-use super::wording::{VERIFY, list, name};
+use super::hang::{hang_watchdog, renders_on_amd, stuck_in_fsr_frame_gen, stuck_in_smooth_motion};
+use super::memory::{KEEP_YEARS, NOT_RESPONDING, froze_nearly_full, needs_all_years};
+use super::wording::{SEND_LOGS, VERIFY, list, name};
 use super::{Crash, Diagnosis};
 
 pub(super) fn gpu_removed(e: &Evidence) -> bool {
@@ -230,6 +232,79 @@ pub(super) fn frame_gen_on(loader: &str) -> bool {
         .rev()
         .find(|l| l.contains("[overlay] ") && l.contains("the game's hardware settings"))
         .is_some_and(|l| l.contains("have frame generation on"))
+}
+
+/// F1 25's wait for the graphics card as a frame starts: the wait, then its caller.
+const FRAME_START_WAIT: [&str; 2] = ["fn base+0x39f6720+0xe27", "fn base+0x43d5ac0+0xb68"];
+
+/// Whether a load-stall report of a frozen session shows the game waiting for the graphics card: a thread in
+/// the frame start's wait, or Streamline's present thread stopped inside Steam's overlay.
+fn froze_on_graphics(report: &str) -> bool {
+    if !report.lines().any(|l| l.starts_with("the session froze: ")) {
+        return false;
+    }
+    // The report lists the threads as Windows does, so the first of the table is the game's main thread.
+    let main = report
+        .split_once("\n== Threads (")
+        .and_then(|(_, table)| table.split("\nthread ").nth(1));
+    report.split("\nthread ").skip(1).any(|block| {
+        let frames: Vec<&str> = block
+            .lines()
+            .skip(1)
+            .take_while(|l| l.trim_start().starts_with('#'))
+            .collect();
+        let frame_start = main == Some(block)
+            && frames
+                .windows(2)
+                .any(|w| w[0].contains(FRAME_START_WAIT[0]) && w[1].contains(FRAME_START_WAIT[1]));
+        let has = |what: &str| frames.iter().any(|l| l.contains(what));
+        let pacer = block.lines().next().is_some_and(|l| l.contains("\"sl.pacer\""))
+            && has("[WaitForSingleObject")
+            && has("gameoverlayrenderer64.dll+")
+            && has("sl.dlss_g.dll+");
+        frame_start || pacer
+    })
+}
+
+/// A session that froze for good, waiting for the graphics card with frame generation on. A freeze another rule
+/// says more about is left to it.
+pub(super) fn frame_generation_freeze(c: &Crash) -> Option<Diagnosis> {
+    let e = c.evidence;
+    let closed_frozen = e.code == Some(NOT_RESPONDING) || hang_watchdog(e, &c.fatal);
+    if !(closed_frozen
+        && frame_gen_on(&e.loader)
+        && e.stall.as_deref().is_some_and(froze_on_graphics)
+        && froze_for_good(&e.loader)
+        && !MemoryEnd::read(&e.loader).refused())
+        || stuck_in_fsr_frame_gen(e)
+        || stuck_in_smooth_motion(e)
+        || device_removed(c).is_some()
+        || out_of_graphics_memory(c).is_some()
+        || froze_nearly_full(c).is_some()
+    {
+        return None;
+    }
+    let upscaler = if renders_on_amd(e) {
+        "Your upscaler"
+    } else {
+        "DLSS"
+    };
+    let mut steps = vec![format!(
+        "In F1 25's graphics settings, turn frame generation off, then play again. {upscaler} can stay on."
+    )];
+    if !c.mods.is_empty() {
+        steps.push(move_out(&c.mods));
+    }
+    steps.push(SEND_LOGS.to_owned());
+    Some(Diagnosis {
+        id: "frame_generation_freeze",
+        title: "F1 25 froze while frame generation was on".to_owned(),
+        what: "F1 25 stopped drawing: it was waiting for the graphics card and never got an answer. Frame \
+               generation (NVIDIA DLSS Frame Generation, or FSR's or XeSS's) is on in F1 25's graphics \
+               settings, and it may be the cause."
+            .to_owned(),
+        steps,
+    })
 }
 
 /// Two or more full car packs that replace each other's cars in the build, by name.

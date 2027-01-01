@@ -380,3 +380,11 @@ fn a_full_particle_heap_is_read_from_the_crash_report_too() {
     );
     assert_eq!(diagnose(&e).unwrap().id, "particle_heap");
 }
+
+#[test]
+fn a_frame_generation_freeze_with_windows_nearly_full_keeps_the_memory_notice() {
+    let log = REFUSED_WITH_SOME_LEFT.replace("graphics heap failure", "graphics heap");
+    let mut e = froze(&format!("{}{log}", super::graphics::FG_ON));
+    e.stall = Some(super::graphics::FENCE_STALL.to_owned());
+    assert_eq!(diagnose(&e).unwrap().id, "windows_nearly_out_of_memory");
+}

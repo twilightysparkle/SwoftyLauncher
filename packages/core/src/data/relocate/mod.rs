@@ -11,13 +11,16 @@
 //! [`recover`] does the switch: it brings the copy up to date, links the
 //! default path to it and records the old folder for deletion. It runs first
 //! thing at startup, when nothing has the old folder open, and it also
-//! finishes or undoes a move that a crash cut short. [`finish_delete`] then
-//! deletes the old folder once the window is up, and a later start finishes it
-//! if the launcher closed first. What recovery does is logged to a file next
+//! finishes or undoes a move that a crash cut short. Once the window is up,
+//! [`check_old`] compares the old folder with the new one and [`Checked::delete`]
+//! removes it, and a later start finishes that if the launcher closed first.
+//! What recovery does is logged to a file next
 //! to the journal and kept for [`take_log`].
 
 mod adopt;
+mod compare;
 mod copy;
+pub mod dead;
 pub mod find;
 pub mod history;
 pub mod link;
@@ -35,6 +38,7 @@ use crate::data::paths;
 use crate::launcher::Progress;
 use crate::platform::disk;
 use crate::platform::process::same_path;
+use compare::{Compared, lacking};
 
 pub use adopt::{Adoption, adopt};
 pub use copy::{Listing, listing, totals};
@@ -847,7 +851,22 @@ fn cleanup(j: &Journal) -> Recovered {
             old: old.clone(),
             to: j.to.clone(),
             default: j.default.clone(),
+            deleting: false,
+            told: false,
         };
+        // A record still waiting gives way to this one: its folder is noted, so that it stays one that is offered.
+        if let Some(waiting) = std::fs::read_to_string(Pending::path(&j.default))
+            .ok()
+            .and_then(|t| serde_json::from_str::<Pending>(&t).ok())
+            && !same_path(&waiting.old, old)
+            && exists(&waiting.old)
+        {
+            history::record(
+                &j.default,
+                &waiting.old,
+                "old copy kept when another move followed",
+            );
+        }
         match pending.save() {
             Ok(()) => {
                 trail::note(
@@ -884,6 +903,13 @@ struct Pending {
     old: PathBuf,
     to: PathBuf,
     default: PathBuf,
+    /// The delete has begun, so `old` may be a part of what it was, and saves a start has thinned out since are not
+    /// asked for in the new folder.
+    #[serde(default)]
+    deleting: bool,
+    /// The player has been told that `old` is kept.
+    #[serde(default)]
+    told: bool,
 }
 
 impl Pending {
@@ -896,25 +922,91 @@ impl Pending {
             .map_err(|e| Error::io("Could not record the old folder to delete", e))
     }
 
-    fn safe(&self) -> bool {
-        matches!(spot(&self.default), Spot::Link(t) if same_path(&t, &self.to))
-            && !same_path(&self.old, &self.to)
-            && !same_path(&self.old, &self.default)
-            && !within(&self.to, &self.old)
-            && !within(&self.default, &self.old)
+    /// Whether deleting `old` would take data in use with it: it is the new folder, the default one or the one that
+    /// links to, or holds one of them. Such a record is never to be acted on.
+    fn names_data(&self) -> bool {
+        let in_use = link::target(&self.default);
+        [Some(&self.to), Some(&self.default), in_use.as_ref()]
+            .into_iter()
+            .flatten()
+            .any(|p| same_path(&self.old, p) || within(p, &self.old))
+    }
+
+    /// Why the new folder can't stand for the old one now: it can't be reached, or it lacks what the old one has.
+    fn not_ready(&self) -> Option<String> {
+        self.unreachable().or_else(|| self.short())
+    }
+
+    /// Why the new folder can't be reached through the link, as with a drive that is unplugged or locked.
+    fn unreachable(&self) -> Option<String> {
+        if !matches!(spot(&self.default), Spot::Link(t) if same_path(&t, &self.to)) {
+            return Some(format!(
+                "{} doesn't point at {}",
+                self.default.display(),
+                self.to.display()
+            ));
+        }
+        if let Err(e) = std::fs::read_dir(&self.default) {
+            return Some(format!("{} can't be read: {e}", self.to.display()));
+        }
+        if holds(&self.old) && !holds(&self.to) {
+            return Some(format!("{} is empty", self.to.display()));
+        }
+        None
+    }
+
+    /// What the new folder lacks of the old one, by name.
+    fn short(&self) -> Option<String> {
+        match lacking(&self.old, &self.to, self.deleting) {
+            Ok(Compared { blind: true, .. }) => Some(format!(
+                "only saves a start thins out are left in it, which can't show that {} is the same data",
+                self.to.display()
+            )),
+            Ok(Compared { missing, .. }) if missing.is_empty() => None,
+            Ok(Compared { missing, .. }) => Some(format!(
+                "{} lacks {} of its names: {}{}",
+                self.to.display(),
+                missing.len(),
+                missing[..missing.len().min(NAMED)].join(", "),
+                if missing.len() > NAMED { ", …" } else { "" }
+            )),
+            Err(e) => Some(format!("the two folders can't be compared: {e}")),
+        }
+    }
+
+    /// Notes why `old` stays. What to tell the player, until [`told_kept`] says they have heard it.
+    fn keep(self, default: &Path, why: &str) -> Option<Left> {
+        trail::note(
+            default,
+            &format!("data move: keeping the old folder {}: {why}", self.old.display()),
+        );
+        (!self.told).then_some(Left::Kept(self.old))
     }
 }
+
+/// How many of the missing names the log gives.
+const NAMED: usize = 5;
 
 /// Whether an old data folder is waiting to be deleted after a move.
 pub fn delete_pending(default: &Path) -> bool {
     Pending::path(default).exists()
 }
 
-/// Deletes the old data folder a finished move left behind. `None` when nothing
-/// is waiting, `Some(None)` when it is gone, `Some(Some(old))` when it could not
-/// be deleted. The record stays until the folder is gone, so a launcher that
-/// closes part way finishes it at the next start. Never deletes the new folder.
-pub fn finish_delete(default: &Path) -> Option<Option<PathBuf>> {
+/// An old folder a move left behind that stays for now, to tell the player of.
+#[derive(Debug, PartialEq)]
+pub enum Left {
+    /// The new folder can't stand for it.
+    Kept(PathBuf),
+    /// It could not be deleted.
+    Stuck(PathBuf),
+}
+
+/// An old data folder that the new one was found able to stand for.
+#[derive(Debug)]
+pub struct Checked(Pending);
+
+/// The record of an old folder that is still to be deleted. A record with nothing to delete is dropped.
+fn waiting(default: &Path) -> Option<Pending> {
     // A move still recorded could copy from the old folder again, and take what is deleted here for deleted by the player.
     if journal_pending(default) {
         return None;
@@ -923,9 +1015,9 @@ pub fn finish_delete(default: &Path) -> Option<Option<PathBuf>> {
     let text = std::fs::read_to_string(&path).ok()?;
     let Ok(pending) = serde_json::from_str::<Pending>(&text) else {
         std::fs::remove_file(&path).ok();
-        return Some(None);
+        return None;
     };
-    if !pending.safe() {
+    if pending.names_data() {
         trail::note(
             default,
             &format!(
@@ -934,25 +1026,59 @@ pub fn finish_delete(default: &Path) -> Option<Option<PathBuf>> {
             ),
         );
         std::fs::remove_file(&path).ok();
-        return Some(None);
+        return None;
     }
     if !exists(&pending.old) {
         std::fs::remove_file(&path).ok();
-        return Some(None);
+        return None;
     }
-    let what = format!("deleting the old folder {}", pending.old.display());
-    match trail::timed(default, &what, || copy::remove(&pending.old)) {
-        Ok(()) => {
-            std::fs::remove_file(&path).ok();
-            Some(None)
-        }
-        Err(_) => Some(Some(pending.old)),
+    Some(pending)
+}
+
+/// Notes that the player has been shown that `old` is kept, so no later start says it again.
+pub fn told_kept(default: &Path, old: &Path) {
+    let Some(mut pending) = waiting(default).filter(|p| same_path(&p.old, old)) else {
+        return;
+    };
+    pending.told = true;
+    pending.save().ok();
+}
+
+/// Compares the old data folder a finished move left behind with the new one. `Ok(None)` when there is nothing to
+/// delete or say. The old folder and the record stay while the new folder isn't there with what the old one has,
+/// which is the error until [`told_kept`]. Call it before anything thins out files in the new folder.
+pub fn check_old(default: &Path) -> Result<Option<Checked>, Left> {
+    let Some(pending) = waiting(default) else {
+        return Ok(None);
+    };
+    match pending.not_ready() {
+        None => Ok(Some(Checked(pending))),
+        Some(why) => pending.keep(default, &why).map_or(Ok(None), Err),
     }
 }
 
-/// [`finish_delete`] for the platform's default data folder.
-pub fn finish_delete_at_start() -> Option<Option<PathBuf>> {
-    finish_delete(&paths::platform_data_dir())
+impl Checked {
+    /// Deletes the old folder, which can wait until other start-up work is done. The names are not compared again here,
+    /// since that work thins out saves in the new folder, but nothing is deleted when another move has been started
+    /// or finished since, or when the new folder can no longer be reached. The record stays until the folder is gone,
+    /// so a launcher that closes part way finishes it at the next start. Never deletes the new folder.
+    pub fn delete(self) -> Option<Left> {
+        let default = self.0.default.clone();
+        let mut pending = waiting(&default).filter(|now| *now == self.0)?;
+        if let Some(why) = pending.unreachable() {
+            return pending.keep(&default, &why);
+        }
+        pending.deleting = true;
+        pending.save().ok();
+        let what = format!("deleting the old folder {}", pending.old.display());
+        match trail::timed(&default, &what, || copy::remove(&pending.old)) {
+            Ok(()) => {
+                std::fs::remove_file(Pending::path(&default)).ok();
+                None
+            }
+            Err(_) => Some(Left::Stuck(pending.old)),
+        }
+    }
 }
 
 /// Puts everything back as it was before the move and removes the partial copy.

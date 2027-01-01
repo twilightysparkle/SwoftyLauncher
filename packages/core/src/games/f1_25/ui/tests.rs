@@ -1443,13 +1443,13 @@ fn check_row_nodes(bytes: &[u8]) {
     let p = Pkg::parse(bytes).unwrap();
     let scr = p.root.o().unwrap().at("Screens").unwrap().a().unwrap()[0].clone();
     let row = |name: &str| scr.child(name).unwrap();
-    for name in ["row_0", "row_1", "row_2", "row_new"] {
+    for name in ["row_0", "row_1", "row_2", "row_new", "row_delete"] {
         let r = row(name);
         for c in career_row::COLUMNS {
             assert!(r.child(c.name).is_ok(), "{name} has no {} column", c.name);
         }
     }
-    for name in ["row_0", "row_1", "row_2", "row_new"] {
+    for name in ["row_0", "row_1", "row_2", "row_new", "row_delete"] {
         assert_eq!(
             visible_of(row(name).child("indicator").unwrap()),
             Some(false),
@@ -1490,6 +1490,8 @@ fn check_resume_nodes(bytes: &[u8], rows: &[crate::stdlib::careers::ResumeRow]) 
     assert!(text.contains("CAREER") && !text.contains("RESUME CAREER"));
     assert!(kids_named(&scr, "row_new"), "the New Career row");
     assert!(text.contains(pages::NEW_CAREER_ROUTE) && text.contains("NEW CAREER"));
+    assert!(kids_named(&scr, "row_delete"), "the Delete a career row");
+    assert!(text.contains("DELETE A CAREER"));
     for r in rows {
         let kids: Vec<&str> = scr
             .slot(node::CHILDREN)

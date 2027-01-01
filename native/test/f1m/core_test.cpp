@@ -14,6 +14,7 @@
 #include "clock.hpp"
 #include "conflicts.hpp"
 #include "core.hpp"
+#include "live.hpp"
 #include "log.hpp"
 #include "net.hpp"
 #include "paths.hpp"
@@ -806,6 +807,18 @@ static void core_start()
                    (*replays ? "unavailable: SWOFTY_F1M_REPLAYS turns it off" : "unavailable: ue.guobjectarray"),
                "the environment turns the shared replays off");
         expect(has(check::read(c.log_path()), "SWOFTY_F1M_MESSAGES") == (*replays != 0), "and the messages, and the log says so");
+        c.stop();
+        f1m::log().close();
+    }
+    for (const char *render_check : {"", "0", "off"}) {
+        Game g(STEAM);
+        check::write(g.env.native_dir / "arm.json", arm_json("[\"race.read\"]", "{\"a\": [\"race.read\"]}"));
+        g.env.render_check_env = render_check;
+        Core c;
+        c.start(g.env);
+        expect(live().render_check_allowed() == !*render_check, "the environment switches the render data check off");
+        expect(has(check::read(c.log_path()), "render data check: off, SWOFTY_F1M_RENDER_CHECK") == (*render_check != 0),
+               "and the log says so");
         c.stop();
         f1m::log().close();
     }

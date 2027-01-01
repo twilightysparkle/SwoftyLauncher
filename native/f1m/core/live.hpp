@@ -24,6 +24,7 @@
 #include "load.hpp"
 #include "looks.hpp"
 #include "looks_guard.hpp"
+#include "render_check.hpp"
 #include "race_rules.hpp"
 #include "orders.hpp"
 #include "platform.hpp"
@@ -96,6 +97,8 @@ public:
     Status messages(bool on, uint64_t conn = 0);
     // Whether there may be any at all, whatever a room says.
     void allow_messages(bool may) { messages_allowed_ = may; }
+    void allow_render_check(bool may) { render_check_allowed_ = may; }
+    bool render_check_allowed() const { return render_check_allowed_; }
     // Around the game's pick of the first practice's drivers for one team (practice.hpp); `cars` are its two.
     practice::Held practice_begin(uintptr_t manager, uint8_t team);
     void practice_end(const practice::Held &held, uintptr_t manager, uintptr_t car1, uintptr_t car2);
@@ -149,7 +152,9 @@ public:
     void on_sql_guard(uintptr_t site);
     // string.guard: the string variant constructor got a source of `num` characters it cannot copy and an empty variant
     // was built instead. May run on any thread.
-    void on_string_guard(int32_t num);
+    // `callers` is what swofty_f1m_string_caller built, wanted for the refusals that are logged.
+    void on_string_guard(int32_t num, const char *callers = "");
+    bool string_callers_wanted() const;
     uint32_t string_guard_repairs() const { return string_repairs_.load(); }
     uint32_t sql_guard_repairs() const { return sql_repairs_.load(); }
     void on_heap_guard(uintptr_t site, int kind);
@@ -679,6 +684,10 @@ private:
     std::unique_ptr<RaceRules> rules_;
     RaceRules *rules();
     std::unique_ptr<LooksGuard> looks_guard_;
+    // The render data check (render_check.hpp), started at the first tick that reads state.
+    RenderCheck render_check_;
+    bool render_check_allowed_ = true, render_check_started_ = false, render_check_unstarted_said_ = false;
+    void check_render_data();
     FrameLimit frame_limit_;
     Load load_;
     // The teams players run, the ones kept or taken off the game's AI team list, and the ones the list's build asked for

@@ -92,6 +92,9 @@ pub struct NameSpec {
     pub template: Option<String>,
     #[serde(default)]
     pub lng: bool,
+    /// Shows `name (label)`, since names are not unique, and the label alone for a row without a name.
+    #[serde(default)]
+    pub with_label: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -331,6 +334,7 @@ fn name_edited(
     label: &str,
 ) -> String {
     let lng = spec.is_some_and(|s| s.lng);
+    let with_label = spec.is_some_and(|s| s.with_label);
     let value = |field: &str| {
         let key = cat.state(Some(row), field).ok();
         let edited = key.and_then(|k| edits?.get(k)).and_then(|e| e.value.as_deref());
@@ -349,6 +353,9 @@ fn name_edited(
         Some(_) => None,
     };
     match text.as_deref().map(str::trim) {
+        // The game words `lng_none` as "None", which names nothing.
+        Some(t) if with_label && !t.is_empty() && t != BLANK_NAME => format!("{t} ({label})"),
+        _ if with_label => label.to_owned(),
         Some(t) if !t.is_empty() => t.to_owned(),
         _ if lng => title_case(label),
         _ => label.to_owned(),
@@ -1036,6 +1043,67 @@ mod tests {
             db.get_text("entrants.entrant_lists.entrants.entrant_0.vehicle")
                 .as_deref(),
             Some("williams_2024_story")
+        );
+    }
+
+    #[test]
+    fn commentary_names_show_the_surname_with_the_label() {
+        use swofty_formats::gvdb::{Gvdb, Record};
+        let rows = [
+            ("DefaultName", Some("lng_none")),
+            ("Name01", Some("lng_smith")),
+            ("Name76_f", Some("lng_scientist")),
+            ("Name76_m", Some("lng_scientist")),
+            ("Name02", Some("lng_no_such_string")),
+            ("lando_norris", Some("lng_")),
+            ("carlos_sainz_jr", Some("")),
+            ("alex_albon", None),
+        ];
+        let mut records = vec![Record::new(
+            "entrants.audio_names._audio_name_instancecount_",
+            0,
+            rows.len().to_string(),
+        )];
+        for (i, (label, key)) in rows.iter().enumerate() {
+            let row = format!("entrants.audio_names.audio_name_{i}");
+            records.push(Record::new(&format!("{row}._metadata_"), 2, *label));
+            if let Some(key) = key {
+                records.push(Record::new(&format!("{row}.language_string"), 2, *key));
+            }
+        }
+        let mut cat = Catalog::from_gvdb(Gvdb::new(records), String::new());
+        let entry = |key: &str, value: &str| swofty_formats::lng::Entry {
+            key: key.into(),
+            value: value.into(),
+        };
+        let lng = swofty_formats::lng::Lng {
+            entries: vec![
+                entry("lng_none", "None"),
+                entry("lng_smith", "Smith"),
+                entry("lng_scientist", "The Scientist"),
+            ],
+        };
+        cat.set_lang(&lng.to_bytes()).unwrap();
+        let drivers = module("drivers").unwrap();
+        let field = drivers.fields.iter().position(|f| f.id == "audio_name").unwrap();
+        let shown: Vec<String> = drivers
+            .choices_in(&cat, field, None)
+            .into_iter()
+            .map(|(_, name)| name)
+            .filter(|name| name != BLANK_NAME)
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                "DefaultName",
+                "Smith (Name01)",
+                "The Scientist (Name76_f)",
+                "The Scientist (Name76_m)",
+                "Name02",
+                "lando_norris",
+                "carlos_sainz_jr",
+                "alex_albon",
+            ]
         );
     }
 

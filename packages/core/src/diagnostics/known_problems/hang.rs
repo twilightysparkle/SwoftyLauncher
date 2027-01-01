@@ -234,7 +234,7 @@ fn graphics_cards(loader: &str) -> Vec<(&str, &str)> {
 
 /// Whether F1 25 renders on an AMD graphics card. The newest `[perf]` minute line about a card names the one the
 /// game's swapchain is on; without one, every card in the PC has to be AMD.
-fn renders_on_amd(e: &Evidence) -> bool {
+pub(super) fn renders_on_amd(e: &Evidence) -> bool {
     let cards = graphics_cards(&e.loader);
     let used = e.loader.lines().rev().find_map(|l| {
         let (_, rest) = l.split_once("[perf] last ")?;

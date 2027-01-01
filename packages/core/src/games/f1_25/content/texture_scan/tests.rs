@@ -60,7 +60,7 @@ fn a_read_ends_when_an_addon_is_about_to_change() {
     let path = dir.join("helmet.erp");
     std::fs::write(&path, archive(2047)).unwrap();
     assert!(read(&path, &dir, &|| true).is_none());
-    assert_eq!(read(&path, &dir, &|| false).map(|s| s.len()), Some(1));
+    assert_eq!(read(&path, &dir, &|| false).map(|f| f.short.len()), Some(1));
     std::fs::remove_dir_all(&dir).ok();
 }
 
@@ -94,5 +94,102 @@ fn a_texture_a_build_left_out_is_not_warned_about_again_for_that_profile() {
     ];
     drop_left_out_warnings(&overlay, &mut warnings);
     assert_eq!(warnings.len(), 1);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+fn binding_archive(bindings: &[(&str, Vec<u8>)]) -> Vec<u8> {
+    let mut kind = [0u8; 16];
+    kind[..13].copy_from_slice(b"GfxMatBindRes");
+    let mut header = [0u8; HEADER_LEN];
+    header[..4].copy_from_slice(MAGIC);
+    header[4..8].copy_from_slice(&4u32.to_le_bytes());
+    let mut erp = Erp {
+        header,
+        version: 4,
+        resources: bindings
+            .iter()
+            .map(|(name, data)| Resource {
+                name: (*name).into(),
+                kind,
+                unk: vec![0; 6],
+                fragments: vec![Fragment::new(
+                    *b"temp",
+                    data.len() as u64,
+                    0,
+                    STORED,
+                    data.clone(),
+                )],
+                hash: [0; 16],
+            })
+            .collect(),
+    };
+    erp.to_bytes().unwrap()
+}
+
+fn slots(names: &[&str]) -> Vec<u8> {
+    let pairs: Vec<(String, String)> = names
+        .iter()
+        .map(|n| ((*n).to_owned(), format!("eaid://{n}.material")))
+        .collect();
+    emb::write(&pairs)
+}
+
+#[test]
+fn a_car_binding_without_a_body_slot_is_named_by_its_car() {
+    let dir = std::env::temp_dir().join(format!("swofty-binding-scan-{}", std::process::id()));
+    std::fs::remove_dir_all(&dir).ok();
+    let store = Store::new(dir.clone());
+    let at = store.addon_dir("a.addon").join("cars/two.erp");
+    std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+    let bytes = binding_archive(&[
+        (
+            "eaid://p/teams/good/idf/good.emb?context=1",
+            slots(&["body", "wing"]),
+        ),
+        ("eaid://p/teams/bare/idf/bare.emb?context=1", slots(&["wing"])),
+        ("eaid://p/teams/bare/idf/bare.emb?context=30", slots(&["wing"])),
+        ("eaid://p/teams/odd/idf/odd.emb?context=1", vec![1, 2, 3]),
+        ("eaid://p/teams/bare/idf/wheel.emb?context=1", slots(&["rim"])),
+        ("eaid://p/helmets/idf/helmets.emb?context=1", slots(&["shell"])),
+    ]);
+    std::fs::write(&at, bytes).unwrap();
+    let ids = ["a.addon".to_owned()];
+    assert_eq!(known_car_bindings(&store, &ids), Vec::new());
+    short_textures(&store, &ids);
+    let expected = CarBindings {
+        addon: "a.addon".into(),
+        cars: vec!["bare".into()],
+        unread: 1,
+    };
+    assert_eq!(known_car_bindings(&store, &ids), vec![expected]);
+    std::fs::write(
+        &at,
+        binding_archive(&[("eaid://p/teams/bare/idf/bare.emb?context=1", slots(&["body"]))]),
+    )
+    .unwrap();
+    short_textures(&store, &ids);
+    assert_eq!(known_car_bindings(&store, &ids), Vec::new());
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn a_binding_over_the_limit_is_unreadable() {
+    let dir = std::env::temp_dir().join(format!("swofty-binding-limit-{}", std::process::id()));
+    std::fs::remove_dir_all(&dir).ok();
+    let store = Store::new(dir.clone());
+    let at = store.addon_dir("a.addon").join("car.erp");
+    std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+    let mut big = slots(&["wing"]);
+    big.resize(MAX_BINDING as usize + 1, 0);
+    let bytes = binding_archive(&[("eaid://p/teams/big/idf/big.emb?context=1", big)]);
+    std::fs::write(&at, bytes).unwrap();
+    let ids = ["a.addon".to_owned()];
+    short_textures(&store, &ids);
+    let expected = CarBindings {
+        addon: "a.addon".into(),
+        cars: Vec::new(),
+        unread: 1,
+    };
+    assert_eq!(known_car_bindings(&store, &ids), vec![expected]);
     std::fs::remove_dir_all(&dir).ok();
 }

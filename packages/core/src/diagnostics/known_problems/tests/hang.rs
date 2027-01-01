@@ -393,3 +393,21 @@ fn smooth_motion_in_the_process_alone_is_not_the_freeze() {
         assert_eq!(d.id, "hang_watchdog", "{main}{pacer}");
     }
 }
+
+fn with_frame_generation_freeze(mut e: Evidence) -> Evidence {
+    e.loader = format!("{}{}", e.loader, super::graphics::FG_ON);
+    e.stall = Some(super::graphics::FENCE_STALL.to_owned());
+    e
+}
+
+#[test]
+fn a_freeze_in_fsr_frame_generation_keeps_its_own_notice() {
+    let e = with_frame_generation_freeze(frozen(NVIDIA_CARD, SHORT, FSR_WAIT, JOB_WAIT));
+    assert_eq!(diagnose(&e).unwrap().id, "hang_frame_generation");
+}
+
+#[test]
+fn a_freeze_with_smooth_motion_keeps_its_own_notice() {
+    let e = with_frame_generation_freeze(frozen_with_pacer(SMOOTH_MOTION_WAIT, PACER_STOPPED));
+    assert_eq!(diagnose(&e).unwrap().id, "hang_smooth_motion");
+}

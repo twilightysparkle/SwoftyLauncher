@@ -276,6 +276,9 @@ int Core::start(const Env &env)
     live().allow_messages(!off(env.messages_env));
     if (off(env.messages_env))
         log().line("race.puppet: messages of the host's race are off: SWOFTY_F1M_MESSAGES");
+    live().allow_render_check(!off(env.render_check_env));
+    if (off(env.render_check_env))
+        log().line("render data check: off, SWOFTY_F1M_RENDER_CHECK");
     if (env.track_slots)
         in.loader["track.slots"] = *env.track_slots;
     in.on_demand = arm_.armed(ON_DEMAND) && !off(env.api_env);

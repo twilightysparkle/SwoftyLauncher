@@ -29,6 +29,7 @@ namespace te = swofty::tracks::events;
 
 struct Probe {
     std::function<void(void *calendar, const void *activity, uint32_t day)> observe_add;
+    std::function<void(uint32_t link)> observe_decide;
     std::function<void(ce::AddActivity &)> add_activity;
     std::function<void(ce::ContractSign &)> contract_sign;
     std::function<std::string(void *setup, uint32_t &session_type)> fuel_track;
@@ -73,6 +74,8 @@ template <class Tag> struct Set {
             *link = d.link;
             r = link;
         }
+        if (probe.observe_decide)
+            probe.observe_decide(link ? *link : 0);
         return r;
     }
 
@@ -98,12 +101,17 @@ template <class Tag> struct Set {
         return f.kg;
     }
 
-    // Installs the add_activity point from the window stage on with no subscriber, for the core's own calendar
-    // diagnostic (observe_add); the probe still runs only for subscribers.
+    // Installs the add_activity and decide points from the window stage on with no subscriber, for the core's own
+    // diagnostics (observe_add, observe_decide); the add_activity probe still runs only for subscribers. The decide
+    // point is left out, with no conflict listed, where an addon overwrites its function and nothing subscribes.
     static void arm()
     {
         add->keep(true);
         add->install(false, "the core");
+        if (!decide->overwritten()) {
+            decide->keep(true);
+            decide->install(false, "the core");
+        }
     }
 
     static void declare(Table &t, const GameOps &ops, Probe p)

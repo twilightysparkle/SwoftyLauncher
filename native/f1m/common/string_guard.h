@@ -1,6 +1,7 @@
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 /* string.guard (STD-native.md): the game's string variant constructor copies an FString (data pointer, then a signed
@@ -21,6 +22,19 @@ static inline int swofty_f1m_string_ok(int32_t num, uint64_t data, int (*readabl
     if (num < 0 || num > SWOFTY_F1M_STRING_MAX || !data)
         return 0;
     return readable(data, (size_t)num * 2) != 0;
+}
+
+/* Appends " <module>+0x<offset>" to the caller list in `out`. Only the file name of `path` is kept, so that no folder
+   of the player's reaches the log. */
+static inline void swofty_f1m_string_caller(char *out, size_t cap, const char *path, uint64_t offset)
+{
+    const char *name = path;
+    for (const char *c = path; *c; c++)
+        if (*c == '\\' || *c == '/')
+            name = c + 1;
+    const size_t used = strlen(out);
+    if (used + 1 < cap)
+        snprintf(out + used, cap - used, " %s+0x%llx", name, (unsigned long long)offset);
 }
 
 /* The empty string variant, as the game builds it for a length of 0: type 4, no data, no length, no capacity. */

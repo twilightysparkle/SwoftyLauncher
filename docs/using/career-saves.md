@@ -34,7 +34,7 @@ Versions use 2.7 MB of 500 MB · Change · Open folder
 
 ## Resume Career
 
-**Career** on the main menu opens a list of your careers, newest first, with **New Career** at the top. The list is on by default.
+**Career** on the main menu opens a list of your careers, newest first, with **New Career** at the top and **Delete a Career** at the bottom. The list is on by default.
 
 The list is built at **Play** from the save the game loads in that session: the profile's launcher save with **Use launcher saves** on, and the game's own Steam or EA app save with it off. A restore on the **Saves** page shows in the list at the next **Play**. See [The save the career list reads](/reference/saves#the-save-the-career-list-reads).
 
@@ -72,6 +72,7 @@ John BENNETT       wefew                    F1® 2026 My Team    Season 1, Race 
 - When the list can't open a row's career for any other reason, the game's Resume Career screen stays open with **Career can't load**. Pick the career on that screen. `loader.log` names the reason on its `[career] resume screen: row <n>: not pressed` line.
 - A career screen whose content the game has no mode for (an addon that did not load) goes back to the Career menu with **Career can't load**, and its cards cannot be pressed. The saves are not changed. Choose **Driver Career** or **My Team**, then the career's season, and select the save again.
 - **New Career** opens the game's Career menu.
+- **Delete a Career** opens the same menu. Choose **Driver Career** or **My Team**, then the career's season, and delete the career on the game's Resume Career screen. The launcher deletes no save itself. The career leaves the list at the next **Play**.
 - With no careers, the list shows **New Career** and `No careers yet`.
 
 To use the game's own Career menu and Resume Career screens instead, set `SWOFTY_RESUME_LIST` to `0` under `"env"` in `"launch"` in `$DATA/config.json`, then select **Play**:

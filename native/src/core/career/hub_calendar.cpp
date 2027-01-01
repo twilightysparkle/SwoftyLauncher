@@ -46,6 +46,11 @@
 // HQ" line per item, and the calendar is logged again. An item whose state or day no longer reads as read, or whose
 // memory is not writable, is left; SWOFTY_HUB_BREAK_FIX=0 turns this off too.
 //
+// When the game decides a Driver Career's contract scene (career.contract.decide) and at each Team HQ entry, one
+// "[career] contract at ..." line gives the player's contract record beside the current season (hc::contract_line),
+// read from DriverCareerContractsManagerComponent's contract list; the decision's line ends with the scene chosen.
+// Reads only, every one guarded.
+//
 // Last at each Team HQ entry comes one "[career] race dates" line: the rounds left, the dates left to race them on and
 // the season the calendar and the championship are each in (hc::race_dates). When rounds are left without a date, the
 // core looks again a few seconds later in the same visit (hub_calendar_tick) and, when that says the same, writes one
@@ -62,6 +67,9 @@
 namespace swofty::game {
 struct ActivityDef;
 struct CalendarActivity;
+struct DriverCareerContractOwner;
+struct DriverCareerContractsManagerComponent;
+struct DriverContract;
 struct CareerTimeComponent;
 struct DriverCalendar;
 struct ScheduleComponent;
@@ -481,6 +489,61 @@ Snapshot team_hq_calendar()
     return after;
 }
 
+template <class M = g::DriverCareerContractsManagerComponent, class O = g::DriverCareerContractOwner, class K = g::DriverContract,
+          class S = g::ScheduleComponent>
+std::string contract_text(const char *at)
+{
+    if constexpr (requires(M *m, O *o, K *k, S *x) {
+                      m->contract_owner;
+                      m->schedule;
+                      o->contracts_begin;
+                      o->contracts_end;
+                      k->team;
+                      k->signed_day;
+                      k->state;
+                      k->active;
+                      k->driver;
+                      x->current_season;
+                  }) {
+        mem::Trust trust(runtime::HEAP_TRUST_MS);
+        const SwoftyCareer *career = runtime::career_table();
+        SwoftyCareerState state{};
+        if (!career || !career->state || career->state(&state) != SWOFTY_ASSET_OK || state.mode != SWOFTY_CAREER_DRIVER)
+            return {};
+        std::string none = std::string("[career] contract at ") + at + ": ";
+        if (!state.has_player)
+            return none + NO_PLAYER;
+        uintptr_t manager = component("DriverCareerContractsManagerComponent");
+        uintptr_t owner = rd<uintptr_t>(manager ? manager + offsetof(M, contract_owner) : 0);
+        uintptr_t b = rd<uintptr_t>(owner ? owner + offsetof(O, contracts_begin) : 0);
+        uintptr_t e = rd<uintptr_t>(owner ? owner + offsetof(O, contracts_end) : 0);
+        if (!b || e < b || (e - b) % 16 || (e - b) / 16 > 4096)
+            return none + "the contract list does not read";
+        uintptr_t record = 0;
+        for (uintptr_t p = b; p < e && !record; p += 16) {
+            uintptr_t at_record = rd<uintptr_t>(p + 8);
+            uint32_t driver = 0;
+            if (at_record && mem::read(at_record + offsetof(K, driver), driver) && same_key(driver, state.player_driver))
+                record = at_record;
+        }
+        if (!record)
+            return none + "no contract record for the player";
+        uintptr_t schedule = rd<uintptr_t>(manager + offsetof(M, schedule));
+        hc::Contract c;
+        uint32_t season = 0;
+        uint16_t day = 0;
+        if (!schedule || !mem::read(schedule + offsetof(S, current_season), season) || !today(day) ||
+            !mem::read(record + offsetof(K, team), c.team) || !mem::read(record + offsetof(K, signed_day), c.signed_day) ||
+            !mem::read(record + offsetof(K, state), c.state) || !mem::read(record + offsetof(K, active), c.active) ||
+            !mem::read(record + hc::CONTRACT_SEASONS, c.seasons) || !mem::read(record + hc::CONTRACT_END_SEASON, c.end_season))
+            return none + "the contract record does not read";
+        return hc::contract_line(at, c, state.player_team, season, day);
+    } else {
+        static_assert(missing_layout<M>, "the game headers lack the Driver Career contract records");
+        return {};
+    }
+}
+
 int championship_season()
 {
     const SwoftyCareer *career = runtime::career_table();
@@ -756,9 +819,20 @@ void hub_calendar_team_hq()
         swofty::log("[career] weekend already started, session never ran: %s", hc::describe(w).c_str());
     else
         swofty::log("[career] Team HQ weekend: %s", hc::describe(w).c_str());
+    if (std::string line = contract_text("Team HQ"); !line.empty())
+        swofty::log("%s", line.c_str());
     Snapshot calendar_now = team_hq_calendar();
     more_weekends(w);
     race_dates(calendar_now, w);
+}
+
+void hub_calendar_contract_decided(uint32_t link)
+{
+    if (!link)
+        return;
+    std::string line = contract_text("the contract decision");
+    if (!line.empty())
+        swofty::log("%s; decision: %s", line.c_str(), hc::contract_decision(link).c_str());
 }
 
 void hub_calendar_tick()

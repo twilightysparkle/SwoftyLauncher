@@ -14,14 +14,14 @@ use crate::store::swap::{SwapLock, swap_lock_for};
 use crate::{Error, Result, io_err, waiting_out_locks};
 
 /// The folder a swap is replacing, which is the only copy until the new one has its name.
-const REPLACED: &str = ".prev-";
+pub(crate) const REPLACED: &str = ".prev-";
 
 /// A folder that is being deleted. It is never put back.
-const REMOVED: &str = ".gone-";
+pub(crate) const REMOVED: &str = ".gone-";
 
 /// What released launchers set both kinds aside as: one is the only copy of an installed folder when the folder
 /// is missing and the copy that was to replace it is still staged.
-const LEGACY: &str = ".old-";
+pub(crate) const LEGACY: &str = ".old-";
 
 pub(crate) const STAGING: &str = ".staging-";
 

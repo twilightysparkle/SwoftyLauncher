@@ -156,6 +156,10 @@
 [myteam] vehicle keep off: needs %s, %s, %s and g_Game_Manager, which this build does not all resolve; a More Engine Suppliers car whose row is gone is skipped
 [myteam] vehicle keep %s%s%s%s
 
+[log career/podium_nationality_guard.cpp]
+[podium] nationality guard: %s%s
+[podium] nationality guard off: %s is not the code it reads
+
 [log career/resume_gate_guard.cpp]
 [career] resume gate: %s
 [career] resume gate: the confirm was answered "%s"

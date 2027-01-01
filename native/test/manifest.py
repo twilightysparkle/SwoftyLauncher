@@ -206,6 +206,7 @@ UNITS = [
     Unit('ffb_reset', 'Force feedback reset guard unit test'),
     Unit('cutscene_car', 'Cutscene car guard unit test'),
     Unit('cutscene_driver', 'Cutscene driver guard unit test'),
+    Unit('podium_nationality', 'Podium nationality guard unit test'),
     Unit('red_flag_recompute', 'Red flag recompute guard unit test'),
     Unit('pit_stint', 'Pit strategy stint guard unit test'),
     Unit('empty_stints', 'Empty stint list guard unit test'),
@@ -476,7 +477,7 @@ JSON_FLAGS = ['-std=c++23', '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-nullabil
 F1M_FLAGS = ['-std=c++23', '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-nullability-completeness', SDK, '-Iinclude',
              '-Isrc/loader', '-If1m/common', '-If1m/core']
 F1M_PORTABLE = [f'f1m/core/{f}.cpp' for f in ('abi', 'arm', 'bridge', 'capabilities', 'car_setup', 'career', 'conflicts', 'core', 'crash', 'database', 'events', 'feedback', 'frame_limit', 'grid', 'gui', 'guard', 'humans', 'knowledge', 'laps', 'live', 'load',
-                                             'looks', 'looks_guard', 'log', 'mixin', 'net', 'orders', 'plugins', 'practice', 'queue', 'race', 'race_rules', 'recording', 'replay', 'restart', 'sites', 'state', 'status', 'stints', 'ue', 'ue_table', 'weather', 'ws')]
+                                             'looks', 'looks_guard', 'log', 'mixin', 'net', 'orders', 'plugins', 'practice', 'queue', 'race', 'race_rules', 'recording', 'render_check', 'replay', 'restart', 'sites', 'state', 'status', 'stints', 'ue', 'ue_table', 'weather', 'ws')]
 F1M_CORE = Objects(F1M_PORTABLE, F1M_FLAGS)
 F1M = [
     Program('f1m_gate_test', [Objects(['test/f1m/gate_test.cpp'], F1M_FLAGS)]),
@@ -495,6 +496,7 @@ F1M = [
     Program('f1m_looks_test', [Objects(['test/f1m/looks_test.cpp'], F1M_FLAGS), F1M_CORE]),
     Program('f1m_frame_limit_test', [Objects(['test/f1m/frame_limit_test.cpp'], F1M_FLAGS), F1M_CORE]),
     Program('f1m_race_rules_test', [Objects(['test/f1m/race_rules_test.cpp'], F1M_FLAGS), F1M_CORE]),
+    Program('f1m_render_check_test', [Objects(['test/f1m/render_check_test.cpp'], F1M_FLAGS), F1M_CORE]),
     Program('f1m_looks_guard_test', [Objects(['test/f1m/looks_guard_test.cpp'], F1M_FLAGS), F1M_CORE]),
     Program('f1m_crash_test', [Objects(['test/f1m/crash_test.cpp'], F1M_FLAGS), F1M_CORE]),
     Program('f1m_ue_table_test', [Objects(['test/f1m/ue_table_test.cpp'], F1M_FLAGS), F1M_CORE]),

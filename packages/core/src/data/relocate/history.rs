@@ -37,6 +37,11 @@ pub fn entries(default: &Path) -> Vec<Entry> {
 }
 
 pub fn record(default: &Path, place: &Path, why: &str) {
+    try_record(default, place, why).ok();
+}
+
+/// [`record`], for a caller that may only go on once the place is written down.
+pub(super) fn try_record(default: &Path, place: &Path, why: &str) -> crate::Result<()> {
     let at = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs() as i64);
@@ -53,7 +58,7 @@ pub fn record(default: &Path, place: &Path, why: &str) {
     });
     let extra = history.locations.len().saturating_sub(KEEP);
     history.locations.drain(..extra);
-    crate::write_json(&path(default), &history).ok();
+    crate::write_json(&path(default), &history)
 }
 
 pub(super) fn forget(default: &Path, place: &Path) {

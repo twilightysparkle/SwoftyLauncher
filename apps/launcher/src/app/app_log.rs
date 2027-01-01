@@ -55,8 +55,17 @@ fn halve(path: &Path) {
     std::fs::write(path, &bytes[cut..]).ok();
 }
 
+static HELD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Keeps this process from writing the log, for a start that must not write to the data folder.
+pub(crate) fn hold_off() {
+    HELD.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
 pub(crate) fn note(text: &str) {
-    append(&path(), text);
+    if !HELD.load(std::sync::atomic::Ordering::Relaxed) {
+        append(&path(), text);
+    }
 }
 
 /// A line whose data, game and home folders show as `<data>`, `<game>` and `~`.

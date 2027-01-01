@@ -45,5 +45,13 @@ int main()
         zero = zero && v[i] == 0;
     expect(type == 4 && zero && v[0x18] == 0xee,
            "the empty variant is type 4 with the first 0x18 bytes otherwise zero, nothing past");
+    char callers[48] = "";
+    swofty_f1m_string_caller(callers, sizeof callers, "C:\\Users\\someone\\Game\\F1Manager24.exe", 0x2191702);
+    swofty_f1m_string_caller(callers, sizeof callers, "cohtml.dll", 0x10);
+    expect(!strcmp(callers, " F1Manager24.exe+0x2191702 cohtml.dll+0x10"),
+           "each caller is its module's file name and offset, with no folder");
+    for (int i = 0; i < 8; i++)
+        swofty_f1m_string_caller(callers, sizeof callers, "cohtml.dll", 0x10);
+    expect(strlen(callers) == sizeof callers - 1, "the list stops at its buffer");
     return check::done("f1m string guard");
 }

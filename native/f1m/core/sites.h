@@ -59,6 +59,7 @@ static const SwoftyF1mRowOverride SWOFTY_F1M_B0_OVERRIDES[] = {
     {{"track.guard.circuit_info", "mid", ".udata", "0F B6 9F 10 01 00 00 E8 ?? ?? ?? ?? 44 8B C3", 0, 0, 0, 0, "0F B6 9F 10 01 00 00", 0}, 0u},
 };
 static const SwoftyF1mRowMiss SWOFTY_F1M_B0_MISSES[] = {
+    {"ue.ism.render_data_table", "not looked for on this Epic build: no exe of it here"},
     {"career.slots.autosave_request", "not looked for on this Epic build yet: the row came after its port"},
     {"race.cmd.driver_reply", "not ported to this Epic build: race.control is not available on it"},
     {"race.practice.assign", "not ported to this Epic build: the row came with the multiplayer capabilities after its port"},
@@ -218,7 +219,7 @@ static const SwoftyF1mRowMiss SWOFTY_F1M_B2_MISSES[] = {
 };
 
 static const SwoftyF1mKnownBuild SWOFTY_F1M_KNOWN_BUILDS[] = {
-    {"e1bee7f15ce20895ef060ea8b3646d68981f832ad33b80b45a30924f332e38c1", "Epic 1.10.0", SWOFTY_F1M_B0_SECTIONS, 2, SWOFTY_F1M_B0_OVERRIDES, 2, SWOFTY_F1M_B0_MISSES, 112, 0u, 1732564587u},
+    {"e1bee7f15ce20895ef060ea8b3646d68981f832ad33b80b45a30924f332e38c1", "Epic 1.10.0", SWOFTY_F1M_B0_SECTIONS, 2, SWOFTY_F1M_B0_OVERRIDES, 2, SWOFTY_F1M_B0_MISSES, 113, 0u, 1732564587u},
     {"e3dd88bd39aaca8a54edf2c082cf617dee889e7cfa2c7379dd708da2a9c341f7", "Epic 1.11.0", SWOFTY_F1M_B1_SECTIONS, 2, SWOFTY_F1M_B1_OVERRIDES, 24, SWOFTY_F1M_B1_MISSES, 0, 0u, 1739472822u},
     {"1198feb7b1f39653fe51f04c9b0acb4d125a67d0e8ba6bda1fa353b3368ab356", "Steam 1.11.0", SWOFTY_F1M_B2_SECTIONS, 0, SWOFTY_F1M_B2_OVERRIDES, 0, SWOFTY_F1M_B2_MISSES, 0, 561684480u, 1739474423u},
 };
@@ -443,6 +444,7 @@ static const SwoftyF1mSiteRow SWOFTY_F1M_SITE_ROWS[] = {
     {"race.puppet.stints_values", "mid", ".udata", "0F B6 84 11 E4 C3 95 00 48 8D 15 ?? ?? ?? ?? FE C0 48 8D 8D 98 00 00 00 88 44 24 30 48 8B 86 D0 00 00 00 F3 0F 10 80 24 AF 99 00 F3 0F 58 80 2C AF 99 00", 0, 0, 0, 0, "0F B6 84 11", 0},
     {"race.puppet.stints_next", "mid", ".udata", "41 FE 46 24 66 41 C7 46 25 00 FF 45 88 7E 27 41 C7 46 28 00 00 00 00", 0, 0, 0, 0, "41 FE 46 24", 0},
     {"race.puppet.restart", "mid", ".udata", "48 8B 87 98 00 00 00 48 85 C0 75 08 48 8B CF E8 ?? ?? ?? ?? 48 8B C8 E8 ?? ?? ?? ?? 48 8D 8F 78 45 A0 00 48 8B D8 E8 ?? ?? ?? ?? 48 8B D0 45 33 C0 48 8B CB E8 ?? ?? ?? ?? 48 8B 8F 78 01 00 00 E8 ?? ?? ?? ?? 48 8B C7 48 8B 80 98 00 00 00 48 85 C0 75 08 48 8B CF E8 ?? ?? ?? ?? 48 8B C8 E8 ?? ?? ?? ?? 45 33 C0 B2 0D 48 8B C8 E8 ?? ?? ?? ?? 48 8B 8F 38 D4 A0 00 E8", 0, 0, 0, 0, "48 8B 87 98", 0},
+    {"ue.ism.render_data_table", "mid", ".udata", "B9 18 00 00 00 48 89 74 24 48 E8 ?? ?? ?? ?? 48 8B F8 48 85 C0 74 ?? C7 40 08 01 00 00 00 C7 40 0C 01 00 00 00 48 8D 05 ?? ?? ?? ?? 48 89 07 48 89 77 10", 1, 37, 7, 0, NULL, 0},
     {"race.read.debug", "pending", NULL, NULL, 0, 0, 0, 0, NULL, 0},
     {"race.incidents", "pending", NULL, NULL, 0, 0, 0, 0, NULL, 0},
     {"race.cmd.args", "pending", NULL, NULL, 0, 0, 0, 0, NULL, 0},

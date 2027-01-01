@@ -52,6 +52,29 @@ pub fn parse(b: &[u8]) -> Result<Vec<(String, String)>> {
     Ok(out)
 }
 
+/// Whether the binding has a slot named `name`, read in place: nothing is built, so a file whose
+/// slots all point at one long string costs nothing to check.
+pub fn has_slot(b: &[u8], name: &str) -> Result<bool> {
+    let n = word(b, 0)?;
+    word(b, 8)?;
+    if n > b.len() / 8 {
+        return Err(Error::Format(format!(
+            "{n} slots do not fit in {} bytes",
+            b.len()
+        )));
+    }
+    let sbase = 12 + 8 * n;
+    let mut found = false;
+    for i in 0..n {
+        let at = sbase.saturating_add(word(b, 12 + 8 * i)?);
+        let rest = b.get(at..).filter(|r| !r.is_empty()).ok_or(Error::Eof(at))?;
+        found |= rest
+            .strip_prefix(name.as_bytes())
+            .is_some_and(|after| after.first() == Some(&0));
+    }
+    Ok(found)
+}
+
 /// Writes a binding from (slot name, material path) pairs. Names and paths used twice are stored
 /// once.
 pub fn write(pairs: &[(String, String)]) -> Vec<u8> {
@@ -87,6 +110,15 @@ pub fn write(pairs: &[(String, String)]) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_slot_is_found_by_its_whole_name() {
+        let bytes = write(&[("bodywork".into(), "a".into()), ("body".into(), "b".into())]);
+        assert!(has_slot(&bytes, "body").unwrap());
+        assert!(!has_slot(&bytes, "bod").unwrap());
+        assert!(has_slot(&[1, 2, 3], "body").is_err());
+        assert!(has_slot(&bytes[..20], "body").is_err());
+    }
 
     fn p(a: &str, b: &str) -> (String, String) {
         (a.into(), b.into())

@@ -18,6 +18,44 @@ inline bool same_team(uint32_t a, uint32_t b) { return ((a ^ b) & 0xffff00ffu) =
 inline bool same_driver(uint32_t a, uint32_t b) { return ((a ^ b) & 0xffff00ffu) == 0; }
 inline bool none(uint32_t key) { return (key & 0xffff0000u) == NO_KEY; }
 
+struct Adoption {
+    bool pending = false;
+    bool applied = false;
+    uint32_t team = 0;
+    uint32_t teammate = NONE;
+    uint32_t driver = NONE;
+    std::string group;
+    std::string path;
+    uintptr_t wizard = 0;
+    uint32_t option = 0;
+    bool test = false;
+};
+
+enum class Loaded { nothing, building, done, dropped };
+
+// The game builds a new career in the background and it loads while the wizard is still open, before or after the team
+// pick: a My Team career with no save key and an adoption the creation has not used yet is that career, and keeps the
+// pick. A dropped pick stays in `dropped` for the creation of the same wizard (for_create).
+inline Loaded career_loaded(Adoption &state, Adoption &dropped, bool my_team, bool saved)
+{
+    if (!state.pending)
+        return Loaded::nothing;
+    if (state.path.empty() && my_team && !saved)
+        return Loaded::building;
+    Loaded out = state.path.empty() ? Loaded::dropped : Loaded::done;
+    dropped = out == Loaded::dropped ? state : Adoption{};
+    state = {};
+    return out;
+}
+
+// The adoption the career about to be created takes: the pending one, else the pick this same wizard lost to a load.
+inline Adoption for_create(const Adoption &state, const Adoption &dropped, uintptr_t wizard)
+{
+    if (state.pending)
+        return state;
+    return wizard && dropped.pending && dropped.wizard == wizard ? dropped : Adoption{};
+}
+
 struct Seat {
     uint32_t team = NO_KEY;
     uint32_t driver = NO_KEY;

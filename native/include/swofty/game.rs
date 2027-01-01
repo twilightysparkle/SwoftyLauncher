@@ -26507,6 +26507,26 @@ pub mod bindings {
         kind: "site",
         status: Status::Experimental,
     };
+    pub const site_Game_PodiumScreens_NationalityRow1st: Binding = Binding {
+        id: "site_Game_PodiumScreens_NationalityRow1st",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Game_PodiumScreens_NationalityRow2nd: Binding = Binding {
+        id: "site_Game_PodiumScreens_NationalityRow2nd",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Game_PodiumScreens_NationalityRow3rd: Binding = Binding {
+        id: "site_Game_PodiumScreens_NationalityRow3rd",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Game_PodiumScript_WinnerNationalityRow: Binding = Binding {
+        id: "site_Game_PodiumScript_WinnerNationalityRow",
+        kind: "site",
+        status: Status::Experimental,
+    };
     pub const site_Game_SaveData_ContainersChildren: Binding = Binding {
         id: "site_Game_SaveData_ContainersChildren",
         kind: "site",

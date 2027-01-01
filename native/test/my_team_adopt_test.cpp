@@ -330,6 +330,32 @@ int main()
     CHECK(kit_skip(stock, created) == KitSkip::no_customisation,
           "a stock career row with none customisation would fault, so it is skipped");
 
+    {
+        // A quick player: the team is picked, then the career being built loads, then the wizard creates it.
+        const uintptr_t wizard = 0x1000;
+        Adoption state, dropped, pick;
+        pick.pending = true;
+        pick.team = 477;
+        pick.wizard = wizard;
+        pick.option = 0x20;
+        state = pick;
+        CHECK(career_loaded(state, dropped, true, false) == Loaded::building && state.pending && state.team == 477,
+              "the career being created loads after the team pick and the pick is kept");
+        CHECK(for_create(state, dropped, wizard).team == 477, "and the creation takes the picked team");
+        CHECK(career_loaded(state, dropped, true, true) == Loaded::dropped && !state.pending, "a saved career drops the pick");
+        CHECK(for_create(state, dropped, wizard).team == 477 && !for_create(state, dropped, 0x2000).pending &&
+                  !for_create(state, dropped, 0).pending,
+              "only the wizard that picked gets a dropped pick back");
+        state = pick;
+        CHECK(career_loaded(state, dropped, false, false) == Loaded::dropped, "a Driver Career drops the pick");
+        state = pick;
+        state.path = "created team";
+        CHECK(career_loaded(state, dropped, true, false) == Loaded::done && !state.pending &&
+                  !for_create(state, dropped, wizard).pending,
+              "a load after the creation ends the adoption for good");
+        CHECK(career_loaded(state, dropped, true, false) == Loaded::nothing, "with nothing pending a load does nothing");
+    }
+
     if (failures)
         printf("%d failure(s)\n", failures);
     else
