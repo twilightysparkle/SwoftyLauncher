@@ -19,7 +19,11 @@ const state = useLoad(
     <li v-for="p in state.data" :key="p.id">
       <a :href="place.link({ creator: p.id, game: place.query.game })">
         <UserAvatar :user="p" :size="64" />
-        <span><strong>{{ p.name }}</strong><small>{{ p.bio }}</small></span>
+        <span>
+          <strong>{{ p.name }}</strong>
+          <small v-if="p.kind === 'group'">Publisher, {{ p.members.length }} {{ p.members.length === 1 ? "member" : "members" }}</small>
+          <small>{{ p.bio }}</small>
+        </span>
         <span class="ab-creator-stats"><b>{{ number(p.addons) }}</b> addons<br /><b>{{ short(p.downloads) }}</b> downloads</span>
       </a>
     </li>

@@ -371,8 +371,8 @@
   display: flex;
   align-items: center;
   gap: 16px;
-  height: 100px;
-  padding: 0 18px;
+  min-height: 100px;
+  padding: 10px 18px;
   border-radius: 12px;
   background: var(--sw-surface);
 }
@@ -412,8 +412,34 @@
   color: var(--sw-text);
 }
 
+.tt .ab-members {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 28px;
+  margin-bottom: 36px;
+  padding: 0;
+  list-style: none;
+}
+
+.ab-members a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+}
+
 .ab-creator > .sw-btn {
   margin-left: auto;
+}
+
+@media (max-width: 639px) {
+  .ab-creator {
+    flex-wrap: wrap;
+  }
+
+  .ab-creator > .sw-btn {
+    margin-left: 0;
+  }
 }
 
 .tt .ab-bio {

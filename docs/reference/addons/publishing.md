@@ -140,6 +140,15 @@ Creators with the [Addon Creator role](/using/addon-browser#publish-your-own) pu
 
 An addon has 1 to 4 publishers with the same rights, so any of them can publish its next version. Invite people under **Publishers** on the addon's page on the [Publish page](/publish/); they join when they accept, which needs the Addon Creator role. The addon's id stays in its namespace whoever publishes it. See [Publish with others](/using/addon-browser#co-publishing).
 
+### Publisher accounts {#publisher-accounts}
+
+A publisher account is a publisher of its own, such as a studio or a team, with its own name, picture, bio, links and addons. Downloads and stars on its addons count for the publisher account, not for its members.
+
+- **Create:** on the [Publish page](/publish/), open **Publishing as** and choose **Create a publisher**.
+- **Publish as it:** choose it under **Publishing as** before you upload. The upload step names the profile that publishes. Mod packs stay with you, so they're hidden while you act as a publisher account.
+- **Members:** any member invites others under **Members**, and they need the Addon Creator role. Every member can do for its addons what a publisher can. Only the owner removes members, and anyone can leave.
+- **With others:** an addon can be published by a publisher account and people together. Add or invite either under **Publishers** on the addon's page. Downloads and stars count in full for each publisher listed.
+
 ### Markdown {#markdown}
 
 Descriptions and changelogs show headings, paragraphs, bullet and numbered lists, quotes, code blocks, rules, tables, columns, bold, italics, inline code and links. HTML and pictures inside the text are left out. Links open when they start with `https://`, `mailto:` or `/`; other links show as plain text.

@@ -1,8 +1,9 @@
+import { json } from "./composables/registry.js";
+
 export const PACK_GAME = "f1_25";
 
 const MINE = "/v1/me/modpacks";
 const one = (id, rest = "") => `${MINE}/${encodeURIComponent(id)}${rest}`;
-const send = (method, body) => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
 export const features = (text) =>
   String(text ?? "")
@@ -41,8 +42,8 @@ export async function loadModPacks(call) {
   }
 }
 
-export const createModPack = (call, draft) => call(MINE, send("POST", body(draft)));
-export const changeModPack = (call, draft) => call(one(draft.id), send("PUT", body(draft)));
+export const createModPack = (call, draft) => call(MINE, json(body(draft)));
+export const changeModPack = (call, draft) => call(one(draft.id), json(body(draft), "PUT"));
 export const withdrawModPack = (call, id) => call(one(id, "/submission"), { method: "DELETE" });
-export const listModPack = (call, id, listed) => call(one(id, "/listing"), send("POST", { listed }));
+export const listModPack = (call, id, listed) => call(one(id, "/listing"), json({ listed }));
 export const deleteModPack = (call, id) => call(one(id), { method: "DELETE" });

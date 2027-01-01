@@ -1777,6 +1777,17 @@
     background: var(--glass);
   }
 
+  .dash-side-card .pub-avatar {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 9999px;
+    font-weight: 600;
+    object-fit: cover;
+  }
+
   .dash-side-who {
     display: flex;
     flex-direction: column;
@@ -3086,6 +3097,35 @@
   .pub-invite-row .pub-input:focus-visible {
     outline: 2px solid var(--sw-violet-hi);
     outline-offset: 1px;
+  }
+
+  .pub-norole + .pub-people {
+    margin-top: 1.5rem;
+  }
+
+  .dash-acting,
+  .dash-acting-pick {
+    display: grid;
+    gap: 0.35rem;
+  }
+
+  .dash-acting > a {
+    justify-self: start;
+  }
+
+  .dash-acting select {
+    appearance: auto;
+  }
+
+  .dash-acting select[aria-disabled] {
+    opacity: 0.6;
+  }
+
+  .pub-picture-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.9rem;
   }
 
   .dash-byline {

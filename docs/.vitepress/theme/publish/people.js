@@ -4,3 +4,6 @@ export function sentence(e) {
 }
 
 export const ROLE = "Swofty Addon Creator role";
+
+export const leaveQuestion = (name) =>
+  `Leave ${name}? You lose all rights to its addons at once, and someone has to invite you again.`;
