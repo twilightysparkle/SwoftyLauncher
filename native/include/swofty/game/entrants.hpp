@@ -70,6 +70,8 @@ using Ent_EntrantsSystem_ReplaceVehicle_t = int(void *entrants, uint32_t handle,
 inline constexpr fn<"Ent_EntrantsSystem_ReplaceVehicle", Ent_EntrantsSystem_ReplaceVehicle_t> Ent_EntrantsSystem_ReplaceVehicle{}; // L2 experimental
 using Ent_Fill_EntrantsFromList_t = void(void *entrants_system, void *mode_entity, void *params, void *entrant_list);
 inline constexpr fn<"Ent_Fill_EntrantsFromList", Ent_Fill_EntrantsFromList_t> Ent_Fill_EntrantsFromList{}; // L2 experimental
+using Ent_Get_VehicleCustomisation_Thunk_t = void *(void *entrants_system, uint32_t packed_key);
+inline constexpr fn<"Ent_Get_VehicleCustomisation_Thunk", Ent_Get_VehicleCustomisation_Thunk_t> Ent_Get_VehicleCustomisation_Thunk{}; // L2 experimental
 using Ent_Get_VehiclePackageStatId_t = uint8_t(const char *label);
 inline constexpr fn<"Ent_Get_VehiclePackageStatId", Ent_Get_VehiclePackageStatId_t> Ent_Get_VehiclePackageStatId{}; // L2 experimental
 using Ent_TeamRecord_Equals_t = bool(const void *a, const void *b);

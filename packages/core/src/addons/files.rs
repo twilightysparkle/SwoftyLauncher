@@ -343,7 +343,7 @@ fn installed_bad(rel: &str, listed: &Listed) -> bool {
 }
 
 /// Every file under `dir` but the file list, relative with `/`.
-fn walk(dir: &Path) -> Vec<String> {
+pub(crate) fn walk(dir: &Path) -> Vec<String> {
     let mut out = Vec::new();
     let mut dirs = vec![dir.to_path_buf()];
     while let Some(d) = dirs.pop() {
@@ -443,12 +443,26 @@ fn loaded_kind(rel: &str) -> bool {
 
 /// Reads every listed file of the addon folder `dir`, so keep it off the UI thread.
 pub fn since_install(dir: &Path) -> SinceInstall {
+    since_install_counting(dir, loaded_kind)
+}
+
+/// Whether an added file is code, an archive or a registry file: what still counts as a change in a folder whose
+/// helper program may write its own settings and pictures there.
+pub(crate) fn code_kind(rel: &str) -> bool {
+    data_file(rel)
+        || rel
+            .rsplit_once('.')
+            .is_some_and(|(_, ext)| ["dll", "erp", "erpk"].iter().any(|k| ext.eq_ignore_ascii_case(k)))
+}
+
+/// [`since_install`] where an added file is a change when `counts` says so.
+pub(crate) fn since_install_counting(dir: &Path, counts: fn(&str) -> bool) -> SinceInstall {
     let Some(index) = read_index(dir) else {
         return SinceInstall::NoList;
     };
     let added = walk(dir)
         .iter()
-        .any(|rel| loaded_kind(rel) && !index.files.contains_key(rel));
+        .any(|rel| counts(rel) && !index.files.contains_key(rel));
     let kept = || {
         index.files.iter().all(|(rel, listed)| {
             let path = dir.join(rel);

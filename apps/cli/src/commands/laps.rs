@@ -12,7 +12,7 @@ use swofty_core::online::timetrial::barred::{self, Barred};
 use swofty_core::online::timetrial::fingerprint::{self, Played, Session, Setup};
 use swofty_core::online::timetrial::queue::{Entry, Folder, Limits, Queue, unix_now};
 use swofty_core::online::timetrial::upload::{self, Watcher};
-use swofty_core::online::timetrial::{self, token, unranked};
+use swofty_core::online::timetrial::{self, catalogue, token, unranked};
 use swofty_core::session::{Config, LaunchRequest};
 use swofty_core::store::Store;
 
@@ -233,6 +233,7 @@ fn send(store: &Store, profile: &str, file: Option<PathBuf>) -> Result<()> {
             played
                 .fingerprint()
                 .map(|f| fingerprint::with_cosmetic_native(fingerprint::wire(&f), &played.cosmetic_native()))
+                .map(|doc| fingerprint::with_enabled(doc, &played.enabled()))
         })
         .unwrap_or(Value::Null);
     let queue = Queue::new(&store.root);
@@ -286,6 +287,19 @@ fn counts(store: &Store, profile: &str, game: &Path, names: &[String], out: &dyn
     line.is_none()
 }
 
+/// Writes this launch's notice when an addon that is not Discover's copy is on, and says so. False when `names` has
+/// one, and then no lap is recorded.
+fn from_discover(game: &Path, names: &[String], out: &dyn Fn(&str)) -> bool {
+    let Some(line) = catalogue::warning(names) else {
+        return true;
+    };
+    if let Err(e) = unranked::write_line(game, Some(line.clone())) {
+        out(&format!("lap recording is off: {e}"));
+    }
+    out(&line);
+    false
+}
+
 /// The settings a start records its laps with. A start from a room or a co-op career leaves the boards out of the
 /// game: its in-game plugin takes the board requests' hook, so the Time Trial plugin can't answer them. Laps are
 /// recorded and uploaded as ever.
@@ -315,6 +329,15 @@ pub fn begin(
         say("laps", line)
     }) {
         return None;
+    }
+    if token(&store.root, config).is_some() {
+        let held = catalogue::for_store(store, profile).unwrap_or_else(|e| {
+            say("laps", &format!("the enabled addons could not be checked: {e}"));
+            Vec::new()
+        });
+        if !from_discover(&g.dir, &held, &|line| say("laps", line)) {
+            return None;
+        }
     }
     barred_for_launch(store, profile, &g.dir);
     let Some(_) = token(&store.root, config) else {
@@ -526,6 +549,27 @@ mod tests {
         assert!(start(&report));
         timetrial::write_session_keys(&game, Some(&nonce), false).unwrap();
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn an_addon_from_outside_discover_leaves_only_the_notice_for_the_game() {
+        let game = std::env::temp_dir().join(format!("swofty-laps-foreign-{}", std::process::id()));
+        std::fs::remove_dir_all(&game).ok();
+        let nonce = Nonce {
+            nonce: "n1".into(),
+            expires: 0,
+            challenge: None,
+        };
+        timetrial::write_session_keys(&game, Some(&nonce), true).unwrap();
+        assert!(from_discover(&game, &[], &|_| {}));
+        assert!(!from_discover(&game, &["My Mod".into()], &|_| {}));
+        let file = std::fs::read(game.join(timetrial::SESSION_FILE)).unwrap();
+        let keys: Value = serde_json::from_slice(&file).unwrap();
+        assert_eq!(
+            keys,
+            json!({"tt_unranked": catalogue::warning(&["My Mod".into()]).unwrap()})
+        );
+        std::fs::remove_dir_all(game).unwrap();
     }
 
     #[test]

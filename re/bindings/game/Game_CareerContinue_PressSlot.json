@@ -39,7 +39,18 @@
   "made_on_target": "0x141a20360",
   "twin": "made on steam-26566308; the target 0x141a20360 is KB 0x141a1eb80: Game_CareerContinue_StartNewCareer (0x1a1f3d0) and Ui_CareerSetup_BuildScreenBindings (0x1a22ee0) on either side both sit 0x17e0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2027-01-02",
+   "verifier": "teamselect-blind",
+   "kind": "func",
+   "item": "Game_CareerContinue_PressSlot",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/141a1eb80.c;decomp:own capstone disasm 0x141a1eb80-0x141a1ebf0 and 0x141a0b427-0x141a0b4a0;xref:0x145726560,0x145726730,0x145726c70,0x141a0b48d;imm:0x8d43acfc",
+   "notes": "V320001 slot_pressed calls it through vt+0xc0 with the card byte; card stride 0x540 from vm+0x328, empty card sets pending 3, filled card loads the save and fires start_transition_out with pending 2"
+  }
+ ],
  "proofs": [
   {
    "by": "twilightysparkle",

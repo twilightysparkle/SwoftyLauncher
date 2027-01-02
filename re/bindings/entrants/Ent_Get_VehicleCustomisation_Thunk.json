@@ -40,7 +40,18 @@
   "made_on_target": "0x14246f8b0",
   "twin": "made on steam-26566308; the target 0x14246f8b0 is KB 0x14246dcb0: Wear_Get_DriverCustomisation_Thunk (0x246f540) and Ent_EntrantsSystem_AddTeam (0x2476660) on either side both sit 0x1c00 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2027-01-02",
+   "verifier": "teamselect-blind",
+   "kind": "func",
+   "item": "Ent_Get_VehicleCustomisation_Thunk",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/14246dcb0.c;str:own read 0x145612e60 ePreLoaded eUserDefined eNetworkReplicated, 0x14578b168 Vehicle customisation with stat id %s not found;xref:0x142469150,0x141879c79,0x142a99945,0x1416ccb2f",
+   "notes": "V320000 jump to .data1; (entrants, u32 key): list byte 0 below 3 at entrants+0x388+list*0x10, index key>>16, returns the entry pointer at +8 or null"
+  }
+ ],
  "proofs": [
   {
    "by": "twilightysparkle",

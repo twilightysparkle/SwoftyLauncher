@@ -40,7 +40,18 @@
   "made_on_target": "0x142a9bd05",
   "twin": "made on steam-26566308; the target 0x142a9bd05 is KB 0x142a99945: Asset_Unk_142a982b0 (0x2a9a670) and Game_TrackModelComponent_Initialise (0x2aa26f0) on either side both sit 0x23c0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2027-01-02",
+   "verifier": "teamselect-blind",
+   "kind": "global",
+   "item": "site_Game_CustomLivery_VehicleCustomisationLookup",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/142a99945.c;decomp:own capstone disasm 0x142a99945-0x142a999d6;str:own read CUSTOM_LIVERY_MODEL messages at 0x1457be599, 0x1457be623;xref:0x142a99945",
+   "notes": "V320006 the call to Ent_Get_VehicleCustomisation_Thunk in the custom livery model component; a null row or a clear byte +0x38 takes the default customisation path"
+  }
+ ],
  "proofs": [
   {
    "by": "twilightysparkle",

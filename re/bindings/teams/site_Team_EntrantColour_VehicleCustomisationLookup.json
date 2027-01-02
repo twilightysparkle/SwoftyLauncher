@@ -40,7 +40,18 @@
   "made_on_target": "0x1416ce11f",
   "twin": "made on steam-26566308; the target 0x1416ce11f is KB 0x1416ccb2f: Sess_Resolve_PlayerVehicleRef (0x16cda70) and Ne_Vector_EmplaceBack_Elem48_IdStrStr (0x16d60b0) on either side both sit 0x15f0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2027-01-02",
+   "verifier": "teamselect-blind",
+   "kind": "global",
+   "item": "site_Team_EntrantColour_VehicleCustomisationLookup",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own capstone disasm 0x1416ccad0-0x1416ccba8 and 0x141827651-0x141828524;str:own read nub_colour;xref:0x141828461",
+   "notes": "V320007 the customisation lookup in 0x1416ccad0, whose u32 result the team name builder sets as nub_colour: row+0x20 when byte +0x38 is set, else team record+0x57c"
+  }
+ ],
  "proofs": [
   {
    "by": "twilightysparkle",

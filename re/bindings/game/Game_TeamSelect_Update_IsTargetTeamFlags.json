@@ -39,7 +39,18 @@
   "made_on_target": "0x141896cd0",
   "twin": "made on steam-26566308; the target 0x141896cd0 is KB 0x1418954f0: site_Career_RnDPerfGotoName (0x18965e3) and Career_RenownForm_BuildRenownText (0x18aea30) on either side both sit 0x17e0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2027-01-02",
+   "verifier": "teamselect-blind",
+   "kind": "func",
+   "item": "Game_TeamSelect_Update_IsTargetTeamFlags",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/1418954f0.c;str:own read is_target_team;xref:0x141878f9b,0x14187a59d",
+   "notes": "V320004 both callers write the selected key to self+0x1d4 and pass self only; sets is_target_team per 0x14 byte team record from self+0x40"
+  }
+ ],
  "proofs": [
   {
    "by": "twilightysparkle",

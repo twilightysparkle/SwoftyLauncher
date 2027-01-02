@@ -7,6 +7,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::{Value, json};
 
+use super::catalogue;
 use crate::addons::builtin::{CORE_DLL, CORE_ID, loader_dir};
 use crate::catalog;
 use crate::game_folder::baseline::Identity;
@@ -64,6 +65,14 @@ pub fn with_cosmetic_native(mut doc: Value, code: &[Value]) -> Value {
     doc
 }
 
+/// `doc`, a [`wire`], with `on`, the [`Setup::enabled`] addons, as `enabled`; without the key when there are none.
+pub fn with_enabled(mut doc: Value, on: &[Value]) -> Value {
+    if !on.is_empty() {
+        doc["enabled"] = on.into();
+    }
+    doc
+}
+
 /// How long a lap may wait for the session start's fingerprint before the run log says so.
 const TOLD_WAIT: Duration = Duration::from_millis(100);
 
@@ -77,6 +86,11 @@ pub trait Setup: Send + Sync + 'static {
     /// The addons the profile plays that the fingerprint leaves out as cosmetic but that load a DLL into the game,
     /// each as [`wire`] has an addon. Such a DLL can change the car.
     fn cosmetic_native(&self) -> Vec<Value>;
+    /// Every addon the profile has on that a player installs, each as [`catalogue::Installed::wire`] has it: the
+    /// server takes a lap only when all of them are Discover's copies.
+    fn enabled(&self) -> Vec<Value> {
+        Vec::new()
+    }
     /// The core's stat ids as they are now: it writes new ones while the game starts.
     fn registry_ids(&self) -> Value;
 }
@@ -156,6 +170,14 @@ impl Setup for Played {
             .collect()
     }
 
+    fn enabled(&self) -> Vec<Value> {
+        let on = self
+            .store
+            .profile(&self.profile)
+            .and_then(|p| catalogue::installed(&self.store, &p));
+        on.unwrap_or_default().iter().map(|a| a.wire()).collect()
+    }
+
     fn registry_ids(&self) -> Value {
         addon_set::registry_ids(&self.store.root)
     }
@@ -201,6 +223,7 @@ struct Made {
     inputs: Inputs,
     print: Option<Fingerprint>,
     cosmetic_native: Vec<Value>,
+    enabled: Vec<Value>,
     /// Whether it stands without one: the session start's `None` is tried again by the first lap.
     settled: bool,
 }
@@ -211,10 +234,12 @@ impl Made {
         let inputs = setup.inputs();
         let print = setup.fingerprint();
         let cosmetic_native = setup.cosmetic_native();
+        let enabled = setup.enabled();
         let made = Self {
             inputs,
             print,
             cosmetic_native,
+            enabled,
             settled,
         };
         (made, started.elapsed())
@@ -305,6 +330,7 @@ impl Session {
         made.print
             .clone()
             .map(|p| with_cosmetic_native(wire(&p.with_registry_ids(&ids)), &made.cosmetic_native))
+            .map(|doc| with_enabled(doc, &made.enabled))
     }
 }
 
@@ -585,7 +611,11 @@ mod tests {
         install(&store, "t.a", "1");
         enable(&store, &["t.a"]);
         let session = Session::start(played(&store), |_| {});
-        let fresh = || played(&store).fingerprint().map(|f| wire(&f));
+        let fresh = || {
+            let setup = played(&store);
+            let print = setup.fingerprint();
+            print.map(|f| with_enabled(wire(&f), &setup.enabled()))
+        };
         let first = session.get();
         assert!(first.is_some());
         assert_eq!(first, fresh());
@@ -634,7 +664,7 @@ mod tests {
         );
         install(&store, "t.a", "1");
         enable(&store, &["t.a", "t.matched"]);
-        let without = Session::start(played(&store), |_| {}).get().unwrap();
+        let mut without = Session::start(played(&store), |_| {}).get().unwrap();
         assert!(without.get("cosmetic_native").is_none());
 
         enable(&store, &["t.a", "t.matched", "t.physics", "t.look"]);
@@ -644,6 +674,9 @@ mod tests {
             json!([{ "id": "t.physics", "version": "1.3.0", "source": "local" }])
         );
         with.as_object_mut().unwrap().remove("cosmetic_native");
+        let on = with.as_object_mut().unwrap().remove("enabled").unwrap();
+        assert_eq!(on.as_array().map(Vec::len), Some(4));
+        without.as_object_mut().unwrap().remove("enabled");
         assert_eq!(with, without, "the addon set and its digest stay as they were");
         std::fs::remove_dir_all(&store.root).ok();
     }

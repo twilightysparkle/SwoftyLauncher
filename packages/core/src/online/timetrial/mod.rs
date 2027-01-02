@@ -7,6 +7,7 @@
 pub mod barred;
 pub mod boards;
 pub mod bridge;
+pub mod catalogue;
 pub mod fingerprint;
 pub mod game_replay;
 pub mod queue;

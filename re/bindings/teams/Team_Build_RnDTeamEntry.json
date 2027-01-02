@@ -39,7 +39,18 @@
   "made_on_target": "0x141892cd0",
   "twin": "made on steam-26566308; the target 0x141892cd0 is KB 0x1418914f0: Game_Fill_PerformanceComparison (0x1892640) and site_Career_RnDPerfDeptLoopEnd (0x1895d96) on either side both sit 0x17e0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2027-01-02",
+   "verifier": "teamselect-blind",
+   "kind": "func",
+   "item": "Team_Build_RnDTeamEntry",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/1418914f0.c;str:own read rnd_goto_%s_department, department_performance, team_dictionary;xref:0x141890e4c",
+   "notes": "V320005 (self): loops the self+0x38 team records from self+0x40 and fills each team_dictionary entry with its department performance; tail called by the 0x141890990 rebuild"
+  }
+ ],
  "proofs": [
   {
    "by": "twilightysparkle",

@@ -335,6 +335,22 @@ The wrapper checks the profile before requesting the integrity module. It starts
 
 This is independent of the server's barred list. Disabled addons have no effect. Every launch, including Apply & restart, checks the enabled addons again.
 
+## Addons from outside Discover
+
+A lap counts only when every addon the launch profile has on is a copy Discover has: an approved version with the same download. Built-in addons and Simplified for Swofty count as Discover's. A local or imported addon, a version that was never published and a Discover addon with changed files do not. An install from before file lists has none to compare with and is not counted as changed. An addon with a helper program may save its own settings and pictures in its folder; only added code, archives and registry files count there.
+
+At launch, with Time Trial boards on, the wrapper finds local and changed copies itself and asks the server about the rest:
+
+```
+POST /v1/tt/addons/check
+{ "addons": [ { "id": "a.mod", "version": "1.0.0", "source": "registry", "registry": "<sha256>" } ] }
+{ "foreign": [ { "id": "a.mod", "name": "A Mod", "reason": "this copy is not a version published on Discover" } ] }
+```
+
+When it finds one it records no lap, as for [unranked practice](#unranked-practice), and the in-game line names the addons in Time Trial. When the server can't be reached, only the local and changed copies are held.
+
+A lap's upload carries every such addon as the fingerprint's `enabled`, with `"changed": true` on a changed copy, and the server rejects the lap by the same rule.
+
 ## Barred addons
 
 The boards server rejects a lap recorded with a barred addon enabled. It lists them, without a sign-in:

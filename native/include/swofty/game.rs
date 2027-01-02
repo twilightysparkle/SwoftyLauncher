@@ -5151,6 +5151,8 @@ pub type Ent_Fill_EntrantsFromList_t = unsafe extern "C" fn(
     params: *mut c_void,
     entrant_list: *mut c_void,
 );
+pub type Ent_Get_VehicleCustomisation_Thunk_t =
+    unsafe extern "C" fn(entrants_system: *mut c_void, packed_key: u32) -> *mut c_void;
 pub type Ent_Get_VehiclePackageStatId_t = unsafe extern "C" fn(label: *const c_char) -> u8;
 pub type Ent_TeamRecord_Equals_t = unsafe extern "C" fn(a: *const c_void, b: *const c_void) -> bool;
 pub type FeHome_Add_CareerTile_t = unsafe extern "C" fn(list: *mut TileList, index: u8);
@@ -5240,6 +5242,7 @@ pub type Game_CareerActivities_RemoveActivity_t =
     unsafe extern "C" fn(calendar: *mut c_void, activity: *const c_void, day: u16);
 pub type Game_CareerContinue_HandleCommand_t =
     unsafe extern "C" fn(vm: *mut c_void, cmd: *mut *mut NeStr, value: *mut c_void) -> u64;
+pub type Game_CareerContinue_PressSlot_t = unsafe extern "C" fn(vm: *mut c_void, card: u8);
 pub type Game_CareerContinue_StartNewCareer_t = unsafe extern "C" fn(vm: *mut c_void);
 pub type Game_CareerOnlineDocumentComponent_Initialise_t =
     unsafe extern "C" fn(self_: *mut c_void, ctx: *mut c_void, components: *mut c_void) -> u32;
@@ -5317,6 +5320,7 @@ pub type Game_DriverContracts_OfferSecretMeeting_t = unsafe extern "C" fn(
 );
 pub type Game_DriverSelectHeader_SetTabState_t =
     unsafe extern "C" fn(header: *mut c_void, tab: u64, content_visible: u8, enabled: u8);
+pub type Game_DriverSelect_CollectListDrivers_t = unsafe extern "C" fn(ctx: *mut c_void, list: *mut c_void);
 pub type Game_Eca_OnMessageGameModeChanged_t =
     unsafe extern "C" fn(self_: *mut c_void, msg: *mut c_void) -> u64;
 pub type Game_EngineMgmt_AddGridPenalty_t =
@@ -5386,6 +5390,7 @@ pub type Game_GarageSystem_ReturnVehicleToGarage_Thunk_t =
 pub type Game_Garage_ReturnVehicleToGarage_t =
     unsafe extern "C" fn(entry: *mut c_void, vehicle: u8, virtualise: u8) -> u8;
 pub type Game_Get_ModelNodeId_t = unsafe extern "C" fn(name: *const c_char) -> u32;
+pub type Game_GrandPrixContinueVm_PressEntry_t = unsafe extern "C" fn(vm: *mut c_void, idx: u8);
 pub type Game_GridRundown_ShouldPlay_t = unsafe extern "C" fn(
     variant: u8,
     a2: *mut c_void,
@@ -5603,6 +5608,7 @@ pub type Game_TeamHQAdvanceViewModel_PressAdvance_t = unsafe extern "C" fn(vm: *
 pub type Game_TeamHQAdvanceViewModel_ShowTodayCards_t = unsafe extern "C" fn(vm: *mut c_void) -> bool;
 pub type Game_TeamHQAdvanceViewModel_StopAdvance_t = unsafe extern "C" fn(vm: *mut c_void);
 pub type Game_TeamHQAdvanceViewModel_Update_t = unsafe extern "C" fn(vm: *mut c_void) -> u64;
+pub type Game_TeamSelect_Update_IsTargetTeamFlags_t = unsafe extern "C" fn(self_: *mut c_void);
 pub type Game_Teleport_Vehicle_t = unsafe extern "C" fn(
     car: *mut c_void,
     name: *const c_char,
@@ -6197,6 +6203,7 @@ pub type Team_Append_ShowroomHistoryEntryRow_t =
 pub type Team_Append_ShowroomHistoryRow_t = unsafe extern "C" fn(vec: *mut c_void, row: *mut c_void) -> u64;
 pub type Team_Append_ShowroomStatsRow_Elem20_t =
     unsafe extern "C" fn(vec: *mut c_void, gdb_row: *mut c_void) -> u64;
+pub type Team_Build_RnDTeamEntry_t = unsafe extern "C" fn(self_: *mut c_void);
 pub type Team_Insert_RecordByStatId_t =
     unsafe extern "C" fn(slots: *mut c_void, record: *const u32) -> *mut c_void;
 pub type Team_Load_PitTimes_t = unsafe extern "C" fn(self_: *mut c_void);
@@ -10383,6 +10390,11 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Ent_Get_VehicleCustomisation_Thunk: Binding = Binding {
+        id: "Ent_Get_VehicleCustomisation_Thunk",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Ent_Get_VehiclePackageStatId: Binding = Binding {
         id: "Ent_Get_VehiclePackageStatId",
         kind: "func",
@@ -10850,6 +10862,11 @@ pub mod bindings {
     };
     pub const Game_CareerContinue_HandleCommand: Binding = Binding {
         id: "Game_CareerContinue_HandleCommand",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_CareerContinue_PressSlot: Binding = Binding {
+        id: "Game_CareerContinue_PressSlot",
         kind: "func",
         status: Status::Experimental,
     };
@@ -11635,6 +11652,11 @@ pub mod bindings {
     };
     pub const Game_DriverSelectHeader_SetTabState: Binding = Binding {
         id: "Game_DriverSelectHeader_SetTabState",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_DriverSelect_CollectListDrivers: Binding = Binding {
+        id: "Game_DriverSelect_CollectListDrivers",
         kind: "func",
         status: Status::Experimental,
     };
@@ -13135,6 +13157,11 @@ pub mod bindings {
     };
     pub const Game_GhostRivalFinder_SetState: Binding = Binding {
         id: "Game_GhostRivalFinder_SetState",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_GrandPrixContinueVm_PressEntry: Binding = Binding {
+        id: "Game_GrandPrixContinueVm_PressEntry",
         kind: "func",
         status: Status::Experimental,
     };
@@ -15460,6 +15487,11 @@ pub mod bindings {
     };
     pub const Game_TeamHQTimeline_AnimateDeptEvent: Binding = Binding {
         id: "Game_TeamHQTimeline_AnimateDeptEvent",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_TeamSelect_Update_IsTargetTeamFlags: Binding = Binding {
+        id: "Game_TeamSelect_Update_IsTargetTeamFlags",
         kind: "func",
         status: Status::Experimental,
     };
@@ -23163,6 +23195,11 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Team_Build_RnDTeamEntry: Binding = Binding {
+        id: "Team_Build_RnDTeamEntry",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Team_Insert_RecordByStatId: Binding = Binding {
         id: "Team_Insert_RecordByStatId",
         kind: "func",
@@ -26178,6 +26215,11 @@ pub mod bindings {
         kind: "site",
         status: Status::Experimental,
     };
+    pub const site_Game_CustomLivery_VehicleCustomisationLookup: Binding = Binding {
+        id: "site_Game_CustomLivery_VehicleCustomisationLookup",
+        kind: "call",
+        status: Status::Experimental,
+    };
     pub const site_Game_CutScene_PartOptions_Return: Binding = Binding {
         id: "site_Game_CutScene_PartOptions_Return",
         kind: "site",
@@ -27266,6 +27308,11 @@ pub mod bindings {
     pub const site_Snd_CarAudio_SwitchesSet: Binding = Binding {
         id: "site_Snd_CarAudio_SwitchesSet",
         kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Team_EntrantColour_VehicleCustomisationLookup: Binding = Binding {
+        id: "site_Team_EntrantColour_VehicleCustomisationLookup",
+        kind: "call",
         status: Status::Experimental,
     };
     pub const site_Team_LoadInsertCall: Binding = Binding {

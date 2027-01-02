@@ -39,7 +39,18 @@
   "made_on_target": "0x141a60ab0",
   "twin": "made on steam-26566308; the target 0x141a60ab0 is KB 0x141a5f2d0: site_Game_DriverSelect_BackRoute (0x1a600cb) and Career_ContractNegotiationsView_BindStatRows (0x1a668d0) on either side both sit 0x17e0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2027-01-02",
+   "verifier": "teamselect-blind",
+   "kind": "func",
+   "item": "Game_DriverSelect_CollectListDrivers",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/141a5f2d0.c;decomp:own capstone disasm 0x141a5b56e-0x141a5b5a3;xref:0x141a5b57e,0x141a5b58e,0x141a5b59e",
+   "notes": "V320002 (ctx, list): 0x88 byte records, appends the packed key at +0x50 of each one that passes to the u32 vector in ctx[1]; called for three lists by the driver select populate"
+  }
+ ],
  "proofs": [
   {
    "by": "twilightysparkle",

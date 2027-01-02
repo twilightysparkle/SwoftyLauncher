@@ -39,7 +39,18 @@
   "made_on_target": "0x141bcfd50",
   "twin": "made on steam-26566308; the target 0x141bcfd50 is KB 0x141bce150: Game_GarageCockpitViewModel_OnCommandRaised (0x1bc6d30) and site_Game_GrandPrixContinueVm_F1wCarCheck (0x1bd06f2) on either side both sit 0x1c00 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2027-01-02",
+   "verifier": "teamselect-blind",
+   "kind": "func",
+   "item": "Game_GrandPrixContinueVm_PressEntry",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/141bce150.c;str:own read f1w_car_offline, grand_prix_continue_pressed, start_transition_out, accept;xref:0x14573a060",
+   "notes": "V320003 slot 0xc0 of vt_Game_GrandPrixContinueVm; (vm, u8 card), same 0x540 card array at vm+0x328"
+  }
+ ],
  "proofs": [
   {
    "by": "twilightysparkle",
