@@ -213,11 +213,13 @@ class Stubs:
             return False
         self.structs[name] = None
         sup = info['super']
-        if sup and self.game(sup):
-            self.add_struct(sup)
+        if not (sup and self.game(sup)):
+            sup = None
+        elif not self.add_struct(sup):
+            self.warnings.append(f'{name}: superclass {sup} is not a game struct in the usmap; left out')
+            sup = None
         props = [p for p in (self.prop(p, name) for p in info['props']) if p]
-        self.structs[name] = dict(module=self.module_of[name], super=sup if sup and self.game(sup) else None,
-                                  props=props)
+        self.structs[name] = dict(module=self.module_of[name], super=sup, props=props)
         return True
 
     def add_enum(self, name):

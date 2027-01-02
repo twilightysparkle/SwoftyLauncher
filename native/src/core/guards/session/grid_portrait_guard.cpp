@@ -1,6 +1,9 @@
 #include "core/guards/session/grid_portrait_guard.hpp"
+#include "core/career/ops/tables.hpp"
 #include "core/guards/env.hpp"
 #include "core/guards/session/grid_portrait_logic.hpp"
+#include "core/registry/store.hpp"
+#include "core/registry/table.hpp"
 #include "core/runtime/runtime.hpp"
 
 #include <windows.h>
@@ -57,6 +60,22 @@ uint8_t task_of(const sl::IdState &id)
     return state;
 }
 
+// " game/<driver record label>" of a packed entrant driver, and the add-ons' identity records for it.
+std::string named(uint32_t driver)
+{
+    namespace rows = ::career::ops::live;
+    if ((driver & 0xff) || !rows::labels())
+        return {};
+    const std::string label = rows::driver_label(driver >> 16);
+    if (label.empty())
+        return {};
+    std::string records;
+    for (const std::string &id : swofty_core::registry::store().list("driver.identity", ""))
+        if (!id.starts_with("game/") && rows::record_label_of("driver.identity", id) == label)
+            records += (records.empty() ? "" : " ") + id;
+    return " game/" + label + " (" + (records.empty() ? "add-on unknown" : "add-on record " + records) + ")";
+}
+
 // The packed driver ids of the entrants that can be the one at position i: the list skips an entrant it finds no
 // driver for, so position i is one of entrants i .. i + (entrants - portraits).
 void entrants_of(uint64_t loader, size_t i, size_t portraits, char *out, size_t cap)
@@ -69,11 +88,11 @@ void entrants_of(uint64_t loader, size_t i, size_t portraits, char *out, size_t 
     size_t total = size_t((end - begin) / kEntrantStride);
     size_t last = total > portraits ? i + (total - portraits) : i;
     size_t at = 0;
-    for (size_t e = i; e <= last && e < total && at + 24 < cap; e++) {
+    for (size_t e = i; e <= last && e < total && at + 96 < cap; e++) {
         uint32_t driver = 0;
         if (!sl::fetch(read_game, begin + e * kEntrantStride + kEntrantDriver, driver))
             return;
-        at += std::snprintf(out + at, cap - at, "%s#%zu 0x%08x", at ? ", " : "", e, driver);
+        at += std::snprintf(out + at, cap - at, "%s#%zu 0x%08x%s", at ? ", " : "", e, driver, named(driver).c_str());
     }
 }
 
@@ -93,7 +112,7 @@ void drop(uint64_t loader, const bool (&out_of_list)[sl::kShownIds], const char 
         if (!out_of_list[i])
             continue;
         uint8_t state = task_of(wait.grid.id[i]);
-        char who[256];
+        char who[640];
         entrants_of(loader, i, wait.grid.total, who, sizeof who);
         call(thumbnails, wait.grid.id[i].id);
         released_count++;

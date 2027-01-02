@@ -223,6 +223,7 @@ void race_watch_cars(const swofty_core::live::Snapshot &s)
     look.safety_car = s.ses.safety_car;
     look.yellow_sectors = s.ses.yellow_sectors;
     look.chequered = s.ses.chequered;
+    finish_stall_flag(s.ses.chequered);
     for (size_t i = 0; i < rw::kCars && i < std::size(s.cars); i++) {
         if (!s.present[i])
             continue;

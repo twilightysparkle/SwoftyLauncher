@@ -147,10 +147,16 @@ private:
     std::map<std::string, State> last_;
 };
 
+// My Team without its team calendar switched on (SWOFTY_MY_TEAM_CALENDAR) is told about a wiped calendar only.
+inline bool told_here(bool team, bool team_calendar_on, const Warning &w) { return !team || team_calendar_on || w.wiped; }
+
 // Whether the popup is shown. env is SWOFTY_RACE_DATES_POPUP: 0 turns it off everywhere, 1 on everywhere. Without it only
 // the clear case is told: one player outside a room, not My Team, the calendar and the championship in the same season,
 // no two race weekends on one day, and the same shortage on an earlier visit (Sightings).
 inline bool popup_on(std::string_view env, bool clear) { return env == "1" || (env != "0" && clear); }
+
+// A wiped calendar needs no second visit and no clear case.
+inline bool shows(std::string_view env, bool confirmed, const Warning &w) { return popup_on(env, confirmed || w.wiped); }
 
 inline bool clear_case(const hub_calendar::RaceDates &d, uint32_t season, int championship, bool single)
 {
@@ -282,8 +288,8 @@ inline constexpr Words WORDS[] = {
      "um Hilfe. Wechsle das Kalender-Add-on nicht mitten in einer Karriere.",
      "Runden ohne Renntermin in dieser Saison: {without} von {rounds}. Nach Runde {last} gibt es keine Renntermine mehr, "
      "von hier aus geht die Saison nicht weiter. Rücke nicht weiter vor, sondern lade einen Spielstand von vor dem "
-     "Wochenende von Runde {last}. Dort steht dann, was zu tun ist. Wechsle das Kalender-Add-on nicht mitten in einer "
-     "Karriere.",
+     "Wochenende von Runde {last}. Kommt dort keine Meldung, was zu tun ist, drücke im Launcher auf \"Logs senden\". Wechsle "
+     "das Kalender-Add-on nicht mitten in einer Karriere.",
      "Keine der {rounds} Runden dieser Saison hat einen Renntermin, sie kann nicht gefahren werden. Rücke nicht weiter "
      "vor, bewahre eine Kopie deines Spielstands auf und bitte im Launcher über \"Logs senden\" um Hilfe. Wechsle das "
      "Kalender-Add-on nicht mitten in einer Karriere.",
@@ -305,7 +311,8 @@ inline constexpr Words WORDS[] = {
      "el launcher. No cambies el complemento de calendario en mitad de una trayectoria.",
      "Rondas de esta temporada sin fecha de carrera: {without} de {rounds}. Después de la ronda {last} no quedan fechas de "
      "carrera, así que la temporada no puede seguir desde aquí. No avances: carga una partida de antes del fin de semana "
-     "de la ronda {last}. Allí este mensaje te dirá qué hacer. No cambies el complemento de calendario en mitad de una "
+     "de la ronda {last}. Si allí no aparece un mensaje que diga qué hacer, pulsa \"Enviar registros\" en el launcher. No "
+     "cambies el complemento de calendario en mitad de una "
      "trayectoria.",
      "Ninguna de las {rounds} rondas de esta temporada tiene fecha de carrera, así que no se puede correr. No avances, "
      "guarda una copia de tu partida y pide ayuda con \"Enviar registros\" en el launcher. No cambies el complemento de "
@@ -328,7 +335,8 @@ inline constexpr Words WORDS[] = {
      "o complemento de calendário no meio de uma carreira.",
      "Etapas desta temporada sem data de corrida: {without} de {rounds}. Depois da etapa {last} não há mais datas de "
      "corrida, então a temporada não pode continuar daqui. Não avance: carregue um save de antes do fim de semana da "
-     "etapa {last}. Lá esta mensagem dirá o que fazer. Não troque o complemento de calendário no meio de uma carreira.",
+     "etapa {last}. Se lá não aparecer uma mensagem dizendo o que fazer, use \"Enviar logs\" no launcher. Não troque o "
+     "complemento de calendário no meio de uma carreira.",
      "Nenhuma das {rounds} etapas desta temporada tem data de corrida, então ela não pode ser disputada. Não avance, "
      "guarde uma cópia do seu save e peça ajuda com \"Enviar logs\" no launcher. Não troque o complemento de calendário "
      "no meio de uma carreira.",
@@ -352,8 +360,8 @@ inline constexpr Words WORDS[] = {
      "마세요.",
      "이번 시즌에서 레이스 날짜가 없는 라운드: {rounds}라운드 중 {without}개. {last}라운드 "
      "이후로 남은 레이스 날짜가 없어 여기서는 시즌을 이어갈 수 없습니다. 더 진행하지 "
-     "말고 {last}라운드 주말이 시작되기 전의 세이브를 불러오세요. 그러면 이 메시지가 할 "
-     "일을 알려 줍니다. 커리어 도중에는 캘린더 애드온을 바꾸지 마세요.",
+     "말고 {last}라운드 주말이 시작되기 전의 세이브를 불러오세요. 그곳에서 할 일을 알려 주는 "
+     "메시지가 나오지 않으면 런처에서 \"로그 보내기\"를 누르세요. 커리어 도중에는 캘린더 애드온을 바꾸지 마세요.",
      "이번 시즌의 {rounds}개 라운드 모두 레이스 날짜가 없어 시즌을 진행할 수 없습니다. 더 "
      "진행하지 말고 세이브 사본을 보관한 다음 런처의 \"로그 보내기\"로 도움을 요청하세요. "
      "커리어 도중에는 캘린더 애드온을 바꾸지 마세요.",
@@ -381,8 +389,8 @@ inline constexpr Words WORDS[] = {
      "Этапы этого сезона без даты гонки: {without} из {rounds}. После этапа {last} "
      "дат гонок больше нет, поэтому отсюда сезон продолжить нельзя. Не "
      "продвигайтесь дальше: загрузите сохранение, сделанное до "
-     "начала уик-энда этапа {last}. Там это сообщение подскажет, что "
-     "делать. Не меняйте дополнение с календарём в середине карьеры.",
+     "начала уик-энда этапа {last}. Если там не появится сообщение о том, что "
+     "делать, нажмите \"Отправить журналы\" в лаунчере. Не меняйте дополнение с календарём в середине карьеры.",
      "Ни у одного из этапов этого сезона (всего {rounds}) нет даты гонки, "
      "поэтому провести его нельзя. Не продвигайтесь дальше, сохраните "
      "копию своего сохранения и попросите помощи через \"Отправить "
@@ -406,7 +414,7 @@ inline constexpr Words WORDS[] = {
      "助。请不要在生涯中途更换赛历插件。",
      "本赛季没有比赛日期的轮次：共 {rounds} 轮中有 {without} 轮。第 {last} 轮之后已没有比赛日"
      "期，赛季无法从这里继续。请不要继续推进，改为载入第 {last} 轮比赛周末开始之前的存"
-     "档。届时此消息会告诉你该怎么做。请不要在生涯中途更换赛历插件。",
+     "档。如果那里没有出现说明下一步的消息，请在启动器中点击“发送日志”。请不要在生涯中途更换赛历插件。",
      "本赛季的 {rounds} 轮都没有比赛日期，因此无法进行。请不要继续推进，保留一份存档副本"
      "，并在启动器中通过“发送日志”寻求帮助。请不要在生涯中途更换赛历插件。",
      "此生涯丢失了比赛日期：尚未进行的轮次：共 {rounds} 轮中有 {without} 轮，赛历上的比赛周末：0 "
@@ -424,8 +432,8 @@ inline constexpr Words WORDS[] = {
      "copy of your save, don't finish round {last} yet, and ask for help with \"Send logs\" in the launcher. Don't change "
      "your calendar add-on in the middle of a career.",
      "Rounds of this season without a race date: {without} of {rounds}. No race dates are left after round {last}, so the "
-     "season can't go on from here. Don't advance: load a save from before round {last}'s weekend. This message then says "
-     "what to do there. Don't change your calendar add-on in the middle of a career.",
+     "season can't go on from here. Don't advance: load a save from before round {last}'s weekend. If no message there says what "
+     "to do, press \"Send logs\" in the launcher. Don't change your calendar add-on in the middle of a career.",
      "None of this season's {rounds} rounds has a race date, so it can't be raced. Don't advance, keep a copy of your save "
      "and ask for help with \"Send logs\" in the launcher. Don't change your calendar add-on in the middle of a career.",
      "This career has lost its race dates. Rounds still to race: {without} of {rounds}, race weekends on the calendar: 0. Don't "

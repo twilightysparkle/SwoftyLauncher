@@ -13,6 +13,7 @@ use super::held::Held;
 use super::records::{Dropped, Record, Resolved};
 use super::stock::Stock;
 use super::ui::Tree;
+use crate::games::f1_manager_24::seasons::advance::{STOCK_YEAR, season_id};
 use crate::games::f1_manager_24::volta::{self, Failed, Named};
 use crate::{Error, Result, io_err};
 
@@ -40,6 +41,8 @@ pub struct Made {
     pub dropped: Vec<Dropped>,
     /// The changes the game's SQLite can't read.
     pub unreadable: Vec<Failed>,
+    /// The game's own season as a season database, for careers that a season change takes into or out of it.
+    pub stock: Option<PathBuf>,
 }
 
 /// The marker rows of the career `record` of `addon`.
@@ -94,8 +97,46 @@ pub fn path(dir: &Path, addon: &str, key: &str) -> PathBuf {
     dir.join(DIR).join(addon).join(format!("{key}.db"))
 }
 
+/// Where the database of the game's own season sits under the build folder `dir`.
+pub fn stock_path(dir: &Path) -> PathBuf {
+    dir.join(DIR).join(format!("game-{STOCK_YEAR}.db"))
+}
+
+/// The game's own season made the way a season pack's career is: `base` with `shared`, then the marker.
+pub(in crate::games::f1_manager_24) fn stock_career(
+    dir: &Path,
+    base: &[u8],
+    shared: &[Named],
+    std: Option<&str>,
+    work: &Path,
+) -> Result<PathBuf> {
+    let applied = volta::apply(base, shared, work)?;
+    let target = stock_path(dir);
+    if let Some(parent) = target.parent() {
+        std::fs::create_dir_all(parent).map_err(io_err(parent))?;
+    }
+    std::fs::write(&target, &applied.db).map_err(io_err(&target))?;
+    let conn = Connection::open(&target).map_err(|e| Error::Other(format!("{}: {e}", target.display())))?;
+    let id = season_id(STOCK_YEAR);
+    let mut rows = vec![
+        ("addon", id.split('/').next().unwrap_or_default().to_owned()),
+        ("career", id),
+        ("version", env!("CARGO_PKG_VERSION").to_owned()),
+        ("year", STOCK_YEAR.to_string()),
+        ("name", format!("{STOCK_YEAR} Season")),
+    ];
+    if let Some(std) = std {
+        rows.push(("std", std.to_owned()));
+    }
+    stamp(&conn, &rows)
+        .map_err(|e| Error::Other(format!("{}: stamp career database: {e}", target.display())))?;
+    volta::compact(&conn, &target)?;
+    Ok(target)
+}
+
 /// One database per career type in `resolved`: the player's own Volta with `shared` (the track rows) and the type's
-/// own `db` records on it, then the marker. The folder [`DIR`] under `dir` is replaced whole.
+/// own `db` records on it, then the marker, and one of the game's own season. The folder [`DIR`] under `dir` is
+/// replaced whole.
 pub fn build(
     dir: &Path,
     stock: &dyn Stock,
@@ -186,6 +227,7 @@ pub fn build(
             path: target,
         });
     }
+    made.stock = Some(stock_career(dir, &base, shared, std, work)?);
     Ok(made)
 }
 

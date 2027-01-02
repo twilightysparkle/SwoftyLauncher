@@ -8755,7 +8755,7 @@ dependencies = [
 
 [[package]]
 name = "swofty-addon"
-version = "1.13.104"
+version = "1.13.107"
 dependencies = [
  "semver",
  "serde",
@@ -8766,7 +8766,7 @@ dependencies = [
 
 [[package]]
 name = "swofty-ads"
-version = "1.13.104"
+version = "1.13.107"
 dependencies = [
  "open",
  "serde",
@@ -8778,7 +8778,7 @@ dependencies = [
 
 [[package]]
 name = "swofty-ads-helper"
-version = "1.13.104"
+version = "1.13.107"
 dependencies = [
  "gtk",
  "serde_json",
@@ -8789,14 +8789,14 @@ dependencies = [
 
 [[package]]
 name = "swofty-builtins"
-version = "1.13.104"
+version = "1.13.107"
 dependencies = [
  "swofty-addon",
 ]
 
 [[package]]
 name = "swofty-cli"
-version = "1.13.104"
+version = "1.13.107"
 dependencies = [
  "anyhow",
  "clap",
@@ -8813,7 +8813,7 @@ dependencies = [
 
 [[package]]
 name = "swofty-core"
-version = "1.13.104"
+version = "1.13.107"
 dependencies = [
  "aes 0.9.4",
  "aws-lc-rs",
@@ -8847,7 +8847,7 @@ dependencies = [
 
 [[package]]
 name = "swofty-formats"
-version = "1.13.104"
+version = "1.13.107"
 dependencies = [
  "aes 0.9.4",
  "bcdec_rs",
@@ -8862,14 +8862,14 @@ dependencies = [
 
 [[package]]
 name = "swofty-i18n"
-version = "1.13.104"
+version = "1.13.107"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "swofty-launcher"
-version = "1.13.104"
+version = "1.13.107"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -8913,11 +8913,11 @@ dependencies = [
 
 [[package]]
 name = "swofty-line-thinning"
-version = "1.13.104"
+version = "1.13.107"
 
 [[package]]
 name = "swofty-preview"
-version = "1.13.104"
+version = "1.13.107"
 dependencies = [
  "image",
  "pollster 1.0.3",
@@ -8934,7 +8934,7 @@ dependencies = [
 
 [[package]]
 name = "swofty-render"
-version = "1.13.104"
+version = "1.13.107"
 dependencies = [
  "libc",
  "serde",
@@ -8944,7 +8944,7 @@ dependencies = [
 
 [[package]]
 name = "swofty-render-host"
-version = "1.13.104"
+version = "1.13.107"
 dependencies = [
  "base64 0.23.1",
  "gtk",
@@ -8961,11 +8961,11 @@ dependencies = [
 
 [[package]]
 name = "swofty-sdk"
-version = "1.13.104"
+version = "1.13.107"
 
 [[package]]
 name = "swofty-shaders"
-version = "1.13.104"
+version = "1.13.107"
 dependencies = [
  "serde",
  "serde_json",

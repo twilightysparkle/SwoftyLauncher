@@ -84,8 +84,9 @@ def install_native(dist):
 def restore():
     check_pristine()
     for rel, want in ORIGINAL_MD5.items():
-        if md5(GAME / rel) != want:
-            copy_verified(PRISTINE / rel, GAME / rel)
+        dst = GAME / rel
+        if not dst.exists() or md5(dst) != want:
+            copy_verified(PRISTINE / rel, dst)
             print('restored', rel)
     restore_native()
 
@@ -113,8 +114,9 @@ def install(variants, native=None):
 
 def status():
     for rel, want in ORIGINAL_MD5.items():
-        got = md5(GAME / rel)
-        print(f'{"original" if got == want else got:32} {rel}')
+        dst = GAME / rel
+        got = md5(dst) if dst.exists() else None
+        print(f'{"missing" if got is None else "original" if got == want else got:32} {rel}')
     if NATIVE_MANIFEST.exists():
         for rel, want in json.loads(NATIVE_MANIFEST.read_text())['files'].items():
             dst = GAME / rel

@@ -6,9 +6,11 @@
 
 #include <safetyhook.hpp>
 #include <swofty/mem.hpp>
+#include <swofty/camera.hpp>
 #include <swofty/mixin.hpp>
 
 #include <atomic>
+#include <cstring>
 #include <mutex>
 #include <string>
 
@@ -17,6 +19,7 @@
 #include "core/frontend/viewport_camera_logic.hpp"
 #include "core/frontend/view_flow_logic.hpp"
 #include "core/frontend/view_camera_catalog.hpp"
+#include "core/frontend/view_cameras_logic.hpp"
 #include "core/frontend/view_eye_logic.hpp"
 
 namespace frontend::view {
@@ -64,6 +67,13 @@ const runtime::Sig S_VIEWPORT_OWNER{
 // Ui_Camera_ProjectPointToClip takes the views' blocks through this lea.
 const runtime::Sig S_VIEW_BLOCKS{
     "g_Ui_Camera_ViewBlocks", "89 DB 48 69 CB 50 01 00 00 4C 8D 35", 0x6043d20, runtime::Sig::riprel, 9, 12, 7};
+
+// The registers at site_Render_MainViewParamsCall and the layouts behind them (struct ViewSet, struct CameraDescription),
+// read on Steam 1.0.141 and 1.0.145.
+constexpr runtime::build_proof::Proof CAMERA_LAYOUT{"the camera description layouts",
+                                                    runtime::build_proof::bit(runtime::build_proof::Build::kb) |
+                                                        runtime::build_proof::bit(runtime::build_proof::Build::steam_1_0_145)};
+constexpr runtime::build_proof::Gate CAMERA_GATE{"camera descriptions", &CAMERA_LAYOUT};
 
 const char *const CAMERA_NAMES[8] = {"wing",   "nose_cam",      "nose_cam_alt", "cockpit_cam",
                                      "tv_pod", "tv_pod_offset", "near_chase",   "far_chase"};
@@ -488,4 +498,32 @@ extern "C" __declspec(dllexport) int SwoftyCoreViewEye(uint32_t view, float *out
     static const uintptr_t blocks = runtime::find(frontend::view::S_VIEW_BLOCKS, "view eye", "view");
     return frontend::view::view_eye([](uint64_t at, float (&to)[4]) { return swofty::mem::read(static_cast<uintptr_t>(at), to); },
                                     blocks, view, out);
+}
+
+extern "C" __declspec(dllexport) int SwoftyCoreViewCameras(const SwoftyContext *site, SwoftyViewCameras *out)
+{
+    return site && runtime::holds(frontend::view::CAMERA_GATE) &&
+           frontend::view::view_cameras(
+               [](uint64_t at, uint64_t &to) { return swofty::mem::read(static_cast<uintptr_t>(at), to); }, site->rsi, site->r15,
+               site->rcx, out);
+}
+
+extern "C" __declspec(dllexport) int SwoftyCoreCameraRead(const void *description, SwoftyCamera *out)
+{
+    return runtime::holds(frontend::view::CAMERA_GATE) &&
+           frontend::view::camera_read([](uint64_t at, auto &to) { return swofty::mem::read(static_cast<uintptr_t>(at), to); },
+                                       reinterpret_cast<uintptr_t>(description), out);
+}
+
+extern "C" __declspec(dllexport) int SwoftyCoreCameraWrite(void *description, const SwoftyCamera *in)
+{
+    return runtime::holds(frontend::view::CAMERA_GATE) &&
+           frontend::view::camera_write(
+               [](uint64_t at, const auto &from) {
+                   if (!swofty::mem::readable(static_cast<uintptr_t>(at), sizeof from))
+                       return false;
+                   std::memcpy(reinterpret_cast<void *>(static_cast<uintptr_t>(at)), &from, sizeof from);
+                   return true;
+               },
+               reinterpret_cast<uintptr_t>(description), in);
 }

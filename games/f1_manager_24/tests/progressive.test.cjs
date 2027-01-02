@@ -70,3 +70,12 @@ test("the save list lookup carries the marker for the Progressive line", async (
     assert.strictEqual(info.progressive.start, 2021);
     assert.strictEqual(info.year, 2023);
 });
+
+test("a progressive career in the game's own 2024, which no type lists, keeps its marker", async () => {
+    const t = load({ career: "swofty.f1m-seasons-2024/2024", year: 2024, moved: [[5, 30001]], progressive: { start: 2023, settings: { end_year: "2026.0" }, applied: 2024 } });
+    await t.career.resolveLoaded(null);
+    assert.strictEqual(t.career.progressive().year, 2024);
+    assert.strictEqual(t.progressive.target(t.career.progressive(), 2025), 2025);
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(t.career.movedStaff())), [[5, 30001]]);
+    assert.strictEqual(t.career.current().stock, true);
+});

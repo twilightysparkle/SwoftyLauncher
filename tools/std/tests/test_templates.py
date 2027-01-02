@@ -75,6 +75,18 @@ class Templates(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("no swofty.json", out)
 
+    def test_manifest_is_not_json(self):
+        self.addon("broken", {"swofty.json": "{", "registry/seasons.json": {"career.season": {"x": {}}}})
+        code, out = self.run_main("--no-build")
+        self.assertEqual(code, 1)
+        self.assertIn("swofty.json is not JSON", out)
+
+    def test_manifest_is_not_an_object(self):
+        self.addon("broken", {"swofty.json": "[]"})
+        code, out = self.run_main("--no-build")
+        self.assertEqual(code, 1)
+        self.assertIn("swofty.json is not an object", out)
+
     def test_build_runs(self):
         root = self.addon("sound", {"swofty.json": {"id": "example.sound"}, "native/build.sh": "touch \"$(dirname \"$0\")/built\"\n"})
         code, out = self.run_main()

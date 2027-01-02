@@ -129,18 +129,38 @@ def link_or_copy(s, d):
         os.replace(tmp, d)
 
 
+def _seed_manifests(seed):
+    out = set()
+    for p in seed.rglob("*"):
+        if not p.is_file():
+            continue
+        rel = p.relative_to(seed)
+        if rel.parts[0] in ("objects", ".done"):
+            continue
+        out.add(rel)
+    return out
+
+
 def _seed_baseline(source_data, seed):
     src = Path(source_data) / "baseline"
     if not src.is_dir():
         return None
     manifests = sorted(p for p in src.glob("*/*.json") if p.parent.name != "objects")
-    if (seed / ".done").is_file() and all(
-        (seed / p.relative_to(src)).is_file() and (seed / p.relative_to(src)).read_bytes() == p.read_bytes()
+    if (seed / ".done").is_file() and _seed_manifests(seed) == {p.relative_to(src) for p in manifests} and all(
+        (seed / p.relative_to(src)).read_bytes() == p.read_bytes()
         for p in manifests
     ):
         link_tree(src / "objects", seed / "objects")
         return seed
     (seed / ".done").unlink(missing_ok=True)
+    if seed.is_dir():
+        for entry in seed.iterdir():
+            if entry.name in ("objects", ".done"):
+                continue
+            if entry.is_dir():
+                shutil.rmtree(entry)
+            else:
+                entry.unlink()
     for entry in src.iterdir():
         if entry.name == "objects":
             continue

@@ -45,7 +45,37 @@
    "verdict": "agree",
    "evidence": "decomp:re/decomp/142e0a530.c;xref:0x140249915",
    "notes": "V7554 strings/offsets/constants and callers match decomp; hypothesis supported"
+  },
+  {
+   "date": "2027-01-02",
+   "verifier": "twilightysparkle",
+   "kind": "func",
+   "item": "Game_SceneSpawnParams_CopyConstruct",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own capstone disasm 0x142e0a530-0x142e0b38c (read on Steam 1.0.145 at KB+0x2590);xref:0x141879d9d,0x1407b1c3f,0x14196bb97,0x141bfb75b,0x142a21237",
+   "notes": "gh:twilightysparkle whole body re-read on Steam 1.0.145: copies the 2nd argument (u32, five 256-byte strings, 0x218 block, 0x30 entries counted at +0x880, 0x2b0 block); optional 5th argument (vehicle customisation row) copied to +0x11d0 by 0x14096e580 with its dword +0x4a40 to +0x5c10 and the flag +0x5c20, null leaves the flag 0; ten empty 256-byte strings from +0x5c48; 48 bytes of the 10th argument to +0x6750; ends in Game_SceneSpawnParams_ResolveAssets(this, 6th argument, 0) and returns this"
   }
  ],
- "proofs": []
+ "proofs": [
+  {
+   "by": "twilightysparkle",
+   "date": "2027-01-02",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x142e0cac0",
+    "target": "0x142e0cac0"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "4d0d3248ccf74715030f5458fcd5f9c85d282290bae4869ac97023c7a0a73fe8"
+  }
+ ]
 }

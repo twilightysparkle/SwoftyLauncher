@@ -11,9 +11,11 @@ def fragments(path, pred):
             for i, (fn, off, size, flags, comp, packed) in enumerate(frags):
                 f.seek(meta['data_off'] + off)
                 raw = f.read(packed)
-                if comp in (0x11, 0x91):
+                if comp == 0x11:
                     r = subprocess.run(['zstd', '-dc'], input=raw, capture_output=True)
-                    data = r.stdout if r.returncode == 0 else raw
+                    if r.returncode:
+                        raise RuntimeError(f'{name} fragment {i}: zstd failed: {r.stderr.decode().strip()}')
+                    data = r.stdout
                 else:
                     data = raw
                 yield name, rtype, i, fn, data

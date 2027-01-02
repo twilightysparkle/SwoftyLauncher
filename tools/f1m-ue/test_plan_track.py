@@ -41,6 +41,23 @@ class Plan(unittest.TestCase):
         self.assertEqual([m['name'] for m in doc['meshes']], [base + '_LOD1', base + '_LOD2'])
         self.assertEqual([r['lod'] for r in plan['lods'][base]], [1, 2])
 
+    def test_a_mesh_only_on_a_node_outside_the_scene_is_not_placed(self):
+        d = track()
+        d['meshes'].append({'name': 'wall_0.idf:orphan', 'primitives': [dict(d['meshes'][0]['primitives'][0])]})
+        d['nodes'].append({'name': 'orphan', 'mesh': 3})
+        with tempfile.TemporaryDirectory() as src, tempfile.TemporaryDirectory() as out:
+            glb.write(os.path.join(src, 'track.glb'), d, bytes(44))
+            with open(os.path.join(src, 'manifest.json'), 'w') as f:
+                json.dump({}, f)
+            plan_track.main([src, out, '--name', 'Test'])
+            plan = json.load(open(os.path.join(out, 'plan.json')))
+        placed = glb.neutral_mesh_name('wall_0.idf:wall_a')
+        orphan = glb.neutral_mesh_name('wall_0.idf:orphan')
+        self.assertEqual(plan['budget']['nodes'], 2)
+        self.assertEqual(plan['budget']['meshes_placed'], 1)
+        self.assertIn(placed, [r['mesh'] for r in plan['heaviest']])
+        self.assertNotIn(orphan, [r['mesh'] for r in plan['heaviest']])
+
 
 if __name__ == '__main__':
     unittest.main()

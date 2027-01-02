@@ -113,6 +113,10 @@ enum class Hook {
     // packages, pointed at a relay that asks Live::on_preseason_sponsors for the flag.
     preseason_sponsors,
     preseason_sponsors_quiet,
+    // career.board_objectives.long_term and .season: the game's two per-team objective generators, detoured so team 32
+    // is not left out for a career that Live::on_board_objective names.
+    board_long_term,
+    board_season,
     heap_pop_rax,
     heap_pop_rsi,
     heap_owner,

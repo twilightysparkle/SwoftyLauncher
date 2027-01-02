@@ -145,11 +145,9 @@ def add_track_settings(root, code, base, values):
         ers.children.insert(last + 1, new)
         new.find(b'Track')[0].set_attr(b'value', code.encode())
         ers.set_attr(b'numTrackSettingsTypes', str(len(entries) + 1).encode())
-    template = None
-    for e in entries:
-        if e.children:
-            template = e.children[1]
-            break
+    template = next((c for c in new.children if c.kind == 0 and c.name != b'Track'), None)
+    if template is None and new.children:
+        template = new.children[0]
     for k, v in values.items():
         kb = k.encode()
         if kb not in ERS_FIELDS[1:]:
@@ -158,6 +156,8 @@ def add_track_settings(root, code, base, values):
         if f:
             f[0].set_attr(b'value', fmt_value(v))
             continue
+        if template is None:
+            raise KeyError(f'TrackSettings entry for {code} has no fields')
         el = template.clone()
         el.name = kb
         el.attrs = [(b'value', fmt_value(v))]

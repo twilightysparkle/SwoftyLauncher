@@ -5,10 +5,12 @@ use serde_json::{Value, json};
 
 use super::advance::{
     CTX_STEP, DUE, Due, FEEDER_GRID, FEEDER_STALE, FEEDER_STANDINGS, FEEDER_WEEKENDS, IDENTITY, LISTED, Look,
-    MARKER_STEP, MARKET, PACE, PACE_DELTA, REHIDE, ROW, SEASON_STAFF, STAFF_STEP, VISIBLE, YOUR_CAR, align,
-    apply, look, paced, policy, snapshot,
+    MARKER_STEP, MARKET, Outcome, PACE, PACE_DELTA, REHIDE, ROW, SEASON_STAFF, STAFF_STEP, VISIBLE, YOUR_CAR,
+    advance_save_while, align, apply, built_packs, look, paced, policy, snapshot,
 };
 use crate::games::f1_manager_24::build::addons::OnAddon;
+use crate::games::f1_manager_24::build::{Built, SAVED_FILE};
+use crate::games::f1_manager_24::saves::tests::career_file;
 
 struct Dir(PathBuf);
 
@@ -1356,4 +1358,162 @@ fn a_season_change_moves_the_design_screen_as_far_as_the_score() {
         );
         assert_eq!(read(101), (400.0, 0.3));
     }
+}
+
+fn stock_season(c: &Connection) -> Vec<&'static str> {
+    let due = Due {
+        year: 2024,
+        from: 2023,
+        settings: serde_json::Map::new(),
+    };
+    policy(c, &due).unwrap()
+}
+
+#[test]
+fn the_games_own_season_brings_its_feeder_line_ups_and_releases_only_juniors_a_career_holds_back() {
+    let c = career(2023, 2024, false);
+    c.execute_batch(
+        "ATTACH ':memory:' AS s; CREATE TABLE s.Swofty_Career (Key TEXT, Value TEXT);\
+         INSERT INTO s.Swofty_Career VALUES ('year', '2024');",
+    )
+    .unwrap();
+    let steps = stock_season(&c);
+    for step in [FEEDER_GRID, FEEDER_STANDINGS, VISIBLE] {
+        assert!(steps.contains(&step));
+    }
+    assert!(
+        !steps.contains(&DUE),
+        "no empty list is made for a career without one"
+    );
+    c.execute_batch(JUNIOR_LIST).unwrap();
+    assert!(stock_season(&c).contains(&DUE));
+}
+
+#[test]
+fn the_games_own_season_adds_its_feeder_drivers_while_the_market_is_the_games() {
+    let d = Season::new("stock");
+    d.pack()
+        .execute_batch("DROP TABLE Custom_SW_Juniors; UPDATE Swofty_Career SET Value = '2024'")
+        .unwrap();
+    d.lists([105, 201, 101, 106, 202, 107, 102]);
+    let due = Due {
+        year: 2024,
+        from: 2022,
+        settings: [("market".to_owned(), Value::String("game".into()))]
+            .into_iter()
+            .collect(),
+    };
+    let steps = [CTX_STEP, STAFF_STEP, FEEDER_GRID, FEEDER_STANDINGS, MARKER_STEP];
+    apply(&d.c, &due, &d.s, &d.v, Some(&steps)).unwrap();
+    assert_eq!(d.grid(), [105, 201, 101, 106, 202, 107, 102]);
+}
+
+#[test]
+fn only_2024_falls_back_to_the_games_own_data() {
+    let d = Dir::new("stock-pack");
+    let build = crate::games::f1_manager_24::build::build_dir(&d.0);
+    std::fs::create_dir_all(&build).unwrap();
+    let stock = pack(&d.0, 2024);
+    let built = Built {
+        stock_career: Some(stock.clone()),
+        ..Built::default()
+    };
+    crate::write_json(&build.join(SAVED_FILE), &built).unwrap();
+    let packs = built_packs(&d.0);
+    assert_eq!(packs(2024), Some(stock));
+    assert_eq!((packs(2023), packs(2027)), (None, None));
+}
+
+fn save_due(d: &Dir, from: i64, season: i64) -> PathBuf {
+    let db = d.0.join("career.db");
+    std::fs::remove_file(&db).ok();
+    let c = opened(&db);
+    c.execute_batch(SCHEMA).unwrap();
+    c.execute_batch(&format!(
+        "INSERT INTO Swofty_Career VALUES ('career', 'swofty.f1m-seasons-{from}/{from}'), ('year', '{from}');\
+         INSERT INTO Player_State VALUES ({season});"
+    ))
+    .unwrap();
+    let marker = json!({ "start": from, "settings": settings(), "applied": from });
+    c.execute(
+        "INSERT INTO Swofty_Career VALUES (?1, ?2)",
+        rusqlite::params![ROW, marker.to_string()],
+    )
+    .unwrap();
+    drop(c);
+    let bytes = std::fs::read(&db).unwrap();
+    let path = d.0.join("save0.sav");
+    std::fs::write(&path, career_file([&bytes, &bytes, &bytes])).unwrap();
+    path
+}
+
+#[test]
+fn missing_games_own_data_is_not_called_a_season_pack() {
+    let d = Dir::new("stock-said");
+    let left = |from, season, have: Option<i64>| {
+        let path = save_due(&d, from, season);
+        let packs = |year| (Some(year) == have).then(|| d.0.join("unused.db"));
+        match advance_save_while(&d.0, &path, &packs, &|| false).unwrap() {
+            Outcome::Left(why) => why,
+            other => panic!("{other:?}"),
+        }
+    };
+    let why = left(2023, 2024, Some(2023));
+    assert!(
+        why.starts_with("the game's own 2024 data could not be prepared"),
+        "{why}"
+    );
+    let why = left(2024, 2025, Some(2025));
+    assert!(
+        why.starts_with("the game's own 2024 data the career was last on"),
+        "{why}"
+    );
+    let why = left(2025, 2026, None);
+    assert!(why.starts_with("the 2026 season pack is not built"), "{why}");
+}
+
+#[test]
+fn an_end_year_saved_as_a_decimal_still_ends_the_career_there() {
+    for (end, season, due) in [
+        (json!("2025.0"), 2025, true),
+        (json!("2025.0"), 2026, false),
+        (json!(2023.0), 2024, false),
+    ] {
+        let c = career(2022, season, false);
+        let marker = json!({ "start": 2022, "settings": { "end_year": end }, "applied": 2022 });
+        c.execute(
+            "UPDATE Swofty_Career SET Value = ?1 WHERE Key = ?2",
+            rusqlite::params![marker.to_string(), ROW],
+        )
+        .unwrap();
+        assert_eq!(
+            matches!(look(&c).unwrap(), Look::Due(_)),
+            due,
+            "{end} in {season}"
+        );
+    }
+}
+
+#[test]
+fn a_new_career_snapshots_options_the_addon_declares_as_records() {
+    let d = Dir::new("option-records");
+    std::fs::create_dir_all(d.0.join("registry")).unwrap();
+    std::fs::write(
+        d.0.join("registry/options.json"),
+        json!({ "records": [
+            { "registry": "option", "key": "progressive", "data": { "type": "toggle", "default": true } },
+            { "registry": "option", "key": "end_year", "data": { "type": "slider", "default": 2026 } },
+            { "registry": "option", "key": "market", "data": { "default": "game" } }
+        ] })
+        .to_string(),
+    )
+    .unwrap();
+    let mut declared = addon(&[("market", "real")], &[]);
+    declared.dir = d.0.clone();
+    declared.saved.insert("end_year".into(), json!(2025.0));
+    let marker = snapshot(&declared, 2022).unwrap();
+    assert_eq!(
+        marker["settings"],
+        json!({ "progressive": "true", "end_year": "2025.0", "market": "real" })
+    );
 }

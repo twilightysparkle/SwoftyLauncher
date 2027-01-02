@@ -1,0 +1,64 @@
+{
+ "schema": 1,
+ "name": "Team_Build_RnDTeamEntry",
+ "table": "functions",
+ "author": "twilightysparkle",
+ "row": {
+  "addr": "0x1418914f0",
+  "level": "L2",
+  "subsystem": "teams",
+  "proto": "void Team_Build_RnDTeamEntry(void *self)",
+  "evidence": "decomp:re/decomp/1418914f0.c;xref:0x141890e4c;decomp:own capstone disasm 0x1418914f0-0x1418950ff (read on Steam 1.0.145 at KB+0x17e0)",
+  "notes": "R&D team_dictionary entry: team_badge = '#overrides.teams.driver_select_team_logos.%s' (lea 0x1418929bd), goto_team_colour_%s anims, is_target_team, is_user_defined_team_or_icon_team, department performance fractions/pips. Tail-called (jmp 0x141890e4c) from 0x141890990."
+ },
+ "signature": {
+  "id": "teams.build_rn_d_team_entry",
+  "section": ".xtls",
+  "pattern": "41 57 41 56 41 55 41 54 56 57 55 53 B8 C8 1A 00 00 E8 ?? ?? ?? ?? 48 29 C4 C5 78 29 BC 24 B0 1A 00 00",
+  "match": "0x1418914f0",
+  "anchor": "0x0",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x1418914f0",
+  "kind": "func_start",
+  "names": [
+   "Team_Build_RnDTeamEntry"
+  ],
+  "verified": [
+   {
+    "build": "46009bd31f49d93a",
+    "date": "2027-01-02",
+    "by": "twilightysparkle",
+    "how": "static"
+   }
+  ],
+  "used_by": [],
+  "made_on": "46009bd31f49d93a",
+  "made_on_match": "0x141892cd0",
+  "made_on_target": "0x141892cd0",
+  "twin": "made on steam-26566308; the target 0x141892cd0 is KB 0x1418914f0: Game_Fill_PerformanceComparison (0x1892640) and site_Career_RnDPerfDeptLoopEnd (0x1895d96) on either side both sit 0x17e0 above their KB addresses"
+ },
+ "verify": [],
+ "proofs": [
+  {
+   "by": "twilightysparkle",
+   "date": "2027-01-02",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x141892cd0",
+    "target": "0x141892cd0"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "fad10df7b07de76bf85772470b9455d8cc5675729e4bd79720208acf739df8f7"
+  }
+ ]
+}

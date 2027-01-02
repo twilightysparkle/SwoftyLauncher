@@ -962,6 +962,22 @@
   "career.season_rollover.sponsor_reset_quiet": {
    "match": "0x141ffde88",
    "target": "0x142026e50"
+  },
+  "career.board_objectives.long_term": {
+   "match": "0x141f346e0",
+   "target": "0x141f346e0"
+  },
+  "career.board_objectives.long_term_make": {
+   "match": "0x141f346e0",
+   "target": "0x141f38b30"
+  },
+  "career.board_objectives.season": {
+   "match": "0x14eb85720",
+   "target": "0x14eb85720"
+  },
+  "career.board_objectives.season_make": {
+   "match": "0x14eb85720",
+   "target": "0x141f39210"
   }
  },
  "unresolvable": {},
@@ -1007,6 +1023,7 @@
   "race.puppet.tyres": true,
   "race.puppet.stints": true,
   "race.puppet.restart_camera": true,
-  "career.season_rollover": true
+  "career.season_rollover": true,
+  "career.board_objectives": true
  }
 }

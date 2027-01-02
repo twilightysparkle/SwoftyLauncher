@@ -1,0 +1,64 @@
+{
+ "schema": 1,
+ "name": "Game_TeamSelect_Update_IsTargetTeamFlags",
+ "table": "functions",
+ "author": "twilightysparkle",
+ "row": {
+  "addr": "0x1418954f0",
+  "level": "L2",
+  "subsystem": "game",
+  "proto": "void Game_TeamSelect_Update_IsTargetTeamFlags(void *self)",
+  "evidence": "decomp:re/decomp/1418954f0.c;xref:0x141878f9b,0x14187a59d;decomp:own capstone disasm 0x1418954f0-0x1418957fe (read on Steam 1.0.145 at KB+0x17e0)",
+  "notes": "Body read again in full in an audit by two readers with KB names of callers and callees; name and note corrected. Reader note: For each of self[7] records (0x14 bytes from self+0x40: byte kind, u16 index at +2): name from table [[(*self)+0x2c8+kind*0x10]+8]+8+index*0x10 -> +0x18, resolves that child of node self[4] by djb2 hash (empty node for a null name or one with # . [ ]) and, if u16 self+0x1d6 is not 0x3fff, sets bool is_target_team = record id equals self+0x1d4 / +0x1d6. Class: L2 caller Game_TeamSelect_FocusTeam."
+ },
+ "signature": {
+  "id": "game.team_select_update_is_target_team_flags",
+  "section": ".xtls",
+  "pattern": "41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC 88 00 00 00 C5 F8 29 74 24 70 48 83 79 38 00",
+  "match": "0x1418954f0",
+  "anchor": "0x0",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x1418954f0",
+  "kind": "func_start",
+  "names": [
+   "Game_TeamSelect_Update_IsTargetTeamFlags"
+  ],
+  "verified": [
+   {
+    "build": "46009bd31f49d93a",
+    "date": "2027-01-02",
+    "by": "twilightysparkle",
+    "how": "static"
+   }
+  ],
+  "used_by": [],
+  "made_on": "46009bd31f49d93a",
+  "made_on_match": "0x141896cd0",
+  "made_on_target": "0x141896cd0",
+  "twin": "made on steam-26566308; the target 0x141896cd0 is KB 0x1418954f0: site_Career_RnDPerfGotoName (0x18965e3) and Career_RenownForm_BuildRenownText (0x18aea30) on either side both sit 0x17e0 above their KB addresses"
+ },
+ "verify": [],
+ "proofs": [
+  {
+   "by": "twilightysparkle",
+   "date": "2027-01-02",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x141896cd0",
+    "target": "0x141896cd0"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "7c6301ec0621eece9fb4e9583ee642e6725259081dac45cde8fcc41e3482aa6a"
+  }
+ ]
+}

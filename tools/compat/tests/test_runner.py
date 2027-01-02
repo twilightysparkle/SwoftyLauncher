@@ -155,6 +155,21 @@ class Files(unittest.TestCase):
                                 (src / "25251167-x/baseline.json").stat().st_ino)
             self.assertIsNone(runner.seed_baseline(Path(tmp) / "nothing", Path(tmp) / "seed2"))
 
+    def test_seed_drops_a_manifest_removed_from_the_baseline(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "data/baseline"
+            (src / "b1").mkdir(parents=True)
+            (src / "b1/baseline.json").write_text("{}")
+            (src / "objects/40").mkdir(parents=True)
+            (src / "objects/40/40ab").write_bytes(b"stock")
+            seed = runner.seed_baseline(Path(tmp) / "data", Path(tmp) / "seed")
+            (src / "b1/baseline.json").unlink()
+            (src / "b1").rmdir()
+            runner.seed_baseline(Path(tmp) / "data", Path(tmp) / "seed")
+            self.assertFalse((seed / "b1").exists())
+            self.assertEqual((seed / "objects/40/40ab").stat().st_ino, (src / "objects/40/40ab").stat().st_ino)
+            self.assertTrue((seed / ".done").is_file())
+
     def test_game_state_changes(self):
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "f").write_text("a")

@@ -357,6 +357,7 @@ Result swap_drivers(Ref<drivers::Identity> a, Ref<drivers::Identity> b);   // th
 Result set_dropped_scores(std::string_view data_group, int best);   // the loaded career counts each driver's best N results
 std::optional<Standings> standings();   // the drivers' championship in the game's order (table version 8)
 Result report_season(int year, int season_index);   // the career's owner: the season at season_index is year
+Result set_career_clock(int start_year, bool single_season);   // the career's owner: how its years run (table version 9)
 
 } // namespace swofty::career
 ```
@@ -588,6 +589,14 @@ With `SWOFTY_CAREER_SAFETY_CAR=1` (experimental, off by default) the season's `s
 ```
 
 Experimental: tested on the host only.
+
+## Team names of earlier seasons
+
+The Season Results screen (Team HQ > Standings) shows any season of the career. A row of an earlier season names its team as that season's `career.season` record does: the `team.identity` of the team's slot for that season's year. The core knows which slot a game team holds from `career::set_slots`.
+
+The season's year is the one reported for it. A season with no report, such as one finished before the core kept them, gets one only when the career's owner has said how its years run, with `career::set_career_clock(start_year, single_season)` when the career is loaded: `start_year` plus the season's index, never later than the current season's year, or `start_year` for every season of a single-season career. The current season's year has to be reported, and every reported year has to agree; otherwise the season stays unknown. The log says whether a year was recorded or worked out.
+
+The game's own name stays when the season's year is not known, the data group has no slot table, or no record of that year names the slot. Only the name changes: the logo and colour are today's, as are driver names, and the career is not written to. Stock careers are unchanged. `SWOFTY_SEASON_NAMES=0` turns it off.
 
 ## Standings
 

@@ -117,6 +117,8 @@ fn run(
         season_ai: &seasons,
         split_ai: false,
         shared_ai: &BTreeSet::new(),
+        ai_copies: &[],
+        stock_lines: &BTreeMap::new(),
         mend_tiles: false,
         cancel: &|| Ok(()),
     };
@@ -373,6 +375,8 @@ fn a_kept_track_with_coarse_ai_data_is_placed_again_at_the_seasons_pace() {
         season_ai: &seasons,
         split_ai: false,
         shared_ai: &BTreeSet::new(),
+        ai_copies: &[],
+        stock_lines: &BTreeMap::new(),
         mend_tiles: false,
         cancel: &|| Ok(()),
     };
@@ -422,6 +426,8 @@ fn coarse_ai_data_keeps_the_2025_pace_with_the_switch_off() {
             season_ai,
             split_ai: false,
             shared_ai: &BTreeSet::new(),
+            ai_copies: &[],
+            stock_lines: &BTreeMap::new(),
             mend_tiles: false,
             cancel: &|| Ok(()),
         };

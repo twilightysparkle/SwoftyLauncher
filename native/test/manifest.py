@@ -231,6 +231,7 @@ UNITS = [
     Unit('session_job_probe', 'Session job list scan probe unit test'),
     Unit('tyre_vfx', 'Tyre effect list guard unit test'),
     Unit('cutscene_wait', 'Cutscene asset wait log unit test'),
+    Unit('finish_stall', 'Race finish and start stall log unit test'),
     Unit('part_pool', 'Model part pool log unit test'),
     Unit('graphics_heap', 'Graphics heap log unit test'),
     Unit('spare_heap', 'Spare heap guard unit test'),
@@ -385,7 +386,9 @@ UNITS = [
     Unit('stock_lens', 'Camera-scoped stock lens suppression request unit test'),
     Unit('pause_edge', 'Pause edge unit test', 'zig'),
     Unit('view_eye', 'View eye read unit test'),
+    Unit('view_cameras', 'View camera lookup and camera description read and write unit test'),
     Unit('season_points', 'Finished season points rebuild unit test'),
+    Unit('season_names', 'Finished season team names unit test'),
     Unit('telemetry_feed', 'Telemetry feed unit test', 'zig'),
     Unit('session_clock', 'Session clock unit test', 'zig'),
     Unit('save_diag', 'Save diagnostics log formatting unit test', 'zig'),
@@ -463,7 +466,7 @@ CAREER_OPS = [Program(t, [Objects([f'test/career_ops/{t}.cpp'], CAREER_OPS_FLAGS
               for t in ('lineup_plan_test', 'teams_plan_test', 'ops_logic_test', 'finalise_chunks_test', 'my_team_plan_test',
                'power_units_test', 'rival_test')] + [
     Program(f'{t}{ext}', [Objects([f'test/career_ops/{t}.cpp'], SDK_OPS_FLAGS, target)])
-    for t in ('sdk_ops_test', 'sdk_ops_v4_test', 'sdk_ops_v6_test', 'sdk_ops_v7_test', 'sdk_ops_v8_test')
+    for t in ('sdk_ops_test', 'sdk_ops_v4_test', 'sdk_ops_v6_test', 'sdk_ops_v7_test', 'sdk_ops_v8_test', 'sdk_ops_v9_test')
     for ext, target in (('', LINUX), ('.exe', WINDOWS))]
 
 SANITIZE = ['-fsanitize=address,undefined', '-fno-sanitize-recover=all']
@@ -619,7 +622,7 @@ SCRIPTS = [
                    Objects(['third_party/safetyhook/Zydis.c'], ['-O2', '-Ithird_party/safetyhook'], WINDOWS)])]),
     Script('career_ops', 'Career operations planner and SDK calls host test', each(
         'lineup_plan_test', 'teams_plan_test', 'finalise_chunks_test', 'my_team_plan_test', 'power_units_test', 'rival_test', 'sdk_ops_test', 'ops_logic_test', 'sdk_ops_v4_test', 'sdk_ops_v6_test',
-        'sdk_ops_v7_test', 'sdk_ops_v8_test'), cwd='test', programs=CAREER_OPS),
+        'sdk_ops_v7_test', 'sdk_ops_v8_test', 'sdk_ops_v9_test'), cwd='test', programs=CAREER_OPS),
     Script('json', 'swofty::json unit test', ['bash', 'native/test/run_json_test.sh', '{out}'], programs=JSON),
     Script('f1m', 'F1 Manager 2024 native (loader gate, core, capability table, bridge, sites.h)',
            ['bash', 'native/test/run_f1m_test.sh', '{out}'], programs=F1M),
@@ -709,6 +712,9 @@ SCRIPTS = [
            ['{out}/game_assets_test'], cwd='test',
            programs=[Program('game_assets_test', [Objects(['test/game_assets_test.cpp'], CONTENT_FLAGS + [SDK, '-Ithird_party/zstd']),
                                                   ZSTD])]),
+    Script('slot_data', 'Race weekends counted in a packed career slot', ['{out}/slot_data_test'], cwd='test',
+           programs=[Program('slot_data_test', [Objects(['test/slot_data_test.cpp'], CONTENT_FLAGS + ['-Ithird_party/zstd']),
+                                                ZSTD])]),
     Script('core_sites_exported', 'Core function, global and site names exported (host-only)', ['bash', 'native/test/run_core_sites_exported_test.sh']),
     Script('garage_placement', 'Garage placement and crew poses', ['bash', 'native/test/run_garage_placement_test.sh']),
     Script('garage_crew_sites', 'Garage crew guard sites export test', ['bash', 'native/test/run_garage_crew_sites_test.sh']),

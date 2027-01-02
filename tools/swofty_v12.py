@@ -76,7 +76,7 @@ def build_home(src, mods):
         nav = ('navDown', 'navUp') if ba is bb else ('navRight', 'navLeft')
         u.add_events(a, u.event(nav[0], [u.sig(pb, 'focus', nav[0])]))
         u.add_events(b, u.event(nav[1], [u.sig(pa, 'focus', nav[1])]))
-    first = f'{name(tiles[0][0])}.{name(tiles[0][1])}'
+    first = f'{name(tiles[0][0])}.{name(tiles[0][1])}' if tiles else 'screen_title'
     return u.finish(scr, fr, kids, first)
 
 
@@ -351,7 +351,7 @@ def build_single(src, mods):
                                          + [u.sig(f'{HOME}.back_{pname}', 'disable', 'pressed'),
                                             u.sig(f'{HOME}.back_listener', 'enable', 'pressed'),
                                             u.sig(f'{HOME}.{name(block)}.{name(tile)}', 'focus', 'pressed')]))
-    first = f'{name(tiles[0][0])}.{name(tiles[0][1])}'
+    first = f'{name(tiles[0][0])}.{name(tiles[0][1])}' if tiles else 'screen_title'
     return u.finish(scr, fr, kids + pages + page_backs + helpers, first)
 
 

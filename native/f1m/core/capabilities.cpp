@@ -71,7 +71,7 @@ bool standalone(std::string_view capability)
 {
     return loader_applied(capability) || capability == "track.guard" || capability == "heap.guard" || capability == "sql.guard" ||
            capability == "track.entry" || capability == "track.fallback" || capability == "career.advance_lock" ||
-           capability == "string.guard" || capability == "career.season_rollover";
+           capability == "string.guard" || capability == "career.season_rollover" || capability == "career.board_objectives";
 }
 
 bool file_guard(std::string_view capability)

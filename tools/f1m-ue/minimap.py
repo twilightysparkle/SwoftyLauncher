@@ -509,8 +509,9 @@ def extras(svg, variant, drawn, f, base_drawn, base_finish, line, turn):
     if variant == 'Speed':
         svg = re.sub(r'<path id="(?:straight|short|medium|long)_\d+(?:-2)?"[^>]*/>', '', svg)
         out = []
+        n = len(drawn)
         for k, a, b in speed_runs([turn((q[0], q[1])) for q in line['lap']]):
-            d = poly(stretch(drawn, a, (b + 1) % len(drawn)))
+            d = poly([drawn[(a + i) % n] for i in range((b - a) % n + 2)])
             out += [f'<path class="{c}" d="{d}"/>' for c in (['cls-5', 'cls-6'] if k is None else [k])]
         anchor = tag_of(svg, 'path', 'track-2') or tag_of(svg, 'path', 'track')
         if anchor:

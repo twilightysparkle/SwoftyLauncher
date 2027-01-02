@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 pub(super) use swofty_line_thinning::metres;
 
 use super::component::{Component, Edge, Node, PitMapping, Position};
-use super::generate::{mapping_end, pit_point, previous_edges};
+use super::generate::{Reach, mapping_end, pit_point, previous_edges};
 
 const FLAT_OUT: f64 = 400.0;
 const NEAR: f64 = 1e-4;
@@ -105,6 +105,22 @@ impl Line {
     pub(super) fn fwd(&self, a: usize, b: usize) -> f64 {
         (self.lap_at[b] - self.lap_at[a]).rem_euclid(self.lap)
     }
+
+    /// The lap node that lets the pit lane starters go: the last one `before` metres or more ahead of the pit exit,
+    /// counted no further back than the start line, or the pit entrance when that is nearer the exit. Never past the
+    /// exit.
+    pub(super) fn release_node(&self, entrance: usize, start: usize, exit: usize, before: f64) -> usize {
+        let from = match self.fwd(start, exit) <= self.fwd(entrance, exit) {
+            true => start,
+            false => entrance,
+        };
+        let most = (self.fwd(from, exit) - before).max(0.0);
+        (0..self.t)
+            .map(|i| (from + i) % self.t)
+            .take_while(|&k| self.fwd(from, k) <= most + 1e-3)
+            .last()
+            .unwrap_or(from)
+    }
 }
 
 struct Reverser<'a> {
@@ -175,9 +191,15 @@ impl Reverser<'_> {
 
         let start = self.new_index(idx(o.finish));
         let finish = self.new_index(idx(o.start));
-        let steps = (o.pit_lane_start_trigger - o.start).rem_euclid(t as i32) as usize;
+        let release = self.new_line.release_node(
+            self.new_index(idx(o.pit_exit)),
+            start,
+            self.new_index(idx(o.pit_entrance)),
+            self.line.fwd(idx(o.pit_lane_start_trigger), idx(o.pit_exit)),
+        );
         let (edges, last_race) = self.edges(finish);
         previous_edges(&mut nodes, &edges, t, last_race);
+        let reach = Reach::new(&edges, last_race, &self.new_line, t);
 
         let remapped = |ps: &[Position]| ps.iter().map(|q| self.remap_position(q)).collect::<Vec<_>>();
         let pit_mirrored = |ps: &[Position]| ps.iter().map(|q| self.pit_mirror_pos(q)).collect::<Vec<_>>();
@@ -223,8 +245,8 @@ impl Reverser<'_> {
             finish: finish as i32,
             pit_loop: self.new_index(idx(o.pit_loop)) as i32,
             start: start as i32,
-            pit_lane_start_trigger: ((start + steps) % t) as i32,
-            pit_lane_mapping: self.pit_mapping(),
+            pit_lane_start_trigger: release as i32,
+            pit_lane_mapping: self.pit_mapping(&reach),
             incidents: incidents.into_iter().collect(),
             tail: o.tail.clone(),
             tail_properties: o.tail_properties.clone(),
@@ -534,7 +556,7 @@ impl Reverser<'_> {
     /// The pit lane mapping again, a point every metre from the new entry copy on to [`mapping_end`]: along the old
     /// mapping's stretch its points the other way round, the pit lane on the other side; past it, on what was the
     /// entry spur and is now the end of the pit lane, the lap point beside each.
-    fn pit_mapping(&self) -> Vec<PitMapping> {
+    fn pit_mapping(&self, reach: &Reach) -> Vec<PitMapping> {
         let (o, line, nl) = (self.old, &self.line, &self.new_line);
         let (t, p) = (self.t, self.p);
         let m = &o.pit_lane_mapping;
@@ -563,7 +585,7 @@ impl Reverser<'_> {
         while from + x <= end + 1e-6 {
             let s = exit_copy - x;
             if s < xs[0] - 1e-6 {
-                out.push(pit_point(&self.new_pos, nl, t, p, from + x, &mut near));
+                out.push(pit_point(&self.new_pos, nl, t, p, reach, from + x, &mut near));
                 x += 1.0;
                 continue;
             }

@@ -8,8 +8,13 @@
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
+#include <vector>
+#include <string>
+#include <utility>
+#include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 
 #include "core/apply/moments.hpp"
 #include "core/hooks/core_events.hpp"
@@ -20,6 +25,7 @@
 #include "core/career/save_splice_logic.hpp"
 #include "core/career/snapshots/clock.hpp"
 #include "core/career/snapshots/snapshots.hpp"
+#include "core/guards/career/season_names_logic.hpp"
 
 // Career snapshots in game: the book (snapshots.cpp) on the core's registry store, fed by the career
 // moments on the hooks table and by the save splice's root loads and profile saves.
@@ -623,6 +629,9 @@ std::string snapshots_career_id(const char *key)
     return key && committed_key == key && !committed_id.empty() ? committed_id : std::string(key ? key : "");
 }
 
+std::mutex career_clocks_mu;
+std::map<std::string, season_names::Clock> career_clocks;
+
 std::string snapshots_career_now() { return facts_career(); }
 
 int career_season_year(int index)
@@ -631,6 +640,89 @@ int career_season_year(int index)
     if (sn::owner_reports(s))
         return sn::season_year(s, {}, index, career_saves_season_year(s.career, index));
     return sn::season_year(s, sn::year_map(reg::store(), s.data_group), index, 0);
+}
+
+PastTeamName career_past_team_name(uint32_t season, uint32_t current, uint32_t team_key)
+{
+    int counted = -1;
+    std::string not_ready;
+    championship_season(counted, not_ready);
+    if (!season_names::same_season(counted, current))
+        return {};
+    const sn::Season now = season_now(false);
+    season_names::Year when{career_season_year(int(season)), false};
+    if (sn::owner_reports(now)) {
+        std::optional<season_names::Clock> clock;
+        {
+            std::lock_guard g(career_clocks_mu);
+            if (auto it = career_clocks.find(now.career); it != career_clocks.end())
+                clock = it->second;
+        }
+        when = season_names::year_of(season, current, clock ? &*clock : nullptr,
+                                     [&](int index) { return career_saves_season_year(now.career, index); });
+    }
+    const int year = when.year;
+    const std::string &group = now.data_group;
+    if (!year || group.empty())
+        return {};
+    const int slot = season_names::slot_of(team_key, career_slot_teams(group));
+    if (!slot)
+        return {};
+    reg::Store &st = reg::store();
+    reg::Context ctx = st.context();
+    ctx.data_group = group;
+    ctx.year = year;
+    ctx.has_year = true;
+    static std::mutex lock;
+    static std::map<std::pair<std::string, int>, reg::Value> seasons;
+    reg::Value found;
+    {
+        std::lock_guard<std::mutex> hold(lock);
+        found = seasons[{group, year}];
+    }
+    if (!found.is_object()) {
+        for (auto &id : st.list("career.season", "")) {
+            reg::Record r = st.get_live("career.season", id, ctx);
+            if (r.status != reg::Status::ok || r.value["data_group"].as_string() != group || !r.value["year"].is_int() ||
+                r.value["year"].as_int() != year)
+                continue;
+            found = r.value;
+            break;
+        }
+        std::lock_guard<std::mutex> hold(lock);
+        seasons[{group, year}] = found;
+    }
+    return {season_names::name_of(found, slot,
+                                  [&](const std::string &id) {
+                                      reg::Record r = st.get_live("team.identity", id, ctx);
+                                      return r.status == reg::Status::ok ? r.value : reg::Value();
+                                  }),
+            year, when.worked_out};
+}
+
+int snapshots_set_career_clock(const std::string &caller, int start_year, bool single_season)
+{
+    const sn::Season s = season_now(false);
+    switch (season_names::clock_call(s.career, s.owner, caller, start_year)) {
+    case season_names::ClockCall::invalid:
+        return SWOFTY_ASSET_INVALID;
+    case season_names::ClockCall::late:
+        return SWOFTY_ASSET_LATE;
+    case season_names::ClockCall::refused:
+        swofty::log("[registry] career::set_career_clock from %s: refused, it does not own career %s's data group",
+                    caller.c_str(), s.career.c_str());
+        return SWOFTY_REFUSED;
+    case season_names::ClockCall::ok:
+        break;
+    }
+    std::lock_guard g(career_clocks_mu);
+    season_names::Clock &c = career_clocks[s.career];
+    if (c.start != start_year || c.single != single_season) {
+        c = {start_year, single_season};
+        swofty::log("[registry] career::set_career_clock from %s: career %s starts in %d%s", caller.c_str(), s.career.c_str(),
+                    start_year, single_season ? " and every season is that year" : "");
+    }
+    return SWOFTY_ASSET_OK;
 }
 
 int snapshots_report_season(const std::string &caller, int year, int season_index)

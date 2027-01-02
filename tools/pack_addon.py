@@ -158,6 +158,9 @@ def collect(addon, rels):
     names = set()
     for rel in rels:
         rel = os.path.normpath(rel.replace('\\', '/')).replace(os.sep, '/')
+        if (not rel or rel == '.' or rel == '..' or rel.startswith('../') or rel.startswith('/')
+                or ':' in rel.split('/', 1)[0]):
+            sys.exit(f'pack_addon.py: {addon}: {rel} is outside the addon')
         path = os.path.join(addon, rel)
         if os.path.isdir(path):
             for d, dirs, files in os.walk(path):

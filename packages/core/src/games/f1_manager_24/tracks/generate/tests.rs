@@ -233,11 +233,12 @@ fn on_its_side(c: &Component) -> f64 {
     let (t, p) = (c.track_nodes as usize, c.pit_nodes as usize);
     let pos: Vec<[f64; 3]> = c.nodes.iter().map(|n| n.pos).collect();
     let line = line_of(c);
+    let reach = Reach::new(&c.edges, idx(c.last_race_edge), &line, t);
     let mut near = None;
     let (mut away, mut right) = (0, 0);
     for e in &c.pit_lane_mapping {
         let s = line.arc(idx(e.pit_node), e.pit_distance as f64, false);
-        let here = pit_point(&pos, &line, t, p, s, &mut near);
+        let here = pit_point(&pos, &line, t, p, &reach, s, &mut near);
         if here.off_track.abs() > 3.0 {
             away += 1;
             if here.off_track.signum() == e.off_track.signum() {
@@ -393,6 +394,79 @@ fn an_ai_line_becomes_a_race_line_like_its_hosts() {
         ..ai
     };
     assert!(from_ai(&ai, &host).is_err());
+}
+
+#[test]
+fn a_pit_lane_behind_a_wall_beside_the_straight_is_only_flagged_where_it_joins() {
+    let host = oval();
+    let t = host.track_nodes as usize;
+    let lap: Vec<[f64; 3]> = host.nodes[..t].iter().map(|n| n.pos).collect();
+    let ai = AiLine {
+        lap: lap.clone(),
+        widths: vec![[4.0, 4.0]; t],
+        pit: vec![
+            lap[1],
+            [6000.0, -1000.0, 0.0],
+            [9000.0, -1000.0, 0.0],
+            [12000.0, -1000.0, 0.0],
+            [15000.0, -1000.0, 0.0],
+            lap[6],
+        ],
+        start: lap[2],
+        ..AiLine::default()
+    };
+    let made = from_ai(&ai, &host).unwrap();
+    valid(&made);
+    let map = &made.pit_lane_mapping;
+    assert_eq!(map[0].intersect, 1);
+    assert_eq!(map[map.len() - 1].intersect, 1);
+    assert!(map.iter().any(|m| m.off_track.abs() > 9.0));
+    for m in map {
+        if m.off_track.abs() > 8.1 {
+            assert_eq!(m.intersect, 0, "{m:?}");
+        }
+        if m.off_track.abs() < 5.9 {
+            assert_eq!(m.intersect, 1, "{m:?}");
+        }
+    }
+}
+
+#[test]
+fn pit_lane_starters_are_let_go_the_hosts_distance_before_the_exit() {
+    let host = oval();
+    let before = line_of(&host).fwd(idx(host.pit_lane_start_trigger), idx(host.pit_exit));
+    let made = from_ai(&dense_oval(), &host).unwrap();
+    valid(&made);
+    let line = line_of(&made);
+    let ahead = line.fwd(idx(made.pit_lane_start_trigger), idx(made.pit_exit));
+    assert!(
+        ahead >= before - 1e-3 && ahead < before + THIN_GAP,
+        "{ahead} m before the exit, the host's is {before}"
+    );
+}
+
+#[test]
+fn the_release_node_stays_between_the_start_line_and_the_pit_exit() {
+    let (pos, t, p) = square_with_a_shortcut();
+    let line = Line::new(&pos, t, p);
+    assert_eq!(line.release_node(10, 20, 60, 100.0), 50);
+    assert_eq!(line.release_node(10, 20, 60, 105.0), 49);
+    assert_eq!(line.release_node(10, 20, 60, 5000.0), 20);
+    assert_eq!(line.release_node(110, 70, 10, 50.0), 5);
+    assert_eq!(line.release_node(10, 20, 60, 0.0), 60);
+}
+
+#[test]
+fn the_real_bahrain_flags_are_the_rules_own() {
+    let Some(c) = real_bahrain() else {
+        return;
+    };
+    let line = line_of(&c);
+    let reach = Reach::new(&c.edges, idx(c.last_race_edge), &line, c.track_nodes as usize);
+    for m in &c.pit_lane_mapping {
+        let side = m.off_track as f64;
+        assert_eq!(reach.closes(&line, m, side.abs(), side), m.intersect, "{m:?}");
+    }
 }
 
 /// Every corner's speeds fall steadily to its apex: along each corner stretch, from where it starts to its slowest
@@ -1237,7 +1311,10 @@ fn a_pit_lane_across_a_loop_of_the_lap_maps_to_the_lap_at_an_even_pace() {
     let line = Line::new(&pos, t, p);
     let mut near = None;
     let raw: Vec<PitMapping> = (0..=311)
-        .map(|s| pit_point(&pos, &line, t, p, line.pit_at[1] + s as f64, &mut near))
+        .map(|s| {
+            let s = line.pit_at[1] + s as f64;
+            pit_point(&pos, &line, t, p, &Reach::default(), s, &mut near)
+        })
         .collect();
     let worst = lap_steps(&raw, &line).into_iter().fold(0.0, f64::max);
     assert!(
@@ -1245,7 +1322,7 @@ fn a_pit_lane_across_a_loop_of_the_lap_maps_to_the_lap_at_an_even_pace() {
         "the pit lane was meant to cut across the lap: {worst}"
     );
 
-    let made = mapping(&Draft::default(), &line, &pos, t, p);
+    let made = mapping(&Draft::default(), &line, &pos, t, p, &Reach::default());
     assert_eq!(made.len(), raw.len());
     for step in lap_steps(&made, &line) {
         assert!((0.0..=SHORTCUT).contains(&step), "a step of {step} m");

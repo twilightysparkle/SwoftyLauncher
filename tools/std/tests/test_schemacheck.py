@@ -257,6 +257,17 @@ class Rules(TempRegistries):
         self.edit("1.0", lambda s: team(s)["team"].__setitem__("x-missing", {"default": "skip"}))
         self.assertIn("subset", self.rules())
 
+    def test_type_that_is_not_a_string_or_list(self):
+        for value in (5, {"name": "integer"}):
+            with self.subTest(value=value):
+                self.setUp()
+                self.tearDown()
+                self.setUp()
+                self.edit("1.1", lambda s: s["properties"]["year"].__setitem__("type", value))
+                self.assertIn("subset", self.rules())
+                self.assertTrue(any("is not one or more of" in str(v) for v in self.violations()),
+                                "\n".join(map(str, self.violations())))
+
     def test_remote_ref(self):
         self.edit("1.0", lambda s: s["properties"]["teams"].__setitem__("items", {"$ref": "https://example.com/team.json"}))
         self.assertIn("subset", self.rules())

@@ -3,6 +3,37 @@
 
 namespace swofty::game {
 
+struct CameraDescription {
+    uint8_t _pad_0x0[0x2c];
+    float near_plane; // L2 experimental
+    float far_plane; // L2 experimental
+    uint8_t _pad_0x34[0x3c];
+    float projection[16]; // L2 experimental
+    float world_to_view[16]; // L2 experimental
+    float camera_to_world[16]; // L2 experimental
+    uint8_t _pad_0x130[0x20];
+};
+static_assert(offsetof(CameraDescription, near_plane) == 0x2c);
+static_assert(offsetof(CameraDescription, far_plane) == 0x30);
+static_assert(offsetof(CameraDescription, projection) == 0x70);
+static_assert(offsetof(CameraDescription, world_to_view) == 0xb0);
+static_assert(offsetof(CameraDescription, camera_to_world) == 0xf0);
+static_assert(sizeof(CameraDescription) == 0x150);
+
+struct SceneViewParams {
+    uint8_t _pad_0x0[0x10];
+    CameraDescription camera; // L2 experimental
+    uint8_t _pad_0x160[0x6b0];
+};
+static_assert(offsetof(SceneViewParams, camera) == 0x10);
+static_assert(sizeof(SceneViewParams) == 0x810);
+
+struct ViewSet {
+    uint8_t _pad_0x0[0x168];
+    SceneViewParams *views[28]; // L2 experimental
+};
+static_assert(offsetof(ViewSet, views) == 0x168);
+
 inline constexpr address<"Render_BackBuffer_CopyToCpu"> Render_BackBuffer_CopyToCpu{}; // L2 experimental
 inline constexpr address<"Render_Batch_Submit"> Render_Batch_Submit{}; // L2 experimental
 inline constexpr address<"Render_CloudGenerator_Update"> Render_CloudGenerator_Update{}; // L2 experimental

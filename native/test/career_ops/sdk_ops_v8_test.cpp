@@ -34,10 +34,12 @@ static int standings(char *out, size_t cap, size_t *len)
     return SWOFTY_ASSET_OK;
 }
 
-static const SwoftyCareerOps kOps7 = {7,       available, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
-                                      nullptr, nullptr,   nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, standings};
-static const SwoftyCareerOps kOps8 = {8,       available, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
-                                      nullptr, nullptr,   nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, standings};
+static const SwoftyCareerOps kOps7 = {7,       available, nullptr, nullptr,   nullptr, nullptr, nullptr,
+                                      nullptr, nullptr,   nullptr, nullptr,   nullptr, nullptr, nullptr,
+                                      nullptr, nullptr,   nullptr, standings, nullptr};
+static const SwoftyCareerOps kOps8 = {8,       available, nullptr, nullptr,   nullptr, nullptr, nullptr,
+                                      nullptr, nullptr,   nullptr, nullptr,   nullptr, nullptr, nullptr,
+                                      nullptr, nullptr,   nullptr, standings, nullptr};
 
 static const char *kSeason =
     "{\"season\":1,\"rounds\":2,\"drivers\":["

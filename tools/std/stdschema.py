@@ -145,7 +145,11 @@ def types_of(schema):
     t = schema.get("type")
     if t is None:
         return None
-    return [t] if isinstance(t, str) else list(t)
+    if isinstance(t, str):
+        return [t]
+    if isinstance(t, list):
+        return list(t)
+    return [t]
 
 
 def resolve_ref(root, ref):

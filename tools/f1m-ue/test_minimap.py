@@ -175,6 +175,18 @@ class SpeedExtras(unittest.TestCase):
         self.assertIn('class="cls-', out)
         self.assertIn('</svg>', out)
 
+    def test_a_speed_map_around_one_bend_class_draws_the_whole_lap(self):
+        n = 24
+        lap = [[1000.0 * math.cos(2 * math.pi * i / n), 1000.0 * math.sin(2 * math.pi * i / n), 0.0]
+               for i in range(n)]
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'
+               '<path id="track-2" d="M10,10 L90,10 L90,90 L10,90Z"/></svg>')
+        drawn = [(p[0], p[1]) for p in lap]
+        out = minimap.extras(svg, 'Speed', drawn, lambda q: q, None, 0,
+                             {'lap': lap, 'start': lap[0]}, lambda q: q)
+        d = re.search(r'<path class="cls-\d+" d="([^"]+)"', out).group(1)
+        self.assertEqual(len(d.split()), n + 1)
+
 
 if __name__ == '__main__':
     unittest.main()

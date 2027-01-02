@@ -58,6 +58,7 @@ constexpr Subsystem SUBSYSTEMS[] = {
     {"telemetry", Start::ready, telemetry_setup},
     {"placed record", Start::ready, placed_record_setup},
     {"standings rules", Start::ready, standings_rules_setup},
+    {"season names", Start::ready, season_names_setup},
     {"net trace", Start::ready, net_trace_setup},
     {"udp ids", Start::ready, udp_ids_setup},
     {"local tiles", Start::ready, local_tiles_setup},

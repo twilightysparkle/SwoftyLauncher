@@ -227,7 +227,7 @@ In a career with two human drivers the core finds both their calendars by driver
 
 When the two calendars are not the same, or one of them is not found, the core counts the driver calendar with the most race weekends instead, the line says why, and there is no warning. The season break fix and the overlapping race weekend fix don't run in these careers.
 
-A My Team career has no driver calendars. The core counts the calendar of the player's team there, and the line ends with `; source: team calendars, the player's (...)`. Where the game keeps the team calendars is known from its code only, so in My Team the line gives no warning yet. `SWOFTY_MY_TEAM_CALENDAR=1` turns on, for My Team, the warning, the season break fix and the overlapping race weekend fix on the team calendar. Both fixes then write to the items of that calendar, and only when exactly one team calendar has the player's team key. It is off by default. The warning never advises **Repair the round count** there, because the Career Mode Editor can't change the number of rounds in My Team.
+A My Team career has no driver calendars. The core counts the calendar of the player's team there, and the line ends with `; source: team calendars, the player's (...)`. Where the game keeps the team calendars is known from its code only, so in My Team the line gives no warning yet, except when the calendar has no race weekend at all (the first row of the popup table below). `SWOFTY_MY_TEAM_CALENDAR=1` turns on, for My Team, the warning, the season break fix and the overlapping race weekend fix on the team calendar. Both fixes then write to the items of that calendar, and only when exactly one team calendar has the player's team key. It is off by default. The warning never advises **Repair the round count** there, because the Career Mode Editor can't change the number of rounds in My Team.
 
 When rounds are left without a date, the core counts again 5 seconds later in the same Team HQ visit, because an add-on may still be writing dates after a load. When both counts say the same, the log gets a second line:
 
@@ -235,10 +235,13 @@ When rounds are left without a date, the core counts again 5 seconds later in th
 [career] race dates warning: 2 round(s) without a race date, the season stops after round 20 of 22 (the calendar repair can shorten the season); no popup until a visit on another day or after a restart finds the same
 ```
 
+A calendar with no race weekend at all while rounds are left is told on the first Team HQ visit instead, in My Team, with two players and across two seasons too. Picking a team activity on such a calendar no longer faults (`SWOFTY_TEAM_ACTIVITY_GUARD=0` turns that guard off).
+
 The game's own popup also tells the player what to do, in the clear case only: one player, not My Team, not in a room, the calendar and the championship in the same season, no two race weekends on one day, and the same figures on an earlier Team HQ visit of another game day or game start (kept in `race-dates-seen.txt`). `SWOFTY_RACE_DATES_POPUP=0` turns it off, `=1` shows it for every warning. Every case also says how many rounds have no date and not to change the calendar add-on in the middle of the career:
 
 | Case | What the popup says |
 | --- | --- |
+| No race weekend is on the calendar and rounds are left (unless an earlier round can still be named, then **No date is left**) | Don't advance or pick a team activity, restore a version from before the dates went on **Career Saves**; a restore puts back the whole profile |
 | The Career Mode Editor's **Repair the round count** can shorten the season to the rounds that have a date | Check Career Editor > Season from Team HQ before that last round is finished: its **Round count** card decides. If the card isn't there, don't advance past that round and press **Send logs**. It needs Career Mode Editor 0.4.25 or newer |
 | The repair can't put it right: a round it would take out has started, the calendar and the championship are in different seasons, or the career has two players | Keep a copy, don't finish the last round with a date, ask for help with **Send logs** |
 | No date is left | Don't advance, load a save from before the weekend of the last round with a date |

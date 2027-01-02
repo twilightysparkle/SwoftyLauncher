@@ -1,0 +1,65 @@
+{
+ "schema": 1,
+ "name": "Ent_Get_VehicleCustomisation_Thunk",
+ "table": "functions",
+ "author": "twilightysparkle",
+ "row": {
+  "addr": "0x14246dcb0",
+  "level": "L2",
+  "subsystem": "entrants",
+  "proto": "void *Ent_Get_VehicleCustomisation_Thunk(void *entrants_system, uint32_t packed_key)",
+  "evidence": "decomp:re/decomp/14246dcb0.c;doc:re/research/sponsors.md#decal-system;xref:0x1401adcd0,0x140249a49,0x140249d19,0x14026d2d5,0x140270020,0x14027099e,0x140271fee,0x140713ef4,0x140c24d7d,0x140fe0b11,0x140fe5dc4,0x140feb917,0x1410f5d85,0x1410f655f,0x1410f69b7,0x1411045be,0x141107a1a,0x141107a44,0x141108762,0x141108835,0x1411089d3,0x14110b9cf,0x14140062f,0x141401138,0x1414255d1,0x141427f89,0x14142be73,0x14142d82d,0x14142fc97,0x14143bf0e,0x14143c4aa,0x1414469dc,0x141449e05,0x14144a2f2,0x14144abbb,0x14144ad71,0x14144b05e,0x14144b5d5,0x14144c4e3,0x1416c7860,0x1416c7d63,0x1416ca034,0x1416ca67b,0x1416cb9cd,0x1416ccb2f,0x1416ccd55,0x1416cce6a,0x1416e53a0,0x1416e6151,0x1417e3870,0x1417e7229,0x141869299,0x141879c79,0x141997d1c,0x141998201,0x141a57dd9,0x141a5802a,0x141a735a7,0x141bfa3e6,0x141bfbc2d,0x141c02cb5,0x141cbebdd,0x141cbf19a,0x141cbf29f,0x141cbfb53,0x141cc0902,0x141f29405,0x141f29655,0x141fd8f46,0x141fd97ac,0x141fdad1f,0x141fdb6a5,0x141fdb90b,0x141fdcb2c,0x141fdd179,0x141fdf5c4,0x141fdf6ab,0x141fdfe55,0x141fdff7b,0x141fe2209,0x141fe233b,0x141fed421,0x141ff3603,0x1420012de,0x1420013c2,0x142004db4,0x142005936,0x142008dc9,0x1420096b6,0x14200a6e8,0x14200b7c0,0x14200b9b0,0x14200d4ed,0x14200ded5,0x14200e998,0x14200ece7,0x14200f354,0x14200f4e5,0x14200f7c9,0x142010ea0,0x142011442,0x142011595,0x142011af6,0x142011c18,0x142011cae,0x142011d71,0x14201240d,0x142053ee0,0x14207e6ff,0x1420805ef,0x142082435,0x142082527,0x142082574,0x142082b12,0x142082bcd,0x142083072,0x142083164,0x14220cf0a,0x14220dded,0x14225ad3f,0x14225f5f8,0x142265f14,0x142266e10,0x142469150,0x14247794b,0x142514fe1,0x14251552b,0x14252ae40,0x14253858a,0x1425388e1,0x142548a04,0x142572e5f,0x142a96f54,0x142a96fb3,0x142a99945,0x142a9d3a5,0x142aafc88,0x142ab0040,0x142d01aa1,0x142e330c9,0x142e33ae7,0x14313fb96,0x1431411c1,0x143142f22,0x1431451fc,0x1431c2b6b,0x1431c31ae,0x1431c3381,0x1436dc9b4,0x1436dd1f4,0x143793396,0x143878994,0x14387af9f,0x14387b6df,0x1474c2e27,0x14b677b7e,0x14b67e65e,0x14b696be4,0x14c73905d,0x14d49761a,0x14f2dcc1c,0x14ff0590d;decomp:own capstone disasm 0x14246dcb0-0x14246dcb5 (read on Steam 1.0.145 at KB+0x1c00)",
+  "notes": "Thunk -> 0x14cafc0d0 (entrants, u32 key): kind = key&0xff (<3), index = key>>16; list [entrants+0x388+kind*0x10] (+8 begin, +0x10 end, 16-byte entries, record at +8); out-of-range returns 0; bad kind/no list logs 'Vehicle customisation with stat id %s not found'. Kinds per table 0x145612e60: 0 ePreLoaded, 1 eUserDefined, 2 eNetworkReplicated. (lane owner review requested) edx = packed key (kind byte, u16 row index in the high half) by value; a kind above 2 or an index past the end gives null. Resolved through a call to it, because the bytes after its 5-byte jmp are build-specific filler."
+ },
+ "signature": {
+  "id": "entrants.get_vehicle_customisation_thunk",
+  "section": ".xtls",
+  "pattern": "8B 54 24 50 E8 ?? ?? ?? ?? 48 85 C0",
+  "match": "0x14246914c",
+  "anchor": "0x5",
+  "resolve": {
+   "kind": "rel32",
+   "insn": "0x4"
+  },
+  "target": "0x14246dcb0",
+  "kind": "call",
+  "names": [
+   "Ent_Get_VehicleCustomisation_Thunk"
+  ],
+  "verified": [
+   {
+    "build": "46009bd31f49d93a",
+    "date": "2027-01-02",
+    "by": "twilightysparkle",
+    "how": "static"
+   }
+  ],
+  "used_by": [],
+  "made_on": "46009bd31f49d93a",
+  "made_on_match": "0x14246ad4c",
+  "made_on_target": "0x14246f8b0",
+  "twin": "made on steam-26566308; the target 0x14246f8b0 is KB 0x14246dcb0: Wear_Get_DriverCustomisation_Thunk (0x246f540) and Ent_EntrantsSystem_AddTeam (0x2476660) on either side both sit 0x1c00 above their KB addresses"
+ },
+ "verify": [],
+ "proofs": [
+  {
+   "by": "twilightysparkle",
+   "date": "2027-01-02",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x14246ad4c",
+    "target": "0x14246f8b0"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "83c775501106f726a909a7b1c9e3e747ffa1bf7ddfe5916bec0c0368fb9283c6"
+  }
+ ]
+}

@@ -333,7 +333,8 @@ def main():
             names = set(mine.names())
             rep.check(set(pkg.names()) <= names, f'{rel}: holds all {len(pkg.names())} {code} resources')
             rep.check(set(stock.names()) <= names, f'{rel}: keeps its {len(stock.names())} stock resource(s)')
-            rewritten = [n for n in pkg.names() if [x[0] for x in pkg.raw(pkg.by[n])] != [x[0] for x in mine.raw(mine.by[n])]]
+            rewritten = [n for n in pkg.names()
+                         if n in mine.by and [x[0] for x in pkg.raw(pkg.by[n])] != [x[0] for x in mine.raw(mine.by[n])]]
             rep.check(all(mine.md5_ok(mine.by[n]) for n in rewritten),
                       f'{rel}: {len(rewritten)} repointed resource(s) carry a correct MD5')
         elif '/f1_2026_vehicle_package/' in rel and not rel.startswith(TRACKS_DIR):

@@ -84,7 +84,8 @@ def patch_persistent_gate(data):
         node('swofty_seen_check', 'SVCD', hidden + [('value', prop('bool', True)), ('dbEntry', prop('stri', SEEN))],
              events=[event('no', [sig(f'{UIDM}.swofty_mark_seen', 'trigger', 'no')] + relabel(show_sigs, 'no')),
                      event('yes', [sig(UIDM, 'deactivate_message', 'yes'),
-                                   sig(f'{UIDM}.disable_input', 'trigger', 'yes')])]),
+                                   sig(f'{UIDM}.disable_input', 'trigger', 'yes'),
+                                   sig(f'{UIDM}.user_response_setter', 'setValue', 'yes', {'value': 'cancel'})])]),
         node('swofty_mark_seen', 'UIDS', hidden + [('source', prop('bool', True)), ('target', prop('bool', False, SEEN))]),
     ]
     fix_ids(scr)

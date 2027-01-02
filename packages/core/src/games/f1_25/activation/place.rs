@@ -40,6 +40,10 @@ const PLACEMENT_VERSION: u32 = 5;
 /// Changes what a season's own pace writes, so only placements with a season's cars are placed again.
 const SEASON_AI_VERSION: u32 = 2;
 const GRID_WORLD: &str = "f1_26_myteam";
+/// The stock track whose AI tables stand in where a track has none.
+const LINE_TRACK: &str = "silverstone";
+/// The AI tables a car can't race without: one with none of them faults as its session starts.
+const LINE_TABLES: [&str; 5] = ["acpd", "brpd", "copd", "crpd", "thpd"];
 
 pub const WORLD_FALLBACKS: &[(&str, &[&str])] = &[
     ("f1", &["f1_26", "f1_myteam"]),
@@ -480,6 +484,9 @@ pub struct PlaceInput<'a> {
     pub season_ai: &'a [SeasonAi],
     pub split_ai: bool,
     pub shared_ai: &'a BTreeSet<String>,
+    pub ai_copies: &'a [AiCopy],
+    /// By team, the game archives at [`stock_line_archive`].
+    pub stock_lines: &'a BTreeMap<String, PathBuf>,
     /// Whether collision tiles the game would read wrong are mended.
     pub mend_tiles: bool,
     /// Fails when the player cancelled the build.
@@ -549,6 +556,24 @@ fn ai_folder<'a>(code: &str, name: &'a str) -> Option<&'a str> {
 fn ai_file(code: &str, folder: &str) -> String {
     let team = folder.rsplit('/').next().unwrap_or(folder);
     format!("{ASSET_ROOT}/environment_package/tracks/{code}/ai/{folder}/{team}.erp")
+}
+
+/// The game's own AI archive of `team` that [`PlaceInput::stock_lines`] names.
+pub fn stock_line_archive(team: &str) -> String {
+    ai_file(LINE_TRACK, &format!("{STOCK_AI}/{team}"))
+}
+
+/// A resource the build's ops copy from a game archive into one of a track's AI folders.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AiCopy {
+    pub archive: PathBuf,
+    pub resource: String,
+    pub name: String,
+}
+
+/// The prefix of every AI resource of the track `code`.
+pub fn ai_root(code: &str) -> String {
+    format!("{EAID}environment_package/tracks/{code}/ai/")
 }
 
 pub fn ai_file_of<'a>(code: &str, files: &'a BTreeMap<String, String>, name: &str) -> Option<&'a str> {
@@ -673,25 +698,21 @@ fn rename_strings(node: &mut Node, from: &str, to: &str) -> usize {
 
 /// The AI data `team` takes from the track's `package` folder of the team `from`, renamed to its own.
 fn team_stand_ins(
-    file: &ErpFile,
-    code: &str,
+    donors: &Donors,
     team: &AiTeam,
     package: &str,
     from: &str,
     packer: &Packer,
 ) -> Result<Vec<Resource>> {
-    let src = ai_dir(code, package, from);
-    file.erp
-        .resources
-        .iter()
-        .filter(|r| r.name.starts_with(&src))
-        .map(|r| ai_stand_in(file, r, code, team, package, from, packer))
+    let code = donors.code;
+    donors
+        .folder(package, from)
+        .map(|r| ai_stand_in(r?, code, team, package, from, packer))
         .collect()
 }
 
 fn ai_stand_in(
-    file: &ErpFile,
-    res: &Resource,
+    mut res: Resource,
     code: &str,
     team: &AiTeam,
     package: &str,
@@ -707,7 +728,6 @@ fn ai_stand_in(
         Some(ext) if ext.starts_with('.') => format!("{}{ext}", team.team),
         _ => rest.to_owned(),
     };
-    let mut res = file.load(res)?;
     if let Some(data) = renamed_pkg(&res, from, &team.team) {
         let mut copy = res.clone();
         if set_data(packer, &mut copy, 0, &data).is_ok() {
@@ -716,6 +736,102 @@ fn ai_stand_in(
     }
     res.name = format!("{dst}{rest}");
     Ok(res)
+}
+
+/// The AI data the track's archive doesn't hold that its stand-ins need too: what the build's ops copy into its
+/// AI folders from the game, and the game's own line tables for a folder stand-ins are made from that has none.
+fn brought_in(file: &ErpFile, input: &PlaceInput, notes: &mut Vec<String>) -> Vec<Resource> {
+    let code = &input.pkg.track_code;
+    if input.ai_teams.is_empty() {
+        return Vec::new();
+    }
+    let mut archives: BTreeMap<&Path, Vec<&AiCopy>> = BTreeMap::new();
+    for copy in input.ai_copies {
+        archives.entry(&copy.archive).or_default().push(copy);
+    }
+    let mut out = BTreeMap::new();
+    for (path, copies) in archives {
+        let source = ErpFile::open(path).ok();
+        let by_name: BTreeMap<&str, &Resource> = source
+            .iter()
+            .flat_map(|s| &s.erp.resources)
+            .map(|r| (r.name.as_str(), r))
+            .collect();
+        for copy in copies {
+            let found = by_name.get(copy.resource.as_str());
+            match source.as_ref().zip(found).and_then(|(s, r)| s.load(r).ok()) {
+                Some(mut res) => {
+                    res.name = copy.name.clone();
+                    out.insert(copy.name.clone(), res);
+                }
+                None => notes.push(format!(
+                    "{} could not be read for its AI stand-ins",
+                    copy.resource
+                )),
+            }
+        }
+    }
+    let names = || file.erp.resources.iter().map(|r| &r.name).chain(out.keys());
+    let held = |dir: &str| names().any(|n| n.starts_with(dir));
+    let lined = |dir: &str| names().any(|n| n.starts_with(dir) && n.ends_with(".acpd"));
+    let mut lacking = BTreeSet::new();
+    for team in input.ai_teams {
+        if held(&ai_dir(code, &team.package, &team.team)) {
+            continue;
+        }
+        let own = || std::iter::once(&team.from).chain(&team.or).map(String::as_str);
+        let from = own()
+            .find(|from| held(&ai_dir(code, &team.from_package, from)))
+            .unwrap_or(&team.from);
+        if !lined(&ai_dir(code, &team.from_package, from)) {
+            lacking.insert((team.from_package.as_str(), from));
+        }
+        let later = input
+            .season_ai
+            .iter()
+            .any(|s| s.package == team.package && s.team == team.team && !s.later.is_empty());
+        if later {
+            for from in own().chain(season_ai::STOCK_TEAMS.iter().copied()) {
+                let dir = ai_dir(code, LATER_AI, from);
+                if held(&dir) && !lined(&dir) {
+                    lacking.insert((LATER_AI, from));
+                }
+            }
+        }
+    }
+    for (package, team) in lacking {
+        let stock = [team, STAND_IN_TEAM]
+            .into_iter()
+            .find_map(|t| Some((t, ErpFile::open(input.stock_lines.get(t)?).ok()?)));
+        let mut added = false;
+        if let Some((from, source)) = stock {
+            let src = ai_dir(LINE_TRACK, STOCK_AI, from);
+            for ext in LINE_TABLES {
+                let to = format!("{}{team}.{ext}", ai_dir(code, package, team));
+                if file.erp.resources.iter().any(|r| r.name == to) {
+                    continue;
+                }
+                let name = format!("{src}{from}.{ext}");
+                let found = source.erp.resources.iter().find(|r| r.name == name);
+                let Some(mut res) = found.and_then(|r| source.load(r).ok()) else {
+                    continue;
+                };
+                res.name = to;
+                out.entry(res.name.clone()).or_insert(res);
+                added = true;
+            }
+        }
+        if added {
+            notes.push(format!(
+                "it has no AI lines for {package}/{team}; the game's {LINE_TRACK} ones stand in"
+            ));
+        } else if !input.stock_lines.is_empty() {
+            notes.push(format!(
+                "it has no AI lines for {package}/{team}; a session there with that car crashes"
+            ));
+        }
+    }
+    out.into_values().collect()
 }
 
 fn renamed_pkg(res: &Resource, from: &str, to: &str) -> Option<Vec<u8>> {
@@ -833,6 +949,18 @@ fn stamp(input: &PlaceInput) -> Result<String> {
             ),
         );
     }
+    let state = |p: &Path| std::fs::metadata(p).ok().map(|m| (m.len(), m.modified().ok()));
+    for c in input.ai_copies {
+        sha2::Digest::update(
+            &mut h,
+            format!("|copy:{}<{}:{:?}", c.name, c.resource, state(&c.archive)),
+        );
+    }
+    if !input.ai_teams.is_empty() {
+        for (team, path) in input.stock_lines {
+            sha2::Digest::update(&mut h, format!("|line:{team}:{:?}", state(path)));
+        }
+    }
     for s in input.season_ai {
         for r in s.refs.iter().chain(&s.later) {
             let at = |p: &Path| std::fs::metadata(p).ok().map(|m| (m.len(), m.modified().ok()));
@@ -873,6 +1001,8 @@ type DonorShape = Arc<OnceLock<Option<Arc<Shape>>>>;
 struct Donors<'a> {
     file: &'a ErpFile,
     code: &'a str,
+    /// What [`brought_in`] found, which stands before the archive's own of the same name.
+    extra: Vec<Resource>,
     coarse_pace: bool,
     /// By `<package>/<team>`.
     shapes: Mutex<BTreeMap<String, DonorShape>>,
@@ -883,10 +1013,11 @@ struct Donors<'a> {
 }
 
 impl<'a> Donors<'a> {
-    fn new(file: &'a ErpFile, code: &'a str, coarse_pace: bool) -> Self {
+    fn new(file: &'a ErpFile, code: &'a str, coarse_pace: bool, extra: Vec<Resource>) -> Self {
         Self {
             file,
             code,
+            extra,
             coarse_pace,
             shapes: Mutex::default(),
             #[cfg(test)]
@@ -894,6 +1025,25 @@ impl<'a> Donors<'a> {
             #[cfg(test)]
             tries: AtomicUsize::new(0),
         }
+    }
+
+    fn folder<'s>(&'s self, package: &str, from: &str) -> impl Iterator<Item = Result<Resource>> + 's {
+        let src = ai_dir(self.code, package, from);
+        let brought: BTreeSet<&str> = self.extra.iter().map(|r| r.name.as_str()).collect();
+        let (file, own) = (self.file, src.clone());
+        file.erp
+            .resources
+            .iter()
+            .filter(move |r| r.name.starts_with(&src))
+            .filter(move |r| !brought.contains(r.name.as_str()))
+            .map(move |r| Ok(file.load(r)?))
+            .chain(
+                self.extra
+                    .iter()
+                    .filter(move |r| r.name.starts_with(&own))
+                    .cloned()
+                    .map(Ok),
+            )
     }
 
     /// The shape every team's stand-in from this folder has, read once. None when it can't be read or could
@@ -908,14 +1058,7 @@ impl<'a> Donors<'a> {
             shapes.entry(format!("{package}/{from}")).or_default().clone()
         };
         let read = || {
-            let src = ai_dir(self.code, package, from);
-            let of_team = self
-                .file
-                .erp
-                .resources
-                .iter()
-                .filter(|r| r.name.starts_with(&src));
-            let data: Vec<Resource> = of_team.map(|r| self.file.load(r).ok()).collect::<Option<_>>()?;
+            let data: Vec<Resource> = self.folder(package, from).collect::<Result<_>>().ok()?;
             let shape = Shape::of(&data, self.coarse_pace);
             (!shape.names(from)).then(|| Arc::new(shape))
         };
@@ -924,11 +1067,11 @@ impl<'a> Donors<'a> {
 
     /// The folder a stand-in for `team` is made from. None when the track has none for it.
     fn source<'t>(&self, team: &'t AiTeam) -> Option<&'t str> {
-        let resources = &self.file.erp.resources;
         let mut folders = std::iter::once(&team.from).chain(&team.or);
         let found = folders.find(|from| {
             let src = ai_dir(self.code, &team.from_package, from);
-            resources.iter().any(|r| r.name.starts_with(&src))
+            let mut names = self.file.erp.resources.iter().chain(&self.extra);
+            names.any(|r| r.name.starts_with(&src))
         });
         found.map(String::as_str)
     }
@@ -971,7 +1114,7 @@ fn team_ai(
     let Some(mut from) = donors.source(team) else {
         return Ok(TeamAi::Missing);
     };
-    let mut standins = team_stand_ins(file, code, team, &team.from_package, from, packer)?;
+    let mut standins = team_stand_ins(donors, team, &team.from_package, from, packer)?;
     let mut from_package = team.from_package.as_str();
     let mut scaled = None;
     if let Some(season) = seasons
@@ -990,7 +1133,7 @@ fn team_ai(
                 }
                 #[cfg(test)]
                 donors.tries.fetch_add(1, Ordering::Relaxed);
-                let mut later = team_stand_ins(file, code, team, LATER_AI, later_from, packer)?;
+                let mut later = team_stand_ins(donors, team, LATER_AI, later_from, packer)?;
                 if let Some(track) =
                     season_ai::apply_later(&mut later, season, later_from, shape, season_lap, packer)?
                 {
@@ -1108,7 +1251,9 @@ pub fn place(input: &PlaceInput, cache: &Path, packer: &Packer) -> Result<Placem
             mended.push((i, res));
         }
     }
-    let donors = Donors::new(&file, code, coarse_pace(input));
+    let mut line_notes = Vec::new();
+    let extra = brought_in(&file, input, &mut line_notes);
+    let donors = Donors::new(&file, code, coarse_pace(input), extra);
     let coarse = donors.any_coarse(input);
     let out = cache.join(folder(&stamp, !fixed.is_empty(), !mended.is_empty(), coarse));
     let mut placement = Placement {
@@ -1314,6 +1459,7 @@ pub fn place(input: &PlaceInput, cache: &Path, packer: &Packer) -> Result<Placem
         }
     }
     placement.notes.extend(tile_notes);
+    placement.notes.extend(line_notes);
     let grid_plan = grid::Plan::of(&input.pkg.extra);
     match grid_plan.and_then(|plan| extend_grid(&file, code, input.cars, plan.as_ref(), packer)) {
         Ok(Some((i, res, ext))) => {
@@ -1811,6 +1957,8 @@ mod tests {
             season_ai: &[],
             split_ai: false,
             shared_ai: &BTreeSet::new(),
+            ai_copies: &[],
+            stock_lines: &BTreeMap::new(),
             mend_tiles: true,
             cancel: &|| Ok(()),
         };
@@ -1886,6 +2034,8 @@ mod tests {
             season_ai: &[],
             split_ai: false,
             shared_ai: &BTreeSet::new(),
+            ai_copies: &[],
+            stock_lines: &BTreeMap::new(),
             mend_tiles: true,
             cancel: &|| Ok(()),
         };
@@ -1961,6 +2111,8 @@ mod tests {
             season_ai: &[],
             split_ai: false,
             shared_ai: &BTreeSet::new(),
+            ai_copies: &[],
+            stock_lines: &BTreeMap::new(),
             mend_tiles: true,
             cancel: &|| Ok(()),
         };
@@ -2064,6 +2216,8 @@ mod tests {
             season_ai: &[],
             split_ai: false,
             shared_ai: &BTreeSet::new(),
+            ai_copies: &[],
+            stock_lines: &BTreeMap::new(),
             mend_tiles: true,
             cancel: &|| Ok(()),
         };
@@ -2104,6 +2258,8 @@ mod tests {
             season_ai: &[],
             split_ai: false,
             shared_ai: &BTreeSet::new(),
+            ai_copies: &[],
+            stock_lines: &BTreeMap::new(),
             mend_tiles: true,
             cancel: &|| Ok(()),
         };
@@ -2150,6 +2306,8 @@ mod tests {
             season_ai: &[],
             split_ai: false,
             shared_ai: &BTreeSet::new(),
+            ai_copies: &[],
+            stock_lines: &BTreeMap::new(),
             mend_tiles: true,
             cancel: &|| Ok(()),
         };
@@ -2185,6 +2343,8 @@ mod tests {
             season_ai: &[],
             split_ai: false,
             shared_ai: &BTreeSet::new(),
+            ai_copies: &[],
+            stock_lines: &BTreeMap::new(),
             mend_tiles: false,
             cancel: &|| Ok(()),
         };
@@ -2222,6 +2382,8 @@ mod tests {
             season_ai: &[],
             split_ai: false,
             shared_ai: &BTreeSet::new(),
+            ai_copies: &[],
+            stock_lines: &BTreeMap::new(),
             mend_tiles: true,
             cancel: &|| Ok(()),
         };
@@ -2284,6 +2446,8 @@ mod tests {
             season_ai: &[],
             split_ai: false,
             shared_ai: &BTreeSet::new(),
+            ai_copies: &[],
+            stock_lines: &BTreeMap::new(),
             mend_tiles: true,
             cancel: &|| Ok(()),
         };
@@ -2314,6 +2478,8 @@ mod tests {
             season_ai: &[],
             split_ai: false,
             shared_ai: &BTreeSet::new(),
+            ai_copies: &[],
+            stock_lines: &BTreeMap::new(),
             mend_tiles: true,
             cancel: &|| Ok(()),
         };
@@ -2387,6 +2553,8 @@ mod tests {
             season_ai: &[],
             split_ai: false,
             shared_ai: &shared,
+            ai_copies: &[],
+            stock_lines: &BTreeMap::new(),
             mend_tiles: true,
             cancel: &|| Ok(()),
         };
@@ -2414,6 +2582,8 @@ mod tests {
             season_ai: &season,
             split_ai: false,
             shared_ai: &shared,
+            ai_copies: &[],
+            stock_lines: &BTreeMap::new(),
             mend_tiles: true,
             cancel: &|| Ok(()),
         };
@@ -2442,6 +2612,8 @@ mod tests {
                 season_ai,
                 split_ai: false,
                 shared_ai: &shared,
+                ai_copies: &[],
+                stock_lines: &BTreeMap::new(),
                 mend_tiles: true,
                 cancel: &|| Ok(()),
             };
@@ -2483,6 +2655,8 @@ mod tests {
             season_ai: &[],
             split_ai: false,
             shared_ai: &BTreeSet::new(),
+            ai_copies: &[],
+            stock_lines: &BTreeMap::new(),
             mend_tiles: true,
             cancel: &|| Ok(()),
         };
@@ -2530,6 +2704,8 @@ mod tests {
             season_ai: &[],
             split_ai: false,
             shared_ai: &BTreeSet::new(),
+            ai_copies: &[],
+            stock_lines: &BTreeMap::new(),
             mend_tiles: true,
             cancel: &|| Ok(()),
         };
@@ -2612,6 +2788,8 @@ mod tests {
             season_ai: &[],
             split_ai: false,
             shared_ai: &BTreeSet::new(),
+            ai_copies: &[],
+            stock_lines: &BTreeMap::new(),
             mend_tiles: true,
             cancel: &|| Ok(()),
         };
@@ -2689,6 +2867,8 @@ mod tests {
             season_ai: &[],
             split_ai: false,
             shared_ai: &BTreeSet::new(),
+            ai_copies: &[],
+            stock_lines: &BTreeMap::new(),
             mend_tiles: true,
             cancel: &|| Ok(()),
         };
@@ -2816,6 +2996,8 @@ mod tests {
             season_ai: &[],
             split_ai: false,
             shared_ai: &BTreeSet::new(),
+            ai_copies: &[],
+            stock_lines: &BTreeMap::new(),
             mend_tiles: true,
             cancel: &|| Ok(()),
         };
@@ -2888,6 +3070,8 @@ mod tests {
             season_ai: &[],
             split_ai: false,
             shared_ai: &BTreeSet::new(),
+            ai_copies: &[],
+            stock_lines: &BTreeMap::new(),
             mend_tiles: true,
             cancel: &|| Err(Error::Cancelled),
         };
@@ -2997,6 +3181,8 @@ mod tests {
             season_ai: &[],
             split_ai,
             shared_ai: &shared.iter().map(|s| (*s).to_owned()).collect(),
+            ai_copies: &[],
+            stock_lines: &BTreeMap::new(),
             mend_tiles: true,
             cancel: &|| Ok(()),
         };
@@ -3180,6 +3366,8 @@ mod tests {
             season_ai: &[],
             split_ai: false,
             shared_ai: &BTreeSet::new(),
+            ai_copies: &[],
+            stock_lines: &BTreeMap::new(),
             mend_tiles: true,
             cancel: &|| Ok(()),
         };

@@ -82,9 +82,17 @@ inline size_t walk_bag(const uint8_t *d, size_t n, size_t pos, const Keys &keys,
     return pos;
 }
 
-// Nothing when the bytes are not one whole bag.
-inline std::optional<size_t> count(const uint8_t *d, size_t n, const Keys &keys)
+// Turns a slot's bytes into the bag they hold (slot_data_unpack.hpp).
+using Unpack = bool (*)(const uint8_t *d, size_t n, std::vector<uint8_t> &out);
+
+// Nothing when the bytes, unpacked or as they are, are not one whole bag.
+inline std::optional<size_t> count(const uint8_t *d, size_t n, const Keys &keys, Unpack unpack = nullptr)
 {
+    std::vector<uint8_t> plain;
+    if (d && unpack && unpack(d, n, plain)) {
+        d = plain.data();
+        n = plain.size();
+    }
     if (!d || !bs::whole_bag(d, n))
         return std::nullopt;
     Keys found;
@@ -119,7 +127,7 @@ class Counts {
 public:
     size_t walked = 0;
 
-    std::optional<size_t> of(const std::string &key, const uint8_t *d, size_t n, const Keys &keys)
+    std::optional<size_t> of(const std::string &key, const uint8_t *d, size_t n, const Keys &keys, Unpack unpack = nullptr)
     {
         if (keys != rows) {
             slots.clear();
@@ -130,7 +138,7 @@ public:
         if (it != slots.end() && it->second.size == n && it->second.hash == hash)
             return it->second.weekends;
         ++walked;
-        return (slots[key] = {n, hash, count(d, n, keys)}).weekends;
+        return (slots[key] = {n, hash, count(d, n, keys, unpack)}).weekends;
     }
 };
 
@@ -144,9 +152,22 @@ inline bool say_time(double ms, bool &said)
     return say;
 }
 
+// The size and first bytes of data that did not read: format bytes, nothing of the player's.
+inline std::string head(const uint8_t *d, size_t n)
+{
+    std::string out = std::to_string(n) + " bytes, start ";
+    for (size_t i = 0; i < n && i < 16; i++) {
+        char hex[3];
+        snprintf(hex, sizeof hex, "%02x", d[i]);
+        out += hex;
+    }
+    return out;
+}
+
 struct Slot {
     std::string key, where;
     std::optional<size_t> weekends;
+    std::string unread = {};
 };
 
 // A slot's count is logged when it is first read, when it changes and at every profile load that reads none. A slot
@@ -169,7 +190,8 @@ public:
             State &state = slots[s.key];
             if (!s.weekends) {
                 if (at_load || it == slots.end())
-                    lines.push_back("[saves] career dates: " + s.where + ": its career data did not read at " + when);
+                    lines.push_back("[saves] career dates: " + s.where + ": its career data did not read at " + when +
+                                    (s.unread.empty() ? "" : " (" + s.unread + ")"));
                 if (!known)
                     state.unread = true;
                 continue;

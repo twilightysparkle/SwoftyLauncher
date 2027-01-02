@@ -1353,6 +1353,7 @@ inline constexpr address<"Game_SceneManagerSpawn_MergeScene"> Game_SceneManagerS
 using Game_SceneManagerSpawn_SpawnScene_t = void *(void *mgr, const uint8_t *opts, void *scene, const float *mtx44, void *ov_a, void *ov_b, uint64_t p7);
 inline constexpr fn<"Game_SceneManagerSpawn_SpawnScene", Game_SceneManagerSpawn_SpawnScene_t> Game_SceneManagerSpawn_SpawnScene{}; // L2 experimental
 inline constexpr address<"Game_SceneManager_DestroyScene"> Game_SceneManager_DestroyScene{}; // L2 experimental
+inline constexpr address<"Game_SceneSpawnParams_CopyConstruct"> Game_SceneSpawnParams_CopyConstruct{}; // L2 experimental
 using Game_Scene_FindByName_t = void *(void *scene_mgr, const char *name, bool log_on_miss);
 inline constexpr fn<"Game_Scene_FindByName", Game_Scene_FindByName_t> Game_Scene_FindByName{}; // L2 experimental
 using Game_Scene_UpdateInstanceTransformsBatch_t = void(void *scene, uint8_t actor_update_flag);

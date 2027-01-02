@@ -30,6 +30,22 @@ class Download(unittest.TestCase):
                     fetch._download(entry.url, dst, entry)
             self.assertEqual(list(dst.parent.iterdir()), [])
 
+    def test_a_cached_file_with_the_wrong_content_is_downloaded_again(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            good = tmp / "good.swoftyaddon"
+            good.write_bytes(b"abc")
+            sha = hashlib.sha256(b"abc").hexdigest()
+            entry = catalog.Entry(id="x", name="X", version="1.0.0", launcher="", size=3, sha256=sha,
+                                  url=good.as_uri())
+            dst = fetch.cache_path(tmp / "cache", entry)
+            dst.parent.mkdir(parents=True)
+            dst.write_bytes(b"xyz")
+            out = fetch.ensure(entry, tmp / "cache", None, count_downloads=True, min_free=0)
+            self.assertEqual(out, dst)
+            self.assertEqual(out.read_bytes(), b"abc")
+            self.assertEqual(fetch.ensure(entry, tmp / "cache", None, min_free=0), dst)
+
 
 if __name__ == "__main__":
     unittest.main()

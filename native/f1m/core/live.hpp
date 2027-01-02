@@ -52,6 +52,13 @@
 // the UGameEngine::Tick hook.
 namespace f1m {
 
+// The game's own objective generator and what it is called with.
+struct BoardObjective {
+    uintptr_t make = 0, dbm = 0;
+    int64_t season = 0, team = 0;
+    uint8_t flag = 0;
+};
+
 class Live {
 public:
     using Done = std::function<void(const Status &status, std::string result)>;
@@ -162,6 +169,11 @@ public:
     bool on_preseason_settings(uintptr_t dbm, uintptr_t settings);
     // The flag the pre-season start gives the sponsor reset for `dbm`: `flag`, unless `run` says it must be cleared.
     bool on_preseason_sponsors(const Preseason &run, uintptr_t dbm, bool flag);
+    // career.board_objectives: one team's turn in a board objective generator of the pre-season start, `closure` and
+    // `team_row` being what the game gave it. True when the game would leave team 32 out and `run` says it must not: then
+    // `out` is the call that makes its objective.
+    bool on_board_objective(const Preseason &run, uintptr_t closure, uintptr_t team_row, bool season_objective,
+                            BoardObjective &out);
     uint32_t sql_guard_repairs() const { return sql_repairs_.load(); }
     void on_heap_guard(uintptr_t site, int kind);
     uint32_t heap_guard_repairs() const { return heap_repairs_.load(); }

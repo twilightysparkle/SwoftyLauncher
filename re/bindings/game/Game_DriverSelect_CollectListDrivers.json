@@ -1,0 +1,64 @@
+{
+ "schema": 1,
+ "name": "Game_DriverSelect_CollectListDrivers",
+ "table": "functions",
+ "author": "twilightysparkle",
+ "row": {
+  "addr": "0x141a5f2d0",
+  "level": "L2",
+  "subsystem": "game",
+  "proto": "void Game_DriverSelect_CollectListDrivers(void *ctx, void *list)",
+  "evidence": "decomp:re/decomp/141a5f2d0.c;xref:0x141a5b57e,0x141a5b58e,0x141a5b59e;decomp:own capstone disasm 0x141a5f2d0-0x141a5f589 (read on Steam 1.0.145 at KB+0x17e0)",
+  "notes": "(ctx {vm, out vec}, list) called three times from the Choose Driver populate 0x141a5adc0. For each 0x88-byte record in list+0x10..+0x18: available = no entry in vm+0x478 map (+0xe8..+0xf8 open hash) with key +0xca == record key +0x50, or that entry's vcall +0x40 == 1; also available when the key is in the list from 0x142a0aab0([vm+0x498]). Available keys (u32 +0x50) are appended to the out u32 vector (grows x1.5). (lane owner review requested)"
+ },
+ "signature": {
+  "id": "game.driver_select_collect_list_drivers",
+  "section": ".xtls",
+  "pattern": "41 57 41 56 41 55 41 54 56 57 55 53 48 83 EC 48 4C 8B 7A 10 4C 8B 62 18",
+  "match": "0x141a5f2d0",
+  "anchor": "0x0",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x141a5f2d0",
+  "kind": "func_start",
+  "names": [
+   "Game_DriverSelect_CollectListDrivers"
+  ],
+  "verified": [
+   {
+    "build": "46009bd31f49d93a",
+    "date": "2027-01-02",
+    "by": "twilightysparkle",
+    "how": "static"
+   }
+  ],
+  "used_by": [],
+  "made_on": "46009bd31f49d93a",
+  "made_on_match": "0x141a60ab0",
+  "made_on_target": "0x141a60ab0",
+  "twin": "made on steam-26566308; the target 0x141a60ab0 is KB 0x141a5f2d0: site_Game_DriverSelect_BackRoute (0x1a600cb) and Career_ContractNegotiationsView_BindStatRows (0x1a668d0) on either side both sit 0x17e0 above their KB addresses"
+ },
+ "verify": [],
+ "proofs": [
+  {
+   "by": "twilightysparkle",
+   "date": "2027-01-02",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x141a60ab0",
+    "target": "0x141a60ab0"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "104db2135f70bb254052e07ab2b195bd1981af6d68dbcf98c6cca908404d3c75"
+  }
+ ]
+}

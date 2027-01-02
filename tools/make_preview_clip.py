@@ -20,12 +20,16 @@ from pathlib import Path
 
 
 def ppm_size(path):
+    tokens = []
     with open(path, "rb") as f:
-        header = f.read(64)
-    m = re.match(rb"P6\s+(?:#[^\n]*\n\s*)*(\d+)\s+(\d+)\s+(\d+)\s", header)
-    if not m:
+        while len(tokens) < 4:
+            line = f.readline()
+            if not line:
+                break
+            tokens.extend(line.split(b"#", 1)[0].split())
+    if len(tokens) < 4 or tokens[0] != b"P6" or not all(t.isdigit() for t in tokens[1:4]):
         raise SystemExit(f"{path}: not a binary PPM")
-    return int(m.group(1)), int(m.group(2))
+    return int(tokens[1]), int(tokens[2])
 
 
 def encoder():

@@ -23,6 +23,7 @@
 #include "core/apply/tracks/base.hpp"
 #include "core/career/calendar_hash_logic.hpp"
 #include "core/career/calendar_needs_logic.hpp"
+#include "core/career/slot_data_unpack.hpp"
 #include "core/career/slot_weekends_logic.hpp"
 #include "core/career/career_entity.hpp"
 #include "core/career/career_saves_logic.hpp"
@@ -511,9 +512,12 @@ void note_slot_weekends(const std::vector<cs::SlotRead> &slots, bool at_load)
                  key.c_str(), s.weekend == cs::NO_INDEX ? 0u : unsigned(s.weekend) + 1);
         bytes.resize(size_t(s.data_size));
         std::optional<size_t> count;
-        if (runtime::guarded_copy_bytes(uintptr_t(s.data), bytes.data(), bytes.size()))
-            count = counts.of(s.container + "/" + key, bytes.data(), bytes.size(), keys);
-        read.push_back({s.container + "/" + key, where, count});
+        std::string unread = "not copied";
+        if (runtime::guarded_copy_bytes(uintptr_t(s.data), bytes.data(), bytes.size())) {
+            count = counts.of(s.container + "/" + key, bytes.data(), bytes.size(), keys, career::slot_data::unpack);
+            unread = count ? std::string() : sw::head(bytes.data(), bytes.size());
+        }
+        read.push_back({s.container + "/" + key, where, count, unread});
     }
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
     static bool timed = false;

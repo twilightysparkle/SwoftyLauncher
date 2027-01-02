@@ -8,10 +8,14 @@ use serde_json::{Map, Value, json};
 use super::shift::{JUNIOR_TRIGGERS, columns, exists, fk_violations, one, sql, tables};
 use super::start::refresh;
 use super::{custom_team, dates, figures, juniors};
+use crate::games::f1_manager_24::addons::{Store, option_records};
 use crate::games::f1_manager_24::build::addons::{Folder, OnAddon, Source};
+use crate::games::f1_manager_24::build::careers;
+use crate::games::f1_manager_24::build::stock::Stock;
 use crate::games::f1_manager_24::build::{self, careers::TABLE as MARKER};
 use crate::games::f1_manager_24::career::db::{Db, quote};
 use crate::games::f1_manager_24::saves::{self, Save};
+use crate::games::f1_manager_24::volta;
 use crate::{Error, Result, io_err};
 
 pub const ADDON: &str = "swofty.f1m-progressive";
@@ -21,6 +25,8 @@ pub const ADVANCED: &str = "advance";
 const OPTION: &str = "progressive";
 const END_YEAR: &str = "end_year";
 const DEFAULT_END: i64 = 2026;
+/// The game's own season. No season pack is made for it: its data is the database the packs are built from.
+pub const STOCK_YEAR: i64 = 2024;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Due {
@@ -68,11 +74,13 @@ fn row(conn: &Connection, key: &str) -> Result<Option<String>> {
 }
 
 fn year_setting(settings: &Map<String, Value>, key: &str) -> Option<i64> {
-    match settings.get(key)? {
-        Value::String(s) => s.parse().ok(),
-        Value::Number(n) => n.as_i64(),
-        _ => None,
-    }
+    // A slider's value is saved as a decimal, `2025.0`.
+    let year = match settings.get(key)? {
+        Value::String(s) => s.parse::<f64>().ok()?,
+        Value::Number(n) => n.as_f64()?,
+        _ => return None,
+    };
+    (year.fract() == 0.0).then_some(year as i64)
 }
 
 pub fn look(conn: &Connection) -> Result<Look> {
@@ -184,7 +192,10 @@ fn has_juniors(conn: &Connection) -> Result<bool> {
     Ok(exists(conn, "s", JUNIOR_LIST)?
         || one(
             conn,
-            "SELECT count(*) FROM s.Swofty_Career WHERE Key = 'year' AND CAST(Value AS INTEGER) >= 2026",
+            &format!(
+                "SELECT count(*) FROM s.Swofty_Career WHERE Key = 'year' \
+                 AND (CAST(Value AS INTEGER) = {STOCK_YEAR} OR CAST(Value AS INTEGER) >= 2026)"
+            ),
         )? > 0)
 }
 
@@ -255,7 +266,10 @@ pub fn policy(conn: &Connection, due: &Due) -> Result<Vec<&'static str>> {
         steps.push(MARKET);
     }
     if juniors {
-        steps.push(DUE);
+        // The game's own season has no list to hold back by, so only a career that already holds one has juniors due.
+        if listed || due.year != STOCK_YEAR || exists(conn, "main", JUNIOR_LIST)? {
+            steps.push(DUE);
+        }
         if !listed {
             steps.push(VISIBLE);
         }
@@ -473,16 +487,28 @@ pub(super) fn advance_save_while(
         Look::Due(due) => due,
     };
     let Some(season) = packs(due.year) else {
-        return Ok(Outcome::Left(format!(
-            "the {} season pack is not built, so the career stays on {}",
-            due.year, due.from
-        )));
+        return Ok(Outcome::Left(match due.year {
+            STOCK_YEAR => format!(
+                "the game's own {STOCK_YEAR} data could not be prepared from the game's files, so the career stays on {}",
+                due.from
+            ),
+            year => format!(
+                "the {year} season pack is not built, so the career stays on {}",
+                due.from
+            ),
+        }));
     };
     let Some(last) = packs(due.from) else {
-        return Ok(Outcome::Left(format!(
-            "the {} season pack the career was last on is not built, so {} is not applied",
-            due.from, due.year
-        )));
+        return Ok(Outcome::Left(match due.from {
+            STOCK_YEAR => format!(
+                "the game's own {STOCK_YEAR} data the career was last on could not be prepared from the game's files, so {} is not applied",
+                due.year
+            ),
+            from => format!(
+                "the {from} season pack the career was last on is not built, so {} is not applied",
+                due.year
+            ),
+        }));
     };
     let season = match custom_team::is_custom(&db.conn)? {
         true => Scratch(custom_team::neutral_season(&season, &last)?),
@@ -498,21 +524,93 @@ pub(super) fn advance_save_while(
     Ok(Outcome::Applied(due.year))
 }
 
+/// The season database of each year in the last build: a season pack's career, or for [`STOCK_YEAR`] the game's own,
+/// which [`prepare_game_season`] makes where the build has none.
 pub fn built_packs(root: &Path) -> impl Fn(i64) -> Option<PathBuf> {
     let built = build::saved(&build::build_dir(root));
+    let own = careers::stock_path(&own_season_dir(root));
     move |year| {
         let id = season_id(year);
-        built
-            .as_ref()?
-            .careers
-            .iter()
-            .find(|c| c.id == id)
-            .map(|c| c.path.clone())
+        let pack = built
+            .as_ref()
+            .and_then(|b| b.careers.iter().find(|c| c.id == id))
+            .map(|c| c.path.clone());
+        pack.or_else(|| {
+            (year == STOCK_YEAR)
+                .then(|| {
+                    built
+                        .as_ref()
+                        .and_then(|b| b.stock_career.clone())
+                        .or_else(|| own.is_file().then(|| own.clone()))
+                })
+                .flatten()
+        })
     }
 }
 
+/// Where the game's own season is made apart from a build, which only makes it along with season packs.
+fn own_season_dir(root: &Path) -> PathBuf {
+    Store::new(root).dir.join("game-season")
+}
+
+fn needs_game_season(folder: &Path) -> bool {
+    saves::list(folder).iter().any(|listed| {
+        let due = saves::read(&listed.path)
+            .ok()
+            .filter(|save| !save.db.is_empty())
+            .and_then(|save| Db::open(&save.db).ok())
+            .and_then(|db| look(&db.conn).ok());
+        matches!(due, Some(Look::Due(due)) if due.year == STOCK_YEAR || due.from == STOCK_YEAR)
+    })
+}
+
+fn make_game_season(root: &Path, stock: &dyn Stock) -> Result<()> {
+    let dir = own_season_dir(root);
+    let made = stock.package(volta::PACKAGE).and_then(|package| {
+        let base = volta::sqlite_range(&package).map(|r| package[r].to_vec())?;
+        careers::stock_career(&dir, &base, &[], None, &dir.join("work"))
+    });
+    if made.is_err() {
+        std::fs::remove_file(careers::stock_path(&dir)).ok();
+    }
+    made.map(drop)
+}
+
+/// Before the repairs: where a save in `folders` changes season into or out of [`STOCK_YEAR`] and the last build has
+/// no database of it, runs `rebuild`, and makes it from `stock` alone if that build has none either, as with no season
+/// pack on. Gives lines for the log.
+pub(in crate::games::f1_manager_24) fn prepare_game_season(
+    root: &Path,
+    folders: &[PathBuf],
+    stock: &dyn Stock,
+    rebuild: &dyn Fn() -> Result<()>,
+) -> Vec<String> {
+    let built = || build::saved(&build::build_dir(root)).and_then(|b| b.stock_career);
+    if built().is_some() || !folders.iter().any(|f| needs_game_season(f)) {
+        return Vec::new();
+    }
+    let mut log = Vec::new();
+    if let Err(e) = rebuild() {
+        log.push(format!(
+            "the add-ons were not built ahead of the {STOCK_YEAR} season change: {e}"
+        ));
+    }
+    if built().is_none()
+        && let Err(e) = make_game_season(root, stock)
+    {
+        log.push(format!("the game's own {STOCK_YEAR} data was not prepared: {e}"));
+    }
+    log
+}
+
 pub fn snapshot(addon: &OnAddon, start: i64) -> Option<Value> {
-    if addon.id != ADDON || !matches!(addon.option(OPTION).as_deref(), Some("true" | "on")) {
+    if addon.id != ADDON {
+        return None;
+    }
+    // The options the add-on page lists: the manifest's, then the addon's own `option` records.
+    let mut addon = addon.clone();
+    addon.option_list.extend(option_records(&addon.dir));
+    if !matches!(addon.option(OPTION).as_deref(), Some("true" | "on")) {
         return None;
     }
     let settings: Map<String, Value> = addon

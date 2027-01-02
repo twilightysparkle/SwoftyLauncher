@@ -175,7 +175,7 @@ def _download(url, dst, entry):
 
 def ensure(entry, cache, r2=None, count_downloads=False, min_free=10 << 30):
     dst = cache_path(cache, entry)
-    if dst.is_file() and dst.stat().st_size == entry.size:
+    if dst.is_file() and dst.stat().st_size == entry.size and sha256_file(dst) == entry.sha256:
         return dst
     dst.parent.mkdir(parents=True, exist_ok=True)
     free = shutil.disk_usage(dst.parent).free

@@ -186,7 +186,7 @@ def catalog_words(containers_only=False):
                 line = line.strip()
                 if line and not line.startswith('#'):
                     paths += expand_braces(line)
-    rk = os.path.join(ROOT, 'packages', 'core', 'src', 'activation', 'row_keys.txt.gz')
+    rk = os.path.join(ROOT, 'packages', 'core', 'src', 'games', 'f1_25', 'activation', 'row_keys.txt.gz')
     if os.path.exists(rk):
         with gzip.open(rk, 'rt', encoding='utf-8') as f:
             paths += [line.strip().lstrip('+') for line in f if line[:1] not in ('#', '@', '\n')]

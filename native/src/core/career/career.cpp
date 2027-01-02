@@ -288,6 +288,7 @@ void on_flow(SwoftyContext *c)
     runtime::time_advance_flow(to, name.c_str());
     runtime::weekend_exit_flow(to, name.c_str());
     runtime::load_stall_flow(hash, to, name.c_str());
+    runtime::finish_stall_flow(hash, to, name.c_str(), c->rcx);
     runtime::boot_route_flow(hash, to, c->rcx);
     runtime::team_hq_flow(hash, to, name.c_str(), c->rcx);
     runtime::session_job_probe_flow(to, name.c_str());

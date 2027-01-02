@@ -255,7 +255,7 @@ pub fn option_values(manifest: &[Value], dir: &Path, saved: &Map<String, Value>)
 
 /// The `option` records in the addon folder `dir`'s own `registry/*.json` files, each as an option object with its
 /// key as `id`; layers over other addons' records are left out.
-fn option_records(dir: &Path) -> Vec<Value> {
+pub(super) fn option_records(dir: &Path) -> Vec<Value> {
     let Ok(entries) = std::fs::read_dir(dir.join(build::records::DIR)) else {
         return Vec::new();
     };

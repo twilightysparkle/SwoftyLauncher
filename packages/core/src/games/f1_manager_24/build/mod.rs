@@ -109,6 +109,9 @@ pub struct Built {
     /// The career type databases the build made, in `careers/` beside the generated pak.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub careers: Vec<careers::CareerDb>,
+    /// The game's own season as a season database ([`careers::stock_path`]), made along with [`Built::careers`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stock_career: Option<PathBuf>,
     /// The build placed the last one again instead of building.
     #[serde(skip)]
     pub reused: bool,
@@ -902,6 +905,7 @@ pub fn build(
         .problems
         .extend(made.dropped.iter().map(|d| Problem::of(&on, d, true)));
     built.careers = made.dbs;
+    built.stock_career = made.stock;
     super::play::give_way()?;
     crate::now_doing("writing the pak sets");
     let mut written = Vec::new();
@@ -1059,7 +1063,9 @@ fn loader_pak(
 /// The last build in `dir`, when all its files are still there.
 pub fn saved(dir: &Path) -> Option<Built> {
     let built: Built = crate::read_json(&dir.join(SAVED_FILE)).ok()?;
-    let whole = built.files.iter().all(|f| f.src.is_file()) && built.careers.iter().all(|c| c.path.is_file());
+    let whole = built.files.iter().all(|f| f.src.is_file())
+        && built.careers.iter().all(|c| c.path.is_file())
+        && built.stock_career.iter().all(|p| p.is_file());
     whole.then_some(built)
 }
 

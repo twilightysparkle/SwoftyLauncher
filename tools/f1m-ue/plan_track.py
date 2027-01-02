@@ -79,7 +79,8 @@ def main(argv=None):
     meshes = doc['meshes']
     names = [m.get('name') or f'Mesh{i}' for i, m in enumerate(meshes)]
     mt = [tris(doc, m) for m in meshes]
-    uses = collections.Counter(n['mesh'] for n in doc['nodes'] if 'mesh' in n)
+    uses = collections.Counter(doc['nodes'][n]['mesh'] for n, _ in glb.world_nodes(doc)
+                               if 'mesh' in doc['nodes'][n])
     by_name = collections.defaultdict(list)
     for i, n in enumerate(names):
         by_name[n].append(i)
@@ -104,7 +105,7 @@ def main(argv=None):
         m['name'] = 'MI_' + glb.neutral_material_name(doc['materials'][k].get('name') or f'Material{k}')
     lod_rows = {}
     for b, chain in sorted(chains.items()):
-        if b not in new_name:
+        if b not in new_name or not uses.get(b):
             continue
         row = []
         for level, i in sorted(chain.items()):

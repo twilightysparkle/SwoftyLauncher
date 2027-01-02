@@ -306,8 +306,8 @@ static void table()
 {
     using namespace f1m;
     const auto &defs = capability_defs();
-    expect(defs.size() == 42,
-           "forty-two capabilities (std-native 1.0, race.control.release_cards, race.rules.ers_limit, career.import_file, "
+    expect(defs.size() == 43,
+           "forty-three capabilities (std-native 1.0, race.control.release_cards, race.rules.ers_limit, career.import_file, "
            "career.import_in_place, "
            "race.control.no_pause, "
            "race.control.practice_drivers, race.control.line_up, race.control.session_setup, "
@@ -317,8 +317,8 @@ static void table()
            "race.puppet.stints, race.puppet.restart_camera, "
            "track.ai_base, "
            "career.looks, career.guard, track.guard, "
-           "heap.guard, sql.guard, track.entry, track.fallback, career.advance_lock, career.flow.after_save, string.guard and "
-           "career.season_rollover)");
+           "heap.guard, sql.guard, track.entry, track.fallback, career.advance_lock, career.flow.after_save, string.guard, "
+           "career.season_rollover and career.board_objectives)");
     auto *slots = capability_def("track.slots");
     expect(slots && !slots->needs_grant("list") && slots->rows.size() == 1 && slots->rows[0] == "track.slots.enum_params",
            "track.slots: no grant, its one row and none of the game's");

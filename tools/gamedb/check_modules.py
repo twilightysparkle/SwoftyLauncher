@@ -225,17 +225,20 @@ def check_schema(doc):
             if not n.get("field") and not n.get("template"):
                 errs.append("%s.name: needs field or template" % where)
 
-    if set(doc.keys()) != {"modules"}:
+    if not isinstance(doc, dict) or set(doc.keys()) != {"modules"} or not isinstance(doc["modules"], list):
         errs.append("top level must be {\"modules\": [...]}")
         return errs
     ids = set()
     for m in doc["modules"]:
-        where = "module %s" % m.get("id", "?")
+        where = "module %s" % (m.get("id", "?") if isinstance(m, dict) else "?")
         if not obj(m, "module", where):
             continue
-        if m["id"] in ids:
+        if not isinstance(m["id"], str):
+            errs.append("%s: id must be a string" % where)
+        elif m["id"] in ids:
             errs.append("%s: duplicate id" % where)
-        ids.add(m["id"])
+        else:
+            ids.add(m["id"])
         if m["group"] not in GROUPS:
             errs.append("%s: unknown group %s" % (where, m["group"]))
         if m.get("scope") is not None and obj(m["scope"], "scope", where + ".scope"):
@@ -243,14 +246,21 @@ def check_schema(doc):
             name(m["scope"].get("name"), where + ".scope")
         filters(m.get("filter"), where)
         name(m.get("name"), where)
+        fields = m["fields"]
+        if not isinstance(fields, list):
+            errs.append("%s: fields must be a list" % where)
+            fields = []
         fids = set()
-        for f in m["fields"]:
-            fw = "%s.%s" % (where, f.get("id", "?"))
+        for f in fields:
+            fw = "%s.%s" % (where, f.get("id", "?") if isinstance(f, dict) else "?")
             if not obj(f, "field", fw):
                 continue
-            if f["id"] in fids:
+            if not isinstance(f["id"], str):
+                errs.append("%s: id must be a string" % fw)
+            elif f["id"] in fids:
                 errs.append("%s: duplicate field id" % fw)
-            fids.add(f["id"])
+            else:
+                fids.add(f["id"])
             kind = f.get("kind")
             if kind is not None and kind not in KINDS:
                 errs.append("%s: unknown kind %s" % (fw, kind))
@@ -267,8 +277,12 @@ def check_schema(doc):
             for k in ("min", "max", "step"):
                 if k in f and not isinstance(f[k], (int, float)):
                     errs.append("%s: %s must be a number" % (fw, k))
-        for c in m["columns"]:
-            if c not in fids:
+        columns = m["columns"]
+        if not isinstance(columns, list):
+            errs.append("%s: columns must be a list" % where)
+            columns = []
+        for c in columns:
+            if not isinstance(c, str) or c not in fids:
                 errs.append("%s: column %s is not a field" % (where, c))
         for i, l in enumerate(m.get("links", [])):
             obj(l, "link", "%s.links[%d]" % (where, i))

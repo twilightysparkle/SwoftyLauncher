@@ -15,9 +15,9 @@ use super::registry::replaced_operations;
 use super::run::Run;
 use super::{Built, GVDB, Pipeline, original, source_dir};
 use crate::activation::place::{
-    ASSET_ROOT, AiTeam, LayerWorld, PlaceInput, Placement, SLOTS, ai_alias_lines, ai_scaled_lines, group_erp,
-    missing_worlds, place, room_for, shared_ai, slot_asset_group, slot_file, split_archive, stock_track_file,
-    track_file, track_group,
+    ASSET_ROOT, AiCopy, AiTeam, LayerWorld, PlaceInput, Placement, SLOTS, STAND_IN_TEAM, ai_alias_lines,
+    ai_root, ai_scaled_lines, group_erp, missing_worlds, place, room_for, shared_ai, slot_asset_group,
+    slot_file, split_archive, stock_line_archive, stock_track_file, track_file, track_group,
 };
 use crate::activation::season_ai::{LATER_AI, Original, Reference, STOCK_TEAMS, SeasonAi};
 use crate::activation::ui::{Kept, MapUi, build_ui, plan_lists};
@@ -30,13 +30,14 @@ use crate::erp::{reads, writes};
 use crate::game_folder::baseline::{Baseline, sha256_opt};
 use crate::game_folder::placed::Placed;
 use crate::install::Game;
-use crate::manifest::AddonManifest;
+use crate::manifest::{AddonManifest, relative_inside};
 use crate::online::multiplayer::matching::CAREER_PROFILE;
 use crate::online::server::usage::label;
 use crate::planner::{Planner, Route, Target};
 use crate::profile::Profile;
 use crate::stdlib::deps::Std;
 use crate::store::Store;
+use crate::tools::archive::safe_component;
 use crate::{Error, Result, io_err};
 
 pub type TrackPackages = (Vec<(PathBuf, TrackPackage, Origin)>, Vec<(Origin, Unusable)>);
@@ -916,6 +917,8 @@ struct FromPlan {
     ai_teams: Vec<AiTeam>,
     split_ai: bool,
     shared_ai: BTreeSet<String>,
+    ai_copies: Vec<AiCopy>,
+    stock_lines: BTreeMap<String, PathBuf>,
 }
 
 impl<'a> ToPlace<'a> {
@@ -939,15 +942,36 @@ impl<'a> ToPlace<'a> {
         let code = &self.pkg.track_code;
         let registered = |group: String| planner.last_writer(&[Target::Group(group)]).is_some();
         let worlds = missing_worlds(&places.worlds, code, |group| registered(group.to_owned()));
+        let ai_teams: Vec<AiTeam> = places
+            .ai_teams
+            .iter()
+            .filter(|t| !registered(t.group(code)))
+            .cloned()
+            .collect();
+        let root = ai_root(code);
         FromPlan {
             cars: room_for(&worlds, places.grid),
             worlds,
-            ai_teams: places
-                .ai_teams
-                .iter()
-                .filter(|t| !registered(t.group(code)))
-                .cloned()
+            ai_copies: planner
+                .game_copies()
+                .filter(|(from, _, name)| relative_inside(from) && name.starts_with(&root))
+                .map(|(from, resource, name)| AiCopy {
+                    archive: run.original(from),
+                    resource: resource.to_owned(),
+                    name: name.to_owned(),
+                })
                 .collect(),
+            stock_lines: ai_teams
+                .iter()
+                .flat_map(|t| [Some(t.from.as_str()), t.or.as_deref()])
+                .flatten()
+                .chain(STOCK_TEAMS.iter().copied())
+                .chain([STAND_IN_TEAM])
+                .filter(|team| safe_component(team))
+                .map(|team| (team.to_owned(), run.original(&stock_line_archive(team))))
+                .filter(|(_, path)| path.is_file())
+                .collect(),
+            ai_teams,
             split_ai: self.slot.is_none() && !edited(planner, &self.main),
             shared_ai: shared_ai(
                 code,
@@ -1025,6 +1049,8 @@ impl Placing<'_> {
                 season_ai: self.season_ai,
                 split_ai: from_plan.split_ai,
                 shared_ai: &from_plan.shared_ai,
+                ai_copies: &from_plan.ai_copies,
+                stock_lines: &from_plan.stock_lines,
                 mend_tiles: self.mend_tiles,
                 cancel: &|| self.cancel(),
             },

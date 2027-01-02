@@ -225,7 +225,7 @@ The core exports `SwoftyCoreCareerOps`. The table isn't a `SwoftyApi` field: `sw
 
 ```c
 typedef struct SwoftyCareerOps {
-    uint32_t version;                                                          /* 8 */
+    uint32_t version;                                                          /* 9 */
     int (*available)(void);
     int (*driver_stat)(const char *driver_ref, uint32_t *out);                 /* "game/<label>", "person/<label>" */
     int (*set_slots)(const char *data_group, const uint32_t *team_stats, size_t count);
@@ -243,9 +243,11 @@ typedef struct SwoftyCareerOps {
     int (*team_stat)(const char *team_ref, uint32_t *out);                     /* version 7 */
     int (*set_dropped_scores)(const char *data_group, uint32_t best);          /* version 7 */
     int (*standings)(char *json, size_t cap, size_t *len);                     /* version 8 */
+    int (*set_career_clock)(int32_t start_year, uint32_t flags);               /* version 9 */
 } SwoftyCareerOps;
 
 enum { SWOFTY_REFUSED = 5 };
+enum { SWOFTY_CLOCK_SINGLE_SEASON = 1 };
 
 SWOFTY_EXPORT const SwoftyCareerOps *SwoftyCoreCareerOps(void);
 ```

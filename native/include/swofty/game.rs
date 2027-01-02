@@ -761,6 +761,24 @@ const _: () = assert!(core::mem::offset_of!(CalendarActivity, activity) == 0x10)
 const _: () = assert!(core::mem::size_of::<CalendarActivity>() == 0x20);
 
 #[repr(C)]
+pub struct CameraDescription {
+    _pad_0x0: [u8; 0x2c],
+    pub near_plane: f32,
+    pub far_plane: f32,
+    _pad_0x34: [u8; 0x3c],
+    pub projection: [f32; 16],
+    pub world_to_view: [f32; 16],
+    pub camera_to_world: [f32; 16],
+    _pad_0x130: [u8; 0x20],
+}
+const _: () = assert!(core::mem::offset_of!(CameraDescription, near_plane) == 0x2c);
+const _: () = assert!(core::mem::offset_of!(CameraDescription, far_plane) == 0x30);
+const _: () = assert!(core::mem::offset_of!(CameraDescription, projection) == 0x70);
+const _: () = assert!(core::mem::offset_of!(CameraDescription, world_to_view) == 0xb0);
+const _: () = assert!(core::mem::offset_of!(CameraDescription, camera_to_world) == 0xf0);
+const _: () = assert!(core::mem::size_of::<CameraDescription>() == 0x150);
+
+#[repr(C)]
 pub struct CarBodyActor {
     _pad_0x0: [u8; 0x18],
     pub state: *mut CarBodyState,
@@ -3202,6 +3220,15 @@ const _: () = assert!(core::mem::offset_of!(SaveSlotManager, slots_end) == 0x270
 const _: () = assert!(core::mem::offset_of!(SaveSlotManager, current) == 0x280);
 
 #[repr(C)]
+pub struct SceneViewParams {
+    _pad_0x0: [u8; 0x10],
+    pub camera: CameraDescription,
+    _pad_0x160: [u8; 0x6b0],
+}
+const _: () = assert!(core::mem::offset_of!(SceneViewParams, camera) == 0x10);
+const _: () = assert!(core::mem::size_of::<SceneViewParams>() == 0x810);
+
+#[repr(C)]
 pub struct ScheduleComponent {
     _pad_0x0: [u8; 0x410],
     pub seasons_begin: *mut ScheduleSeason,
@@ -4190,6 +4217,13 @@ const _: () = assert!(core::mem::offset_of!(VehicleTyreComponent, next_compound)
 const _: () = assert!(core::mem::offset_of!(VehicleTyreComponent, next_set) == 0x9c74);
 const _: () = assert!(core::mem::offset_of!(VehicleTyreComponent, set_begin) == 0x9c90);
 const _: () = assert!(core::mem::offset_of!(VehicleTyreComponent, set_end) == 0x9c98);
+
+#[repr(C)]
+pub struct ViewSet {
+    _pad_0x0: [u8; 0x168],
+    pub views: [*mut SceneViewParams; 28],
+}
+const _: () = assert!(core::mem::offset_of!(ViewSet, views) == 0x168);
 
 #[repr(C)]
 pub struct VisualCompound {
@@ -14906,6 +14940,11 @@ pub mod bindings {
     };
     pub const Game_SceneManager_DestroyScene: Binding = Binding {
         id: "Game_SceneManager_DestroyScene",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_SceneSpawnParams_CopyConstruct: Binding = Binding {
+        id: "Game_SceneSpawnParams_CopyConstruct",
         kind: "func",
         status: Status::Experimental,
     };

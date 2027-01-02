@@ -32,10 +32,10 @@ static int set_look(const char *driver, const char *look)
     return SWOFTY_ASSET_OK;
 }
 
-static const SwoftyCareerOps kOps5 = {5,       available, nullptr, nullptr, nullptr,  nullptr, nullptr, nullptr, nullptr,
-                                      nullptr, nullptr,   nullptr, nullptr, set_look, nullptr, nullptr, nullptr, nullptr};
-static const SwoftyCareerOps kOps6 = {6,       available, nullptr, nullptr, nullptr,  nullptr, nullptr, nullptr, nullptr,
-                                      nullptr, nullptr,   nullptr, nullptr, set_look, nullptr, nullptr, nullptr, nullptr};
+static const SwoftyCareerOps kOps5 = {5,       available, nullptr, nullptr,  nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+                                      nullptr, nullptr,   nullptr, set_look, nullptr, nullptr, nullptr, nullptr, nullptr};
+static const SwoftyCareerOps kOps6 = {6,       available, nullptr, nullptr,  nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+                                      nullptr, nullptr,   nullptr, set_look, nullptr, nullptr, nullptr, nullptr, nullptr};
 
 int main()
 {

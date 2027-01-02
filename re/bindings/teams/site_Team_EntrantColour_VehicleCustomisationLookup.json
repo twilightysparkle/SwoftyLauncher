@@ -1,0 +1,65 @@
+{
+ "schema": 1,
+ "name": "site_Team_EntrantColour_VehicleCustomisationLookup",
+ "table": "globals",
+ "author": "twilightysparkle",
+ "row": {
+  "addr": "0x1416ccb2f",
+  "type": "code",
+  "level": "L2",
+  "subsystem": "teams",
+  "evidence": "decomp:own capstone disasm 0x1416ccad0-0x1416ccba8 (read on Steam 1.0.145 at KB+0x15f0);xref:0x1416cc9b1,0x1416cccd3,0x141828461,0x14183ca93,0x14190d167",
+  "notes": "in Team_Entrant_GetCustomOrTeamU32, only with use_customisation (bpl) set: call Ent_Get_VehicleCustomisation_Thunk, rcx = entrants system, edx = packed customisation key [rdi+0x64], rdi = the entrant. Row with byte +0x38 set: its u32 at +0x20 (first livery colour) is the result; otherwise the team record's u32 at +0x57c is. A wrapper can read the entrant in rdi and answer for a car whose key is 0x3fff.... (none)."
+ },
+ "signature": {
+  "id": "teams.entrant_colour_vehicle_customisation_lookup",
+  "section": ".xtls",
+  "pattern": "40 84 ED 74 1C 8B 57 64 48 89 D9 E8 ?? ?? ?? ?? 48 85 C0",
+  "match": "0x1416ccb24",
+  "anchor": "0xb",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x1416ccb2f",
+  "kind": "mid",
+  "names": [
+   "site_Team_EntrantColour_VehicleCustomisationLookup"
+  ],
+  "verified": [
+   {
+    "build": "46009bd31f49d93a",
+    "date": "2027-01-02",
+    "by": "twilightysparkle",
+    "how": "static"
+   }
+  ],
+  "used_by": [],
+  "expect": "E8",
+  "made_on": "46009bd31f49d93a",
+  "made_on_match": "0x1416ce114",
+  "made_on_target": "0x1416ce11f",
+  "twin": "made on steam-26566308; the target 0x1416ce11f is KB 0x1416ccb2f: Sess_Resolve_PlayerVehicleRef (0x16cda70) and Ne_Vector_EmplaceBack_Elem48_IdStrStr (0x16d60b0) on either side both sit 0x15f0 above their KB addresses"
+ },
+ "verify": [],
+ "proofs": [
+  {
+   "by": "twilightysparkle",
+   "date": "2027-01-02",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1416ce114",
+    "target": "0x1416ce11f"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "bf0d0554ec2f8f8988b82782276d19c43a06a87c9d5267b5b5caedbbe8812882"
+  }
+ ]
+}

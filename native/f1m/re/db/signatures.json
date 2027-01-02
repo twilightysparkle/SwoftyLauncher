@@ -6010,6 +6010,112 @@
    "used_by": [],
    "capability": "career.season_rollover",
    "match_count": 1
+  },
+  {
+   "id": "career.board_objectives.long_term",
+   "section": ".udata",
+   "pattern": "48 83 EC 38 48 81 79 08 E8 07 00 00 4C 8B D1 4C 8B 0A 75 ?? 49 83 F9 20 74 ?? 48 8B 41 18 48 8B 09 45 0F B6 42 10 49 8B 52 08 0F B6 00 48 8B 09 88 44 24 20 E8 ?? ?? ?? ??",
+   "match": "0x141edca60",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x141edca60",
+   "kind": "func_start",
+   "names": [
+    "Career_LongTermObjective_Team"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2027-01-02",
+     "by": "f1m-season-rollover",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "career.board_objectives",
+   "match_count": 1
+  },
+  {
+   "id": "career.board_objectives.long_term_make",
+   "section": ".udata",
+   "pattern": "48 83 EC 38 48 81 79 08 E8 07 00 00 4C 8B D1 4C 8B 0A 75 ?? 49 83 F9 20 74 ?? 48 8B 41 18 48 8B 09 45 0F B6 42 10 49 8B 52 08 0F B6 00 48 8B 09 88 44 24 20 E8 ?? ?? ?? ??",
+   "match": "0x141edca60",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "rel32",
+    "insn": 52
+   },
+   "target": "0x141ee0eb0",
+   "kind": "func_start",
+   "names": [
+    "Career_LongTermObjective_Make"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2027-01-02",
+     "by": "f1m-season-rollover",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "career.board_objectives",
+   "match_count": 1
+  },
+  {
+   "id": "career.board_objectives.season",
+   "section": ".xtext",
+   "pattern": "48 83 EC 38 48 81 79 08 E7 07 00 00 49 89 CA 4C 8B 0A 75 ?? 49 83 F9 20 74 ?? 48 8B 41 18 ?? ?? ?? ?? ?? ?? 48 8B 09 45 0F B6 42 10 49 8B 52 08 0F B6 00 48 8B 09 88 44 24 20 E8 ?? ?? ?? ??",
+   "match": "0x151187e30",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x151187e30",
+   "kind": "func_start",
+   "names": [
+    "Career_SeasonObjective_Team"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2027-01-02",
+     "by": "f1m-season-rollover",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "career.board_objectives",
+   "match_count": 1
+  },
+  {
+   "id": "career.board_objectives.season_make",
+   "section": ".xtext",
+   "pattern": "48 83 EC 38 48 81 79 08 E7 07 00 00 49 89 CA 4C 8B 0A 75 ?? 49 83 F9 20 74 ?? 48 8B 41 18 ?? ?? ?? ?? ?? ?? 48 8B 09 45 0F B6 42 10 49 8B 52 08 0F B6 00 48 8B 09 88 44 24 20 E8 ?? ?? ?? ??",
+   "match": "0x151187e30",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "rel32",
+    "insn": 58
+   },
+   "target": "0x141ee1590",
+   "kind": "func_start",
+   "names": [
+    "Career_SeasonObjective_Make"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2027-01-02",
+     "by": "f1m-season-rollover",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "career.board_objectives",
+   "match_count": 1
   }
  ]
 }

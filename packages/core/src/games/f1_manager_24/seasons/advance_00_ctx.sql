@@ -26,11 +26,12 @@ CREATE TEMP TABLE _mine AS SELECT DISTINCT StaffID FROM main.Staff_Contracts WHE
 CREATE TEMP TABLE _pace_reset AS SELECT TeamID FROM main.Teams WHERE TeamID BETWEEN 1 AND 10
   AND TeamID IS NOT (SELECT team FROM _ctx);
 CREATE TEMP TABLE _pace_follow AS SELECT team AS TeamID FROM _ctx WHERE team BETWEEN 1 AND 10 AND (SELECT v FROM temp._p WHERE k = 'your_car') = 'follow';
--- the feeder drivers of a season that ships its own F2 and F3 line-ups (empty for one that keeps the stock juniors)
+-- the feeder drivers of a season that ships its own F2 and F3 line-ups (empty for one that keeps the stock juniors).
+-- 2024 is the game's own database, whose line-ups are the season's own.
 DROP TABLE IF EXISTS temp._junior;
 CREATE TEMP TABLE _junior AS SELECT c.StaffID FROM s.Staff_Contracts c JOIN s.Staff_GameData g ON g.StaffID = c.StaffID
   WHERE c.ContractType = 0 AND c.TeamID BETWEEN 11 AND 31 AND g.StaffType = 0
   AND (EXISTS (SELECT 1 FROM s.sqlite_master WHERE type = 'table' AND name = 'Custom_SW_Juniors')
-    OR EXISTS (SELECT 1 FROM s.Swofty_Career WHERE Key = 'year' AND CAST(Value AS INTEGER) >= 2026));
+    OR EXISTS (SELECT 1 FROM s.Swofty_Career WHERE Key = 'year' AND (CAST(Value AS INTEGER) = 2024 OR CAST(Value AS INTEGER) >= 2026)));
 DROP TABLE IF EXISTS temp._hidden;
 CREATE TEMP TABLE _hidden (StaffID INTEGER PRIMARY KEY);

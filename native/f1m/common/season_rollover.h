@@ -48,4 +48,14 @@ inline bool keep_first_season_flag(const Preseason &run, uintptr_t dbm, bool fla
     return flag && !(run.earlier && run.dbm == dbm);
 }
 
+constexpr int64_t CUSTOM_TEAM = 32;
+
+// career.board_objectives: the pre-season start's two board objective generators also leave team 32 out when the season
+// is a career's first, because a new career made its objectives itself. A career that reaches 2024 from an earlier
+// season has none made: without a 2024 season objective its board counts every race as far below target.
+inline bool make_first_season_objective(const Preseason &run, uintptr_t dbm, int64_t season, int64_t skipped, int64_t team)
+{
+    return run.earlier && run.dbm == dbm && season == skipped && team == CUSTOM_TEAM;
+}
+
 } // namespace f1m

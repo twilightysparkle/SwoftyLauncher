@@ -219,6 +219,18 @@ static void popup()
     expect(rw::popup_on("1", false) && rw::popup_on("1", true), "1 turns it on everywhere");
 }
 
+static void told_at_once()
+{
+    const rw::Warning wiped = rw::judge(dates(0, 0, 0), weekend(1, 24, hc::WEEKEND_IN_PROGRESS), 1, 0, false);
+    const rw::Warning short_of = rw::judge(dates(13, 11, 1, 1), weekend(10, 13, hc::WEEKEND_COMPLETE), 3, 3, false);
+    expect(wiped.wiped && rw::told_here(true, false, wiped) && rw::shows("", false, wiped),
+           "a My Team career with an empty calendar is told on the first visit");
+    expect(!rw::told_here(true, false, short_of) && rw::told_here(true, true, short_of) && rw::told_here(false, false, short_of),
+           "My Team is told of a shortage only with its team calendar on");
+    expect(!rw::shows("", false, short_of) && rw::shows("", true, short_of), "a shortage waits for a second visit");
+    expect(!rw::shows("0", false, wiped), "0 turns it off");
+}
+
 static void clear_cases()
 {
     hc::RaceDates d = dates(17, 15, 1);
@@ -362,6 +374,7 @@ int main()
     my_team();
     popup();
     clear_cases();
+    told_at_once();
     sightings();
     second_look();
     once_per_state();

@@ -22,7 +22,7 @@ use super::plugins::{PLUGINS_DIR, PLUGINS_FILE, PluginsFile, SCHEMA as PLUGINS_S
 use crate::{Error, Result, io_err};
 
 /// The capabilities of std-native 1.0, in the order the core lists them.
-pub const CAPABILITIES: [&str; 22] = [
+pub const CAPABILITIES: [&str; 23] = [
     "game",
     "career.live",
     "career.import_file",
@@ -45,6 +45,7 @@ pub const CAPABILITIES: [&str; 22] = [
     "career.advance_lock",
     "string.guard",
     "career.season_rollover",
+    "career.board_objectives",
 ];
 /// The capability that adds names past the game's stock track ids, which the loader applies before the game starts.
 pub const TRACK_SLOTS: &str = "track.slots";
@@ -84,6 +85,9 @@ pub const STRING_GUARD: &str = "string.guard";
 /// The capability that lets a career of a season before 2024 change season on 1 January 2024, which the game takes for a
 /// new career's first season and skips. Armed by Play with [`TRACK_GUARD`].
 pub const SEASON_ROLLOVER: &str = "career.season_rollover";
+/// The capability that gives a Create a Team player its board objectives when such a career reaches 2024. Armed by Play
+/// with [`SEASON_ROLLOVER`], on its own so that a build where it does not resolve keeps the season change.
+pub const BOARD_OBJECTIVES: &str = "career.board_objectives";
 /// The capabilities that may arm on an exe that is not a known file but has a known build's image (`SizeOfImage` and PE
 /// timestamp): the ones that only act on a fault at a place whose bytes the core checks, and patch nothing.
 pub const FILE_GUARDS: [&str; 3] = [TRACK_GUARD, HEAP_GUARD, SQL_GUARD];
@@ -1050,6 +1054,7 @@ pub fn arm_with(
         (ADVANCE_LOCK, "swofty.advance-lock"),
         (STRING_GUARD, "swofty.string-guard"),
         (SEASON_ROLLOVER, "swofty.season-rollover"),
+        (BOARD_OBJECTIVES, "swofty.board-objectives"),
     ];
     let guard_only = !asks.iter().any(|(_, names)| {
         names

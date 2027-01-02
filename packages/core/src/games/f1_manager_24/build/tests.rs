@@ -10,6 +10,8 @@ use super::core_dir::{self, CoreDir};
 use super::records::{Record, Schemas};
 use super::stock::Stock;
 use super::*;
+use crate::games::f1_manager_24::saves::tests::career_file;
+use crate::games::f1_manager_24::seasons::advance::{built_packs, prepare_game_season};
 use crate::games::f1_manager_24::volta;
 use crate::games::{Conflict, Won};
 
@@ -2817,8 +2819,35 @@ fn career_types_get_their_own_database_and_the_stock_volta_stays_byte_identical(
     assert_eq!(c.art.as_ref().unwrap().background, None);
     assert_eq!(c.teams[0].colour.as_deref(), Some("#1E41FF"));
 
+    let game = with.stock_career.as_deref().unwrap();
+    assert_eq!(game, dir.join("careers/game-2024.db"));
+    assert_eq!(
+        rows_of(
+            game,
+            "SELECT Key, Value FROM Swofty_Career WHERE Key <> 'version' ORDER BY Key"
+        ),
+        [
+            ("addon".into(), "swofty.f1m-seasons-2024".into()),
+            ("career".into(), "swofty.f1m-seasons-2024/2024".into()),
+            ("name".into(), "2024 Season".into()),
+            ("year".into(), "2024".into())
+        ]
+    );
+    assert_eq!(
+        rows_of(
+            game,
+            "SELECT Name, CAST(Laps AS TEXT) FROM Races_Tracks ORDER BY TrackID"
+        )[2]
+        .0,
+        "Bahrain Reverse",
+        "the tracks every season database has, and no season's own changes"
+    );
+
     let again = run_std(&t, &stock, &std_lib);
     assert!(again.reused);
+    std::fs::remove_file(game).unwrap();
+    assert!(!run_std(&t, &stock, &std_lib).reused);
+    assert!(game.is_file());
     std::fs::remove_file(db).unwrap();
     assert!(!run_std(&t, &stock, &std_lib).reused);
     assert!(db.is_file());
@@ -4467,4 +4496,60 @@ fn with_the_api_off_an_installed_addon_is_not_refused_over_its_dlls_or_conflicts
     let (on, left) = Folder::new(&t.data()).on();
     assert!(left.is_empty(), "{left:?}");
     assert_eq!(on.len(), 1);
+}
+
+fn save_moving_into_2024(t: &Tree) -> PathBuf {
+    let db = t.0.join("career.db");
+    let conn = rusqlite::Connection::open(&db).unwrap();
+    conn.execute_batch(
+        "CREATE TABLE Swofty_Career (Key TEXT PRIMARY KEY NOT NULL, Value TEXT);\
+         INSERT INTO Swofty_Career VALUES ('year', '2023'), ('progressive', '{\"start\":2023,\"applied\":2023}');\
+         CREATE TABLE Player_State (CurrentSeason INTEGER);\
+         INSERT INTO Player_State VALUES (2024);\
+         CREATE TABLE Races (SeasonID INTEGER, State INTEGER);",
+    )
+    .unwrap();
+    drop(conn);
+    let bytes = std::fs::read(&db).unwrap();
+    let folder = t.0.join("SaveGames");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("save0.sav"), career_file([&bytes, &bytes, &bytes])).unwrap();
+    folder
+}
+
+#[test]
+fn the_games_own_season_is_ready_before_the_first_repair_with_or_without_a_season_pack() {
+    for with_season in [true, false] {
+        let t = Tree::new(if with_season { "prepared" } else { "prepared-bare" });
+        let (stock, std_lib) = season_fixture(&t, with_season);
+        let folders = [save_moving_into_2024(&t)];
+        assert_eq!(built_packs(&t.data())(2024), None);
+        let log = prepare_game_season(&t.data(), &folders, &stock, &|| {
+            run_std(&t, &stock, &std_lib);
+            Ok(())
+        });
+        assert!(log.is_empty(), "{log:?}");
+        let own = built_packs(&t.data())(2024).unwrap();
+        assert_eq!(
+            own.starts_with(build_dir(&t.data())),
+            with_season,
+            "{}",
+            own.display()
+        );
+        assert_eq!(
+            rows_of(&own, "SELECT Key, Value FROM Swofty_Career WHERE Key = 'year'"),
+            [("year".into(), "2024".into())]
+        );
+    }
+}
+
+#[test]
+fn nothing_is_built_ahead_for_careers_that_do_not_touch_2024() {
+    let t = Tree::new("prepared-none");
+    let stock = volta_stock(&t);
+    let folder = t.0.join("SaveGames");
+    std::fs::create_dir_all(&folder).unwrap();
+    let log = prepare_game_season(&t.data(), &[folder], &stock, &|| panic!("built"));
+    assert!(log.is_empty());
+    assert_eq!(built_packs(&t.data())(2024), None);
 }

@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{Listed, Save};
 use crate::games::f1_manager_24::build::careers::{self, TABLE};
+use crate::games::f1_manager_24::seasons::advance;
 use crate::{Error, Result, io_err};
 
 /// The folder of the index and the cache, in the data folder.
@@ -524,7 +525,8 @@ pub fn careers_in(root: &Path, saves: Option<&Path>) -> crate::games::Careers {
             continue;
         };
         let have = installed.iter().find(|a| a.manifest.id == addon);
-        if have.is_some_and(|a| a.enabled) {
+        // A career moved into the game's own season names no addon that could be installed.
+        if have.is_some_and(|a| a.enabled) || c.id == advance::season_id(advance::STOCK_YEAR) {
             continue;
         }
         out.warnings.push(CareerWarning {

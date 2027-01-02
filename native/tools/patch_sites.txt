@@ -232,6 +232,9 @@ core/guards/tracks/track_list_guard.cpp: const guards::MidHookSpec weekend_spec{
 core/guards/career/myteam_partrates_guard.cpp: runtime::loader::Installed r = runtime::loader::install(h_record, at, S_RECORD_LOAD.what, record_load); => mid sig S_RECORD_LOAD
 core/guards/career/rnd_suppliers_guard.cpp: runtime::loader::Installed l = runtime::loader::install(h_load, load, S_LOAD.what, reinterpret_cast<void *>(&load_hook)); => inline sig S_LOAD
 core/guards/career/rnd_suppliers_guard.cpp: runtime::loader::Installed a = runtime::loader::install(h_add, add, S_ADD.what, reinterpret_cast<void *>(&add_hook)); => inline sig S_ADD
+core/guards/career/season_names.cpp: bool install() override => none
+core/guards/career/season_names.cpp: auto mid = safetyhook::MidHook::create(reinterpret_cast<void *>(key), &past_team_key); => mid sig S_PAST_KEY
+core/guards/career/season_names.cpp: auto fn = safetyhook::InlineHook::create(reinterpret_cast<void *>(nub), reinterpret_cast<void *>(&nub_hook)); => inline sig S_NUB
 core/guards/career/sequencer_records_guard.cpp: runtime::loader::Installed r = runtime::loader::install(hook, at, site, fn); => via
 core/guards/career/sequencer_records_guard.cpp: if (arm("events sequencer record guard", SITE_FIRST, SITE_JOIN, first_record, h_first, join_at)) => mid binding SITE_FIRST
 core/guards/career/sequencer_records_guard.cpp: if (arm("events sequencer team mate driver guard", SITE_DRIVER, SITE_DRIVER_JOIN, team_mate_driver, h_driver, driver_join_at)) => mid binding SITE_DRIVER

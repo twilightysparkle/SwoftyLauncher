@@ -128,6 +128,8 @@ const std::vector<Need> &needs()
         {Hook::preseason_settings, "career.season_rollover.settings_call", {"career.season_rollover"}},
         {Hook::preseason_sponsors, "career.season_rollover.sponsor_reset", {"career.season_rollover"}},
         {Hook::preseason_sponsors_quiet, "career.season_rollover.sponsor_reset_quiet", {"career.season_rollover"}},
+        {Hook::board_long_term, "career.board_objectives.long_term", {"career.board_objectives"}},
+        {Hook::board_season, "career.board_objectives.season", {"career.board_objectives"}},
         {Hook::heap_pop_rax, "heap.guard.pop_rax", {"heap.guard"}},
         {Hook::heap_pop_rsi, "heap.guard.pop_rsi", {"heap.guard"}},
         {Hook::heap_owner, "heap.guard.owner", {"heap.guard"}},
@@ -248,6 +250,10 @@ const char *hook_name(Hook h)
         return "the sponsor reset of the pre-season start";
     case Hook::preseason_sponsors_quiet:
         return "the sponsor reset of a pre-season start without its popup";
+    case Hook::board_long_term:
+        return "the long-term board objectives of the pre-season start";
+    case Hook::board_season:
+        return "the season board objectives of the pre-season start";
     case Hook::heap_pop_rax:
         return "the allocator's first free-list pop";
     case Hook::heap_pop_rsi:
@@ -2203,6 +2209,29 @@ bool Live::on_preseason_sponsors(const Preseason &run, uintptr_t dbm, bool flag)
     if (keep != flag && log_)
         log_("career.season_rollover: sponsor packages are made for the custom team too, as in any later season");
     return keep;
+}
+
+bool Live::on_board_objective(const Preseason &run, uintptr_t closure, uintptr_t team_row, bool season_objective,
+                              BoardObjective &out)
+{
+    uintptr_t holder = 0;
+    BoardObjective o;
+    if (!run.earlier || !p_ || !p_->read(closure, &holder, sizeof holder) || !p_->read(holder, &o.dbm, sizeof o.dbm) ||
+        !p_->read(closure + 8, &o.season, sizeof o.season) || !p_->read(closure + 0x10, &o.flag, sizeof o.flag) ||
+        !p_->read(team_row, &o.team, sizeof o.team))
+        return false;
+    // The long-term objectives are made for the season that starts, the season objective from the one before it.
+    int64_t skipped = season_objective ? GAME_FIRST_SEASON - 1 : GAME_FIRST_SEASON;
+    if (!make_first_season_objective(run, o.dbm, o.season, skipped, o.team))
+        return false;
+    o.make = row(season_objective ? "career.board_objectives.season_make" : "career.board_objectives.long_term_make");
+    if (!o.make)
+        return false;
+    out = o;
+    if (log_)
+        log_(std::string("career.board_objectives: the custom team gets its ") + (season_objective ? "season" : "long-term") +
+             " objective too, as in any later season");
+    return true;
 }
 
 void Live::on_heap_guard(uintptr_t site, int kind)

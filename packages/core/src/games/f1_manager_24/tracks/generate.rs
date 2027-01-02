@@ -19,8 +19,6 @@ const FLAT_OUT: f32 = 400.0;
 const SPACING: f64 = 20.0;
 /// A cut ending this close to a node, in metres, ends at the node.
 const SNAP: f64 = 2.0;
-/// The pit lane mapping counts the pit lane beside the track while it is this close to the line, in metres.
-const BESIDE: f64 = 14.0;
 /// A step of the pit lane mapping this far along the lap, in metres, in one metre of pit lane is the pit lane
 /// running straight across a stretch of the lap, not driving beside it.
 const SHORTCUT: f64 = 30.0;
@@ -559,6 +557,8 @@ pub fn generate(draft: &Draft, host: &Component) -> Result<Component> {
         .collect();
     incidents.sort_by_key(|(k, _)| *k);
 
+    let reach = Reach::new(&edges, last_race, &line, t);
+    let pit_lane_mapping = mapping(draft, &line, &pos, t, p, &reach);
     let mut c = Component {
         nodes,
         edges,
@@ -583,7 +583,7 @@ pub fn generate(draft: &Draft, host: &Component) -> Result<Component> {
         pit_loop: draft.pit_loop as i32,
         start: draft.start as i32,
         pit_lane_start_trigger: draft.pit_lane_start_trigger as i32,
-        pit_lane_mapping: mapping(draft, &line, &pos, t, p),
+        pit_lane_mapping,
         incidents,
         tail: host.tail.clone(),
         tail_properties: host.tail_properties.clone(),
@@ -761,7 +761,14 @@ pub fn previous_edges(nodes: &mut [Node], edges: &[Edge], t: usize, last_race: u
 
 /// The pit lane mapping: the draft's, and then a point every metre on to [`mapping_end`], each with the lap point
 /// beside it. A draft mapping that already reaches the exit copy is the base's own and stays as it is.
-fn mapping(draft: &Draft, line: &Line, pos: &[[f64; 3]], t: usize, p: usize) -> Vec<PitMapping> {
+fn mapping(
+    draft: &Draft,
+    line: &Line,
+    pos: &[[f64; 3]],
+    t: usize,
+    p: usize,
+    reach: &Reach,
+) -> Vec<PitMapping> {
     let mut out = draft.pit_lane_mapping.clone();
     let kept = out.len();
     let (mut s, mut near) = match out.last() {
@@ -776,7 +783,7 @@ fn mapping(draft: &Draft, line: &Line, pos: &[[f64; 3]], t: usize, p: usize) -> 
     }
     let end = mapping_end(line, p);
     while s <= end + 1e-6 {
-        out.push(pit_point(pos, line, t, p, s, &mut near));
+        out.push(pit_point(pos, line, t, p, reach, s, &mut near));
         s += 1.0;
     }
     spread_shortcuts(&mut out, kept, line);
@@ -825,6 +832,7 @@ pub(super) fn pit_point(
     line: &Line,
     t: usize,
     p: usize,
+    reach: &Reach,
     s: f64,
     near: &mut Option<f64>,
 ) -> PitMapping {
@@ -855,14 +863,82 @@ pub(super) fn pit_point(
         false => (tn, td),
     };
     *near = Some(line.arc(tn, td, false));
-    PitMapping {
+    let mut entry = PitMapping {
         pit_node: pn as i32,
         track_node: tn as i32,
         pit_distance: pd as f32,
         track_distance: td as f32,
         off_track: side as f32,
-        intersect: (away < BESIDE) as u8,
+        intersect: 0,
+    };
+    entry.intersect = reach.closes(line, &entry, away, side);
+    entry
+}
+
+/// The widths along a line, by metres along the lap and along the pit lane, as (inside, outside), running evenly
+/// from one edge to the next.
+#[derive(Debug, Default)]
+pub(super) struct Reach {
+    lap: Vec<(f64, [f64; 2])>,
+    pit: Vec<(f64, [f64; 2])>,
+}
+
+impl Reach {
+    pub(super) fn new(edges: &[Edge], last_race: usize, line: &Line, t: usize) -> Self {
+        let mut reach = Self::default();
+        for (i, e) in edges.iter().enumerate() {
+            let pit = i > last_race;
+            if pit != (idx(e.node) >= t) {
+                continue;
+            }
+            let at = line.arc(idx(e.node), e.distance as f64, false);
+            let width = [e.inside as f64, e.outside as f64];
+            match pit {
+                true => reach.pit.push((at, width)),
+                false => reach.lap.push((at, width)),
+            }
+        }
+        reach.lap.sort_by(|a, b| a.0.total_cmp(&b.0));
+        reach.pit.sort_by(|a, b| a.0.total_cmp(&b.0));
+        reach
     }
+
+    /// An entry's `intersect`: whether the pit lane there is still joined to the track, its centre `away` metres
+    /// from the racing line being less than the track's width on that `side` and its own width towards the track
+    /// together. Gives the stock lines' own flags, so a pit lane behind a wall beside a narrow straight is clear.
+    pub(super) fn closes(&self, line: &Line, m: &PitMapping, away: f64, side: f64) -> u8 {
+        let (track, pit) = match side >= 0.0 {
+            true => (0, 1),
+            false => (1, 0),
+        };
+        let along = line.arc(idx(m.track_node), m.track_distance as f64, false);
+        let lane = line.arc(idx(m.pit_node), m.pit_distance as f64, false);
+        let reach = edge_width(&self.lap, along, Some(line.lap), track, 6.0)
+            + edge_width(&self.pit, lane, None, pit, 2.0);
+        (away < reach) as u8
+    }
+}
+
+/// The width on `side` at `s` metres, between the edges either side of it: round the lap when `lap` gives its
+/// length, else held past the first and last edge; `usual` where there are no edges.
+fn edge_width(rows: &[(f64, [f64; 2])], s: f64, lap: Option<f64>, side: usize, usual: f64) -> f64 {
+    let (Some(&first), Some(&last)) = (rows.first(), rows.last()) else {
+        return usual;
+    };
+    let i = rows.partition_point(|r| r.0 <= s);
+    let before = match i.checked_sub(1) {
+        Some(k) => rows[k],
+        None => (last.0 - lap.unwrap_or(0.0), last.1),
+    };
+    let after = match rows.get(i) {
+        Some(&r) => r,
+        None => (first.0 + lap.unwrap_or(0.0), first.1),
+    };
+    if lap.is_none() && (i == 0 || i == rows.len()) {
+        return if i == 0 { first.1[side] } else { last.1[side] };
+    }
+    let u = ((s - before.0) / (after.0 - before.0).max(1e-9)).clamp(0.0, 1.0);
+    before.1[side] + (after.1[side] - before.1[side]) * u
 }
 
 /// [`project`] onto the lap segments starting at `nodes`.
@@ -1231,6 +1307,7 @@ pub fn splice(base: &Component, spec: &Splice) -> Result<Draft> {
     };
 
     let mut pit_lane_mapping = Vec::new();
+    let mut beside = Vec::new();
     let new_lap: Vec<usize> = (0..nt).collect();
     for m in &base.pit_lane_mapping {
         let Some(pit_at) = pit_pos(&position((idx(m.pit_node), m.pit_distance as f64, 0.0))) else {
@@ -1251,14 +1328,15 @@ pub fn splice(base: &Component, spec: &Splice) -> Result<Draft> {
                     &line,
                     &position((idx(m.pit_node), m.pit_distance as f64, 0.0)),
                 );
-                let (k, d, _, away) = project(&new_pos, &new_lap, true, q);
+                let (k, d, side, away) = project(&new_pos, &new_lap, true, q);
+                beside.push((pit_lane_mapping.len(), away, side));
                 PitMapping {
                     pit_node: pit_at.node,
                     track_node: k as i32,
                     pit_distance: pit_at.distance,
                     track_distance: d as f32,
                     off_track: away as f32,
-                    intersect: (away < BESIDE) as u8,
+                    intersect: 0,
                 }
             }
         };
@@ -1319,7 +1397,7 @@ pub fn splice(base: &Component, spec: &Splice) -> Result<Draft> {
         .find_map(|k| new_of[k])
         .unwrap_or(0);
 
-    Ok(Draft {
+    let mut draft = Draft {
         lap,
         pit,
         pit_entrance: kept("pit entrance", base.pit_entrance)?,
@@ -1340,7 +1418,18 @@ pub fn splice(base: &Component, spec: &Splice) -> Result<Draft> {
             pit_lane_starts: pit_marks(&base.pit_lane_starts),
         },
         pit_lane_mapping,
-    })
+    };
+    if !beside.is_empty() {
+        let (edges, last_race) = edges(&draft, nt);
+        let pos: Vec<[f64; 3]> = draft.lap.iter().chain(&draft.pit).map(|q| q.pos).collect();
+        let line = Line::new(&pos, nt, draft.pit.len());
+        let reach = Reach::new(&edges, last_race, &line, nt);
+        for (i, away, side) in beside {
+            let m = &mut draft.pit_lane_mapping[i];
+            m.intersect = reach.closes(&line, m, away, side);
+        }
+    }
+    Ok(draft)
 }
 
 /// The middle value of `xs`, or `None` for none.
@@ -1835,7 +1924,12 @@ pub fn from_ai(ai: &AiLine, host: &Component) -> Result<Component> {
                 .total_cmp(&(line.pit_at[b] - first_stop).abs())
         })
         .unwrap_or(2);
-    let steps = (host.pit_lane_start_trigger - host.start).rem_euclid(ht as i32) as usize;
+    let release = line.release_node(
+        entrance,
+        start,
+        exit,
+        host_line.fwd(idx(host.pit_lane_start_trigger), idx(host.pit_exit)),
+    );
     let mut lap = lap;
     for (k, flags) in &host.incidents {
         let k = idx(*k);
@@ -1857,7 +1951,7 @@ pub fn from_ai(ai: &AiLine, host: &Component) -> Result<Component> {
         finish,
         start,
         pit_loop: t + pit_loop,
-        pit_lane_start_trigger: (start + steps) % t,
+        pit_lane_start_trigger: release,
         marks: Marks {
             grid,
             sectors,

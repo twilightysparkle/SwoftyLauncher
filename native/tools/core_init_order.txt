@@ -151,6 +151,7 @@ init
   src/core/guards/ai/ai_corner_guard.cpp
   src/core/guards/career/calendar_track_guard.cpp
   src/core/guards/career/teamhq_track_guard.cpp
+  src/core/guards/career/season_names.cpp
   src/core/guards/career/standings_drop.cpp
   src/core/guards/career/standings_guard.cpp
   src/core/guards/cars/ers_mode.cpp
@@ -421,6 +422,7 @@ exit
   src/core/guards/cars/ers_mode.cpp
   src/core/guards/career/standings_guard.cpp
   src/core/guards/career/standings_drop.cpp
+  src/core/guards/career/season_names.cpp
   src/core/guards/career/teamhq_track_guard.cpp
   src/core/guards/career/calendar_track_guard.cpp
   src/core/guards/ai/ai_corner_guard.cpp

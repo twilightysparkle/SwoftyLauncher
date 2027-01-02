@@ -11,7 +11,7 @@ pub const BUILDS: &[KnownBuild] = &[
         size: 486163456,
         pe_timestamp: 1732564587,
         image_size: 0,
-        capabilities: &["game", "career.humans", "career.looks", "race.rules", "track.slots", "track.ai_base", "career.guard", "track.guard", "career.season_rollover"],
+        capabilities: &["game", "career.humans", "career.looks", "race.rules", "track.slots", "track.ai_base", "career.guard", "track.guard", "career.season_rollover", "career.board_objectives"],
         live_weekends: false,
     },
     KnownBuild {
@@ -21,7 +21,7 @@ pub const BUILDS: &[KnownBuild] = &[
         size: 440031232,
         pe_timestamp: 1739472822,
         image_size: 0,
-        capabilities: &["game", "career.live", "career.import_file", "career.import_in_place", "career.humans", "career.looks", "race.rules", "career.flow", "race.read", "race.control", "race.puppet", "track.slots", "track.ai_base", "career.guard", "track.guard", "heap.guard", "sql.guard", "track.entry", "track.fallback", "career.advance_lock", "string.guard", "career.season_rollover"],
+        capabilities: &["game", "career.live", "career.import_file", "career.import_in_place", "career.humans", "career.looks", "race.rules", "career.flow", "race.read", "race.control", "race.puppet", "track.slots", "track.ai_base", "career.guard", "track.guard", "heap.guard", "sql.guard", "track.entry", "track.fallback", "career.advance_lock", "string.guard", "career.season_rollover", "career.board_objectives"],
         live_weekends: true,
     },
     KnownBuild {
@@ -31,7 +31,7 @@ pub const BUILDS: &[KnownBuild] = &[
         size: 553445376,
         pe_timestamp: 1739474423,
         image_size: 561684480,
-        capabilities: &["game", "career.live", "career.import_file", "career.import_in_place", "career.humans", "career.looks", "race.rules", "career.flow", "race.read", "race.control", "race.puppet", "track.slots", "track.ai_base", "career.guard", "track.guard", "heap.guard", "sql.guard", "track.entry", "track.fallback", "career.advance_lock", "string.guard", "career.season_rollover"],
+        capabilities: &["game", "career.live", "career.import_file", "career.import_in_place", "career.humans", "career.looks", "race.rules", "career.flow", "race.read", "race.control", "race.puppet", "track.slots", "track.ai_base", "career.guard", "track.guard", "heap.guard", "sql.guard", "track.entry", "track.fallback", "career.advance_lock", "string.guard", "career.season_rollover", "career.board_objectives"],
         live_weekends: true,
     },
 ];

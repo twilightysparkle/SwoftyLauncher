@@ -49,6 +49,7 @@ class Build:
         self.tracks = [{'code': 'testring', 'addon': 'mod.testring'}]
         self.recorded = []
         self.slot = False
+        self.slot_drop = None
 
     def db(self):
         rows = {
@@ -81,7 +82,10 @@ class Build:
         if self.slot:
             picture = {UI + 'picture.tif': b'picture'}
             erp(os.path.join(self.game, SLOT), picture)
-            erp(os.path.join(self.overlay, SLOT), {**picture, **self.package})
+            content = {**picture, **self.package}
+            if self.slot_drop:
+                content.pop(self.slot_drop, None)
+            erp(os.path.join(self.overlay, SLOT), content)
             replace[SLOT], add = os.path.join(self.overlay, SLOT), {}
         write_json(os.path.join(self.overlay, 'plan.json'), {
             'tracks': self.tracks, 'recorded': self.recorded, 'replace': replace, 'add': add,
@@ -119,6 +123,15 @@ class MapCheck(unittest.TestCase):
         fails, out = self.build.check()
         self.assertEqual(fails, [], out)
         self.assertIn("testring -> ['invitational_image_2']", out)
+
+    def test_a_slot_archive_missing_a_package_resource_is_named(self):
+        self.build.slot = True
+        self.build.world_group = 'asset_groups/events/invitational_image_2.assetgroup'
+        self.build.slot_drop = AI_LINES
+        fails, out = self.build.check()
+        self.assertEqual(len(fails), 1, out)
+        self.assertIn('holds all 2 testring resources', fails[0])
+        self.assertIn('failures 1', out)
 
     def test_a_screen_the_menus_leave_alone_may_not_change(self):
         self.build.menu[UI + 'screens/other.ui'] = b'changed'

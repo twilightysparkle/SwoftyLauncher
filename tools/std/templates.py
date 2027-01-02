@@ -55,9 +55,16 @@ def main(argv=None):
                 failed.append(rel)
         files = [str(f) for f in data_files(addon)]
         try:
-            addon_id = V.S.load(addon / "swofty.json").get("id")
-        except (V.S.JsonError, AttributeError):
-            addon_id = None
+            manifest = V.S.load(addon / "swofty.json")
+        except V.S.JsonError as e:
+            print(f"FAIL  {rel}: swofty.json is not JSON: {e}")
+            failed.append(rel)
+            continue
+        if not isinstance(manifest, dict):
+            print(f"FAIL  {rel}: swofty.json is not an object")
+            failed.append(rel)
+            continue
+        addon_id = manifest.get("id")
         extra = ["--addon", addon_id] if isinstance(addon_id, str) else []
         if files and V.main(["--repo", str(repo), "--registries", args.registries, "--data", *extra, *files]) != 0:
             failed.append(rel)

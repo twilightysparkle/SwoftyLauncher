@@ -226,10 +226,12 @@ class Props:
         if k == 'Array':
             return [self.value(r, t[1]) for _ in range(r.u('i'))]
         if k == 'Set':
-            r.u('i')
+            for _ in range(r.u('i')):
+                self.value(r, t[1])
             return [self.value(r, t[1]) for _ in range(r.u('i'))]
         if k == 'Map':
-            r.u('i')
+            for _ in range(r.u('i')):
+                self.value(r, t[1])
             return [(self.value(r, t[1]), self.value(r, t[2])) for _ in range(r.u('i'))]
         if k == 'Struct':
             return self.struct(r, t[1])

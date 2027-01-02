@@ -284,6 +284,18 @@ void career_saves_season_reported(const std::string &career, int index, int year
 int career_saves_season_year(const std::string &career, int index);
 // Which year season `index` of the loaded career was (career/snapshots/clock.hpp); 0 when that isn't certain.
 int career_season_year(int index);
+// A past season's team name, with the year it was taken from and whether that year was worked out from the
+// career's clock rather than recorded.
+struct PastTeamName {
+    std::string name;
+    int year = 0;
+    bool worked_out = false;
+};
+// What the team of `team_key` was called in season `season` of the loaded career, which is in season `current`.
+// The name is empty when that isn't known.
+PastTeamName career_past_team_name(uint32_t season, uint32_t current, uint32_t team_key);
+// The team stat id of each career slot of a data group (career::set_slots); empty when none was set.
+std::vector<uint32_t> career_slot_teams(const std::string &data_group);
 std::string career_saves_id_for_slot(const std::string &key);
 std::string career_saves_content_for_slot(const std::string &key);
 std::string career_saves_slot_key(uint64_t slot_id, bool my_team);
@@ -308,6 +320,8 @@ bool test_run_live();
 void snapshots_start(bool splice_live);
 // career::report_season from caller (an addon id): SWOFTY_ASSET_OK, _LATE, _INVALID or SWOFTY_REFUSED.
 int snapshots_report_season(const std::string &caller, int year, int season_index);
+// How the loaded career's years run, from the addon that owns its data group (SwoftyCareerOps set_career_clock).
+int snapshots_set_career_clock(const std::string &caller, int start_year, bool single_season);
 // The loaded career's id as the career snapshots know it (empty with none loaded); safe from any thread.
 std::string snapshots_career_now();
 // A data-only career's season start: sets the drivers' ratings from the career.driver_ratings records of the season of
@@ -318,6 +332,7 @@ int career_apply_data_ratings(const std::string &data_group, int year);
 // each driver's best N results; 0 counts every result.
 int standings_drop_set(const std::string &data_group, uint32_t best);
 void standings_rules_setup();
+void season_names_setup();
 // Every flow frame, one load while no rebuild is owed: has the game rebuild a career's standings once when it built them
 // before the season's points were in. True when it did. standings_recount_unloaded allows the next career its own.
 bool standings_recount_frame();
@@ -390,6 +405,11 @@ void weekend_exit_flow(uint32_t to, const char *name);
 void session_load_without_weekend(const std::string &mode);
 void hub_calendar_added(void *calendar, const void *activity, uint32_t day);
 void load_stall_flow(uint32_t hash, uint32_t to, const char *name);
+// The race finish and start stall lines (finish_stall.cpp): whether the flag is out, every flow change with its state
+// object, and a poll from the load-stall watchdog.
+void finish_stall_flag(bool out);
+void finish_stall_flow(uint32_t hash, uint32_t to, const char *name, uintptr_t object);
+void finish_stall_poll(bool loading);
 void session_job_probe_flow(uint32_t to, const char *name);
 // The tyre effect list guard (tyre_vfx_guard.cpp), run from the entry probe's hook. tyre_vfx_entry gives the address to
 // continue at when the call is to be skipped, else 0.

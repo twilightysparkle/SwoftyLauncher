@@ -147,6 +147,21 @@ fn save_folders(game_dir: &Path, legendary: &[PathBuf]) -> Vec<PathBuf> {
     saved.into_iter().map(|p| p.join("SaveGames")).collect()
 }
 
+/// Makes ready what the repairs need and only a build of the add-ons has, ahead of Play's own build.
+fn prepare_careers(root: &Path, game_dir: &Path, folders: &[PathBuf]) -> Vec<String> {
+    if saves::game_running() {
+        return Vec::new();
+    }
+    let stock = build::stock::Paks::new(game_dir);
+    seasons::advance::prepare_game_season(root, folders, &stock, &|| {
+        if addons::Store::new(root).vanilla_active() {
+            return Ok(());
+        }
+        let _held = play::applying();
+        build::run(root, game_dir).map(drop)
+    })
+}
+
 /// The repairs before a start, in every one of `folders`.
 fn fix_careers(root: &Path, folders: &[PathBuf], running: &dyn Fn() -> bool) -> crate::games::CareerFix {
     let mut fix = crate::games::CareerFix::default();
@@ -277,17 +292,19 @@ impl Launch for Play {
         let folders = save_folders(game_dir, &super::heroic::installed_files());
         let ours = applied::Applied::read(&addons::Store::new(root));
         let warning = applied::database_override_note(&applied::players_paks(game_dir, ours.as_ref()));
-        crate::games::CareerFix {
-            warning,
-            ..fix_careers(root, &folders, &saves::game_running)
-        }
+        let mut log = prepare_careers(root, game_dir, &folders);
+        let mut fix = fix_careers(root, &folders, &saves::game_running);
+        log.append(&mut fix.log);
+        crate::games::CareerFix { warning, log, ..fix }
     }
 
     fn fix_placed_career(&self, root: &Path, game_dir: &Path) -> crate::games::CareerFix {
         let Some(folder) = saves::folder_for(Some(game_dir)) else {
             return crate::games::CareerFix::default();
         };
-        let (repaired, tutorial, mut log) = seasons::start::repair_slots(root, &folder, &saves::game_running);
+        let mut log = prepare_careers(root, game_dir, std::slice::from_ref(&folder));
+        let (repaired, tutorial, repairs) = seasons::start::repair_slots(root, &folder, &saves::game_running);
+        log.extend(repairs);
         log.extend(multiplayer::room_save::again("after the launcher's own check"));
         crate::games::CareerFix {
             repaired,

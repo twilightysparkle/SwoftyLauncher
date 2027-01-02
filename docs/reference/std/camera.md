@@ -52,6 +52,56 @@ SWOFTY_SITE(site_Render_MainViewParamsCall, swofty::Context &c)
 
 Either one changes where the callee is called from: a site runs the call from the hook's copy of it, and a redirect from your handler. A hook on the callee that tells this call apart by its return address can then stop matching. Comparing the callee's first argument with the `rcx` a site saw does not depend on the return address.
 
+## Camera descriptions
+
+`swofty/camera.hpp` reads and writes the game's cameras for you, so an add-on needs no registers and no offsets. It needs launcher 1.13.107 or later.
+
+A view has three cameras that matter at the per-view call: `camera%u_pr`, which the call is about to fill, and `camera%u` and `camera%u_nj`, which the updater filled before it. What `_nj` and `_pr` stand for is not known. `view_cameras` finds them from the site's context:
+
+```cpp
+#include <swofty/camera.hpp>
+
+static thread_local swofty::camera::ViewCameras current;
+
+SWOFTY_SITE(site_Render_MainViewParamsCall, swofty::Context &c)
+{
+    if (!swofty::camera::view_cameras(c, current))
+        current = {};
+}
+
+SWOFTY_WRAP(Render_SceneView_BuildViewParams, uintptr_t, void *view_object, void *description, uintptr_t a, uintptr_t b)
+{
+    swofty::camera::Camera camera;
+    if (view_object && view_object == current.view_object && swofty::camera::read(description, camera))
+    {
+        camera.camera_to_world[13] += 0.1f;
+        // change world_to_view to match
+        swofty::camera::write(description, camera);
+    }
+    return orig(view_object, description, a, b);
+}
+```
+
+| `ViewCameras` | Meaning |
+|---|---|
+| `view` | 0 or 1 |
+| `view_object` | `camera%u_pr`, the object the call fills |
+| `camera` | the description of `camera%u` |
+| `camera_nj` | the description of `camera%u_nj` |
+
+`description` can be `camera` itself, so compare them before you change both.
+
+| `Camera` | Meaning |
+|---|---|
+| `near_plane`, `far_plane` | the clip distances; `write` leaves them |
+| `projection` | 4x4, row major, row vectors; [0] and [5] scale x and y, [11] is 0 for an orthographic camera |
+| `world_to_view` | the inverse of `camera_to_world` |
+| `camera_to_world` | the camera's axes, with its position in [12] to [14] |
+
+Without a headset the callee copies the three matrices of the description you pass on into the object it fills. What it does with them with a headset is not described here. `camera` and `camera_nj` are already built, and a change to them stays until the game fills them again.
+
+All three functions return false on a core without the export, on a game build other than Steam 1.0.141 and 1.0.145 (the EA App build has not been checked), and for memory that is not there.
+
 ## When a binding is missing
 
 A wrap or a site needs its binding to resolve, and so does an address taken through `swofty::game`. When one does not, as can happen on a build the binding was not checked on, swofty_core drops the add-on and installs none of its hooks. A mixin has no optional flag. An add-on that has to keep working without a binding writes its own `SwoftyAddonInit` and passes that [record](/reference/addons/hooking#the-swoftymixin-record) to `register_mixins` only when `api->resolve` of its name is not 0.

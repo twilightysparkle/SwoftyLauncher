@@ -118,9 +118,10 @@ class AISpline:
             if r.get('type') != typ:
                 continue
             a, b = int(r['from_link']), int(r['to_link'])
-            for i in range(a, b + 1):
-                g = int(links[i]['to_gate']) if i in links else None
-                if g is not None and (not out or out[-1] != g):
+            gates = [int(links[a]['from_gate'])] if a in links else []
+            gates += [int(links[i]['to_gate']) for i in range(a, b + 1) if i in links]
+            for g in gates:
+                if not out or out[-1] != g:
                     out.append(g)
         return out
 

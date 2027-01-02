@@ -218,6 +218,14 @@
 [log career/scene_head_guard.cpp]
 [career] scene key %s skipped: the career event has no world%s
 
+[log career/season_names.cpp]
+[career] season names: season %u's rows show %s (%d, year %s)
+%s
+[career] season names off: this build does not resolve the view model's text
+[career] season names: not hooked: %s%s
+[career] season names: the hook failed
+[career] season names armed: an earlier season's results rows show its year's team names
+
 [log career/sequencer_records_guard.cpp]
 [career] events sequencer: the session's event record collects no matching record of the career event table (its track or calendar entry is missing); the team mate asset groups are left out
 [career] events sequencer: %s is not in the entrants system (%s); its driver morph assets are left out

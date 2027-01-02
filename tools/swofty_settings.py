@@ -447,8 +447,12 @@ def clip(s, n=255):
     return s.encode('utf-8')[:n].decode('utf-8', 'ignore')
 
 
+def addons(st):
+    return st.get('addons', st.get('mods', []))
+
+
 def all_options(st):
-    return [(i, m, o) for i, m in enumerate(st['mods']) for o in m.get('options', [])]
+    return [(i, m, o) for i, m in enumerate(addons(st)) for o in m.get('options', [])]
 
 
 def option_desc(o):
@@ -514,7 +518,7 @@ def build_screen_literal(fe_home, templates, st, target=SCREEN):
         focusable.append(names[cur])
 
     k = 0
-    for i, m in enumerate(st['mods']):
+    for i, m in enumerate(addons(st)):
         rows.append(header_tile(head_t, f'm{i}_header', clip(f"{m['name']} {m['version']}".upper())))
         desc = clip(m.get('description', ''))
         if m['locked']:

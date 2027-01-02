@@ -406,8 +406,8 @@ static void database()
     expect(patterns >= 79 && pending >= 1, "the database has the RE lane's rows and the core's pending ones");
     expect(known_build("1198feb7b1f39653fe51f04c9b0acb4d125a67d0e8ba6bda1fa353b3368ab356") != nullptr,
            "the RE lane's build file is the known build");
-    expect(capability_defs().size() == 42,
-           "forty-two capabilities, with race.control.release_cards, race.rules.ers_limit, career.import_file, "
+    expect(capability_defs().size() == 43,
+           "forty-three capabilities, with race.control.release_cards, race.rules.ers_limit, career.import_file, "
            "career.import_in_place, race.control.no_pause, "
            "race.control.practice_drivers, race.control.line_up, race.control.session_setup, "
            "race.control.start_tyres, race.control.practice_setups, race.puppet.writes, "
@@ -417,7 +417,8 @@ static void database()
            "career.humans, "
            "career.looks, career.guard, track.slots, "
            "track.ai_base, track.guard, heap.guard, sql.guard, track.entry, track.fallback, "
-           "career.advance_lock, career.flow.after_save, string.guard and career.season_rollover");
+           "career.advance_lock, career.flow.after_save, string.guard, career.season_rollover and "
+           "career.board_objectives");
     auto t = table();
     expect(t.status("game").ok() && t.status("career.live").ok() && t.status("race.read").ok() && t.status("race.control").ok() &&
                t.status("race.puppet").ok() && t.status("career.flow").ok() && t.status("career.humans").ok(),
@@ -771,9 +772,9 @@ static void hooks()
         l.start(&p, rows, t, nullptr, [](const std::string &) {});
         bool none = true;
         for (const auto &[n, s] : t.all())
-            none = none &&
-                   (!s.ok() || n == "track.guard" || n == "heap.guard" || n == "sql.guard" || n == "track.entry" ||
-                    n == "track.fallback" || n == "career.advance_lock" || n == "string.guard" || n == "career.season_rollover");
+            none = none && (!s.ok() || n == "track.guard" || n == "heap.guard" || n == "sql.guard" || n == "track.entry" ||
+                            n == "track.fallback" || n == "career.advance_lock" || n == "string.guard" ||
+                            n == "career.season_rollover" || n == "career.board_objectives");
         expect(none && t.status("track.guard").ok() && !game_queue().available(),
                "without the engine tick nothing runs but the guard, which needs none");
     }
@@ -3167,6 +3168,65 @@ static void season_rollover()
     lines.clear();
     other.start(&broken, rows, u, nullptr, [&](const std::string &s) { lines.push_back(s); });
     expect(!u.status("career.season_rollover").ok() && !lines.empty(), "a hook that does not go in is said and turns it off");
+}
+
+static void board_objectives()
+{
+    using namespace f1m;
+    auto rows = all_rows();
+    expect(standalone("career.board_objectives") && !file_guard("career.board_objectives") &&
+               capability_def("career.board_objectives") &&
+               capability_def("career.board_objectives")->rows ==
+                   std::vector<std::string>{"career.board_objectives.long_term", "career.board_objectives.long_term_make",
+                                            "career.board_objectives.season", "career.board_objectives.season_make"},
+           "career.board_objectives needs its own four rows, none of the season change's");
+    static constexpr uintptr_t DBM = 0x7000;
+    Fake p;
+    uintptr_t dbm = DBM;
+    struct {
+        uintptr_t holder;
+        int64_t season;
+        uint8_t flag;
+    } closure{};
+    int64_t team = 32;
+    p.allow(&dbm, sizeof dbm);
+    p.allow(&closure, sizeof closure);
+    p.allow(&team, sizeof team);
+    Live l;
+    auto t = table(arm_of({"career.board_objectives"}));
+    std::vector<std::string> lines;
+    l.start(&p, rows, t, nullptr, [&](const std::string &s) { lines.push_back(s); });
+    expect(t.status("career.board_objectives").ok() && p.hooks.size() == 2 && p.hooked(Hook::board_long_term) &&
+               p.hooked(Hook::board_season),
+           "armed alone, the two objective generators are hooked and nothing else");
+    Preseason run{DBM, true};
+    BoardObjective out;
+    auto ask = [&](int64_t season, bool season_objective) {
+        closure = {reinterpret_cast<uintptr_t>(&dbm), season, 1};
+        out = {};
+        lines.clear();
+        return l.on_board_objective(run, reinterpret_cast<uintptr_t>(&closure), reinterpret_cast<uintptr_t>(&team),
+                                    season_objective, out);
+    };
+    expect(ask(2024, false) && out.make == at(rows, "career.board_objectives.long_term_make") && out.dbm == DBM &&
+               out.season == 2024 && out.team == 32 && out.flag == 1 && lines.size() == 1 && has(lines[0], "long-term"),
+           "reaching 2024, team 32 gets its long-term objective from the game's generator");
+    expect(ask(2023, true) && out.make == at(rows, "career.board_objectives.season_make") && out.season == 2023 &&
+               lines.size() == 1 && has(lines[0], "season objective"),
+           "and its season objective, asked with the season before");
+    for (int64_t season : {2022, 2025}) {
+        expect(!ask(season, false) && !ask(season - 1, true) && lines.empty(),
+               "any other season is the game's own, so nothing is made twice");
+    }
+    team = 1;
+    expect(!ask(2024, false) && !ask(2023, true), "every other team is the game's own");
+    team = 32;
+    run.earlier = false;
+    expect(!ask(2024, false) && !ask(2023, true) && !out.make, "a career that began in 2024 is the game's own");
+    run = {DBM + 8, true};
+    expect(!ask(2024, false) && !ask(2023, true), "so is another database");
+    run = {};
+    expect(!ask(2024, false) && !ask(2023, true), "and any call outside the pre-season start");
 }
 
 static void track_fallback()
@@ -12477,11 +12537,12 @@ static std::vector<std::function<void()>> sections()
             for (void (*section)(const Layout &, const Layout &) :
                  {whole_session, practice_knowledge, driver_feedback, race_events, race_laps, stint_history})
                 add([=] { section(host, guest); });
-    for (void (*section)() : {battery_log,    career,      career_file,  autosave_copy,   career_backups,    autosave_hold,
-                              reflection,     game_state,  radio,        guest_orders,    car_setups,        drivers,
-                              race_incidents, flow,        blockers,     ai_base,         track_guard,       heap_guard,
-                              sql_guard,      track_entry, string_guard, advance_lock,    season_rollover,   track_fallback,
-                              humans,         humans_list, humans_day,   humans_handback, base64_round_trip, render_data})
+    for (void (*section)() : {battery_log,    career,      career_file,  autosave_copy, career_backups,  autosave_hold,
+                              reflection,     game_state,  radio,        guest_orders,  car_setups,      drivers,
+                              race_incidents, flow,        blockers,     ai_base,       track_guard,     heap_guard,
+                              sql_guard,      track_entry, string_guard, advance_lock,  season_rollover, board_objectives,
+                              track_fallback, humans,      humans_list,  humans_day,    humans_handback, base64_round_trip,
+                              render_data})
         add(section);
     return all;
 }

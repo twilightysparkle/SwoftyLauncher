@@ -57,6 +57,10 @@ static const SwoftyF1mSectionMap SWOFTY_F1M_B0_SECTIONS[] = {
 static const SwoftyF1mRowOverride SWOFTY_F1M_B0_OVERRIDES[] = {
     {{"track.slots.enum_params", "data", NULL, NULL, 0, 0, 0, 0, "10 42 F0 41 01 00 00 00 00 00 00 00 00 00 00 00", 0}, 122669752u},
     {{"track.guard.circuit_info", "mid", ".udata", "0F B6 9F 10 01 00 00 E8 ?? ?? ?? ?? 44 8B C3", 0, 0, 0, 0, "0F B6 9F 10 01 00 00", 0}, 0u},
+    {{"career.board_objectives.long_term", "func_start", ".udata", "48 81 79 08 E8 07 00 00 48 8B C1 4C 8B 0A 75 ?? 49 83 F9 20 74 ?? 48 8B 09 44 0F B6 40 10 48 8B 50 08 48 8B 09 E9 ?? ?? ?? ??", 0, 0, 0, 0, NULL, 0}, 0u},
+    {{"career.board_objectives.long_term_make", "func_start", ".udata", "48 81 79 08 E8 07 00 00 48 8B C1 4C 8B 0A 75 ?? 49 83 F9 20 74 ?? 48 8B 09 44 0F B6 40 10 48 8B 50 08 48 8B 09 E9 ?? ?? ?? ??", 2, 37, 5, 0, NULL, 0}, 0u},
+    {{"career.board_objectives.season", "func_start", ".xtext", "8B 05 ?? ?? ?? ?? 35 D4 8F B0 00 48 39 41 08 48 89 C8 4C 8B 0A 75 ?? 49 83 F9 20 74 ?? 48 8B 09 44 0F B6 40 10 48 8B 50 08 48 8B 09 E9 ?? ?? ?? ??", 0, 0, 0, 0, NULL, 0}, 0u},
+    {{"career.board_objectives.season_make", "func_start", ".xtext", "8B 05 ?? ?? ?? ?? 35 D4 8F B0 00 48 39 41 08 48 89 C8 4C 8B 0A 75 ?? 49 83 F9 20 74 ?? 48 8B 09 44 0F B6 40 10 48 8B 50 08 48 8B 09 E9 ?? ?? ?? ??", 2, 44, 5, 0, NULL, 0}, 0u},
 };
 static const SwoftyF1mRowMiss SWOFTY_F1M_B0_MISSES[] = {
     {"ue.ism.render_data_table", "not looked for on this Epic build: no exe of it here"},
@@ -219,7 +223,7 @@ static const SwoftyF1mRowMiss SWOFTY_F1M_B2_MISSES[] = {
 };
 
 static const SwoftyF1mKnownBuild SWOFTY_F1M_KNOWN_BUILDS[] = {
-    {"e1bee7f15ce20895ef060ea8b3646d68981f832ad33b80b45a30924f332e38c1", "Epic 1.10.0", SWOFTY_F1M_B0_SECTIONS, 2, SWOFTY_F1M_B0_OVERRIDES, 2, SWOFTY_F1M_B0_MISSES, 113, 0u, 1732564587u},
+    {"e1bee7f15ce20895ef060ea8b3646d68981f832ad33b80b45a30924f332e38c1", "Epic 1.10.0", SWOFTY_F1M_B0_SECTIONS, 2, SWOFTY_F1M_B0_OVERRIDES, 6, SWOFTY_F1M_B0_MISSES, 113, 0u, 1732564587u},
     {"e3dd88bd39aaca8a54edf2c082cf617dee889e7cfa2c7379dd708da2a9c341f7", "Epic 1.11.0", SWOFTY_F1M_B1_SECTIONS, 2, SWOFTY_F1M_B1_OVERRIDES, 24, SWOFTY_F1M_B1_MISSES, 0, 0u, 1739472822u},
     {"1198feb7b1f39653fe51f04c9b0acb4d125a67d0e8ba6bda1fa353b3368ab356", "Steam 1.11.0", SWOFTY_F1M_B2_SECTIONS, 0, SWOFTY_F1M_B2_OVERRIDES, 0, SWOFTY_F1M_B2_MISSES, 0, 561684480u, 1739474423u},
 };
@@ -450,6 +454,10 @@ static const SwoftyF1mSiteRow SWOFTY_F1M_SITE_ROWS[] = {
     {"career.season_rollover.current_season", "func_start", ".udata", "C6 45 D0 0B E8 ?? ?? ?? ?? 48 8B 54 24 38 48 8D 4C 24 48 E8 ?? ?? ?? ?? 48 81 7C 24 48 E8 07 00 00", 2, 19, 5, 0, NULL, 0},
     {"career.season_rollover.sponsor_reset", "func_start", ".udata", "48 81 7C 24 48 E8 07 00 00 48 8B 4C 24 38 0F 94 C2 E8 ?? ?? ?? ?? E9", 2, 17, 5, 0, NULL, 0},
     {"career.season_rollover.sponsor_reset_quiet", "func_start", ".udata", "48 81 7C 24 48 E8 07 00 00 48 8B 4C 24 38 0F 94 C2 E8 ?? ?? ?? ?? 4D 3B EC 75", 2, 17, 5, 0, NULL, 0},
+    {"career.board_objectives.long_term", "func_start", ".udata", "48 83 EC 38 48 81 79 08 E8 07 00 00 4C 8B D1 4C 8B 0A 75 ?? 49 83 F9 20 74 ?? 48 8B 41 18 48 8B 09 45 0F B6 42 10 49 8B 52 08 0F B6 00 48 8B 09 88 44 24 20 E8 ?? ?? ?? ??", 0, 0, 0, 0, NULL, 0},
+    {"career.board_objectives.long_term_make", "func_start", ".udata", "48 83 EC 38 48 81 79 08 E8 07 00 00 4C 8B D1 4C 8B 0A 75 ?? 49 83 F9 20 74 ?? 48 8B 41 18 48 8B 09 45 0F B6 42 10 49 8B 52 08 0F B6 00 48 8B 09 88 44 24 20 E8 ?? ?? ?? ??", 2, 52, 5, 0, NULL, 0},
+    {"career.board_objectives.season", "func_start", ".xtext", "48 83 EC 38 48 81 79 08 E7 07 00 00 49 89 CA 4C 8B 0A 75 ?? 49 83 F9 20 74 ?? 48 8B 41 18 ?? ?? ?? ?? ?? ?? 48 8B 09 45 0F B6 42 10 49 8B 52 08 0F B6 00 48 8B 09 88 44 24 20 E8 ?? ?? ?? ??", 0, 0, 0, 0, NULL, 0},
+    {"career.board_objectives.season_make", "func_start", ".xtext", "48 83 EC 38 48 81 79 08 E7 07 00 00 49 89 CA 4C 8B 0A 75 ?? 49 83 F9 20 74 ?? 48 8B 41 18 ?? ?? ?? ?? ?? ?? 48 8B 09 45 0F B6 42 10 49 8B 52 08 0F B6 00 48 8B 09 88 44 24 20 E8 ?? ?? ?? ??", 2, 58, 5, 0, NULL, 0},
     {"race.read.debug", "pending", NULL, NULL, 0, 0, 0, 0, NULL, 0},
     {"race.incidents", "pending", NULL, NULL, 0, 0, 0, 0, NULL, 0},
     {"race.cmd.args", "pending", NULL, NULL, 0, 0, 0, 0, NULL, 0},
@@ -501,6 +509,7 @@ static const SwoftyF1mCapRow SWOFTY_F1M_CAP_ROWS[] = {
     {"career.advance_lock", "-", "career.flow.can_advance_day,game.db.get_day,career.advance.player_team,career.advance.deadline_today,career.advance.lock_check,career.advance.lock_write,career.advance.day_body"},
     {"string.guard", "-", "string.guard.variant_fstring"},
     {"career.season_rollover", "-", "career.season_rollover.preseason,career.season_rollover.settings_call,career.season_rollover.current_season,career.season_rollover.sponsor_reset,career.season_rollover.sponsor_reset_quiet"},
+    {"career.board_objectives", "-", "career.board_objectives.long_term,career.board_objectives.long_term_make,career.board_objectives.season,career.board_objectives.season_make"},
 };
 
 static const SwoftyF1mMethodRow SWOFTY_F1M_METHOD_ROWS[] = {

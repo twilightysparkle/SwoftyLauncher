@@ -244,8 +244,12 @@ class Lock:
     def _dequeue(self):
         if self.entry is None:
             return
-        keep = [l for l in self._queued() if l != self.entry]
-        self.queue.write_text("".join(l + "\n" for l in keep))
+        lines = self._queued()
+        try:
+            lines.remove(self.entry)
+        except ValueError:
+            pass
+        self.queue.write_text("".join(l + "\n" for l in lines))
         self.entry = None
 
     def take(self):

@@ -682,6 +682,13 @@ fn an_added_track_gets_the_stock_ai_data_and_difficulties_of_a_seasons_own_ai_fo
     };
     let store = Store::new(root.join("data"));
     let ai = "eaid://environment_package/tracks/testring/ai";
+    let game_ai = "eaid://environment_package/tracks/silverstone/ai/f1_2025_vehicle_package";
+    for team in ["lotus", "mclaren"] {
+        let path = dir.join(crate::activation::place::stock_line_archive(team));
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let line = format!("{game_ai}/{team}/{team}.acpd");
+        std::fs::write(path, archive_of("WEP", &[&line], 0)).unwrap();
+    }
     let install = |id: &str, ops: &str, track: bool| {
         let src = root.join("src").join(id);
         std::fs::create_dir_all(src.join("track")).unwrap();
@@ -741,7 +748,14 @@ fn an_added_track_gets_the_stock_ai_data_and_difficulties_of_a_seasons_own_ai_fo
     ]
     .join(",");
     install("t.season", &ops, false);
-    install("mod.testring", r#"{"op":"track.add","source":"track"}"#, true);
+    let copy = format!(
+        r#"{{"op":"erp.copy-resource","from_erp":"{}","erp":"{}","resource":"{game_ai}/lotus/lotus.acpd",
+             "as":"{ai}/f1_2025_vehicle_package/lotus/lotus.acpd"}}"#,
+        crate::activation::place::stock_line_archive("lotus"),
+        crate::activation::place::track_file("testring"),
+    );
+    let track = format!(r#"{{"op":"track.add","source":"track"}},{copy}"#);
+    install("mod.testring", &track, true);
 
     let built = build(&store, "default", &game).unwrap();
     for line in [
@@ -771,7 +785,7 @@ fn an_added_track_gets_the_stock_ai_data_and_difficulties_of_a_seasons_own_ai_fo
         out.get_text(&difficulty(0, own, "time")).as_deref(),
         Some("95.5,94.5")
     );
-    let placed: Vec<String> = built
+    let placed: BTreeSet<String> = built
         .plan
         .data
         .values()
@@ -782,10 +796,19 @@ fn an_added_track_gets_the_stock_ai_data_and_difficulties_of_a_seasons_own_ai_fo
         .collect();
     assert_eq!(
         placed,
-        [
+        BTreeSet::from([
+            format!("{ai}/{own}/cater/cater.acpd"),
             format!("{ai}/{own}/cater/cater.vp_times"),
+            format!("{ai}/{own}/mclaren/mclaren.acpd"),
             format!("{ai}/{own}/mclaren/mclaren.vp_times"),
-        ]
+        ])
+    );
+    let fallback = "testring: it has no AI lines for f1_2025_vehicle_package/mclaren; the game's silverstone \
+                    ones stand in";
+    assert!(
+        built.warnings.iter().any(|w| w == fallback),
+        "{:?}",
+        built.warnings
     );
     std::fs::remove_dir_all(&root).ok();
 }

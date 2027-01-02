@@ -316,6 +316,24 @@ impl<'a> Planner<'a> {
         })
     }
 
+    /// The `erp.copy-resource` ops planned so far that read a game archive, each with that archive, the resource and
+    /// the name it gets.
+    pub fn game_copies(&self) -> impl Iterator<Item = (&str, &str, &str)> {
+        self.erp.iter().filter_map(|op| match &op.op {
+            AssetOp::Erp(ErpOp::CopyResource {
+                from_erp: Some(from_erp),
+                resource,
+                rename,
+                ..
+            }) => Some((
+                from_erp.as_str(),
+                resource.as_str(),
+                rename.as_deref().unwrap_or(resource),
+            )),
+            _ => None,
+        })
+    }
+
     pub fn retarget_groups(&mut self, from: &str, to: &str) {
         for op in &mut self.planned.runtime {
             if let AssetOp::Group(GroupOp::Register { erp: Some(erp), .. }) = &mut op.op

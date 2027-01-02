@@ -1508,8 +1508,15 @@ typedef struct SwoftyServices {
    A round's points add up its sessions' points; its finishes are the driver's result in each of its results
    sessions, with the game's status (points score at 0 and 1). Call it on the flow thread; SWOFTY_ASSET_LATE
    when no career is loaded (also while it is busy), SWOFTY_ASSET_UNAVAILABLE on a build the read is not proven
-   on, SWOFTY_TOO_SMALL with *len set to the size when cap is too small. */
-#define SWOFTY_CAREER_OPS_VERSION 8
+   on, SWOFTY_TOO_SMALL with *len set to the size when cap is too small.
+   Table version 9 adds set_career_clock: the addon that owns the active career's data group says how that
+   career's years run: it starts in start_year and each season is a year later, or, with
+   SWOFTY_CLOCK_SINGLE_SEASON, every season is start_year. The core uses it only to name the year of an earlier
+   season it has no report for; a reported year always counts over it. Call it when the career is loaded;
+   it is kept until the game closes. Any other caller gets SWOFTY_REFUSED; no career loaded, or off the flow
+   thread, SWOFTY_ASSET_LATE. */
+#define SWOFTY_CAREER_OPS_VERSION 9
+enum { SWOFTY_CLOCK_SINGLE_SEASON = 1 };
 enum { SWOFTY_REFUSED = 5 };
 enum { SWOFTY_NUMBER_SWAP = 1 };
 
@@ -1532,6 +1539,7 @@ typedef struct SwoftyCareerOps {
     int (*team_stat)(const char *team_ref, uint32_t *out);
     int (*set_dropped_scores)(const char *data_group, uint32_t best);
     int (*standings)(char *json, size_t cap, size_t *len);
+    int (*set_career_clock)(int32_t start_year, uint32_t flags);
 } SwoftyCareerOps;
 
 /* Career saves (standard library 1.7.0, experimental), from the core export SwoftyCoreCareerSaves; not a

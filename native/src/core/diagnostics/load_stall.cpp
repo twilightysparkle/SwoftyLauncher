@@ -385,6 +385,12 @@ DWORD WINAPI loop(void *)
         if (froze)
             runtime::stall_report(index, sf::kMaxReports, why, state);
         tell_frozen(d.report || front || late || froze);
+        bool loading;
+        {
+            std::lock_guard<std::mutex> g(lock);
+            loading = watch.in_loading_screen();
+        }
+        runtime::finish_stall_poll(loading);
     }
 }
 

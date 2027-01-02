@@ -72,8 +72,9 @@ def mapping_jumps(lap, pit):
     jumps = []
     for i in range(1, len(arcs)):
         step = (arcs[i] - arcs[i - 1]) % length
-        if SHORTCUT < step <= length / 2:
-            jumps.append((i, step / 100.0))
+        jump = min(step, length - step)
+        if jump > SHORTCUT:
+            jumps.append((i, jump / 100.0))
     return jumps
 
 

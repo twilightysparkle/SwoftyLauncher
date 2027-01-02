@@ -26,6 +26,44 @@
    "match": "0x142142a44",
    "target": "0x142142a44",
    "expect": "0F B6 9F 10 01 00 00"
+  },
+  "career.board_objectives.long_term": {
+   "section": ".udata",
+   "pattern": "48 81 79 08 E8 07 00 00 48 8B C1 4C 8B 0A 75 ?? 49 83 F9 20 74 ?? 48 8B 09 44 0F B6 40 10 48 8B 50 08 48 8B 09 E9 ?? ?? ?? ??",
+   "resolve": {
+    "kind": "addr"
+   },
+   "match": "0x141f2d500",
+   "target": "0x141f2d500"
+  },
+  "career.board_objectives.long_term_make": {
+   "section": ".udata",
+   "pattern": "48 81 79 08 E8 07 00 00 48 8B C1 4C 8B 0A 75 ?? 49 83 F9 20 74 ?? 48 8B 09 44 0F B6 40 10 48 8B 50 08 48 8B 09 E9 ?? ?? ?? ??",
+   "resolve": {
+    "kind": "rel32",
+    "insn": 37
+   },
+   "match": "0x141f2d500",
+   "target": "0x141f31930"
+  },
+  "career.board_objectives.season": {
+   "section": ".xtext",
+   "pattern": "8B 05 ?? ?? ?? ?? 35 D4 8F B0 00 48 39 41 08 48 89 C8 4C 8B 0A 75 ?? 49 83 F9 20 74 ?? 48 8B 09 44 0F B6 40 10 48 8B 50 08 48 8B 09 E9 ?? ?? ?? ??",
+   "resolve": {
+    "kind": "addr"
+   },
+   "match": "0x14fcc4b10",
+   "target": "0x14fcc4b10"
+  },
+  "career.board_objectives.season_make": {
+   "section": ".xtext",
+   "pattern": "8B 05 ?? ?? ?? ?? 35 D4 8F B0 00 48 39 41 08 48 89 C8 4C 8B 0A 75 ?? 49 83 F9 20 74 ?? 48 8B 09 44 0F B6 40 10 48 8B 50 08 48 8B 09 E9 ?? ?? ?? ??",
+   "resolve": {
+    "kind": "rel32",
+    "insn": 44
+   },
+   "match": "0x14fcc4b10",
+   "target": "0x141f31dc0"
   }
  },
  "hints": {
@@ -627,6 +665,7 @@
   "race.puppet.tyres": false,
   "race.puppet.stints": false,
   "race.puppet.restart_camera": false,
-  "career.season_rollover": true
+  "career.season_rollover": true,
+  "career.board_objectives": true
  }
 }

@@ -95,11 +95,11 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
         return { id: t.id, addon: t.addon, key: t.key, name: t.name, year: t.year, stock: !!t.stock, pending: current.pending };
     }
 
-    function set(id, pending, changed) {
+    function set(id, pending, changed, keep) {
         const type = find(id) || STOCK;
         const next = { type, pending: !!pending && !type.stock };
         typeUnknown = false;
-        if (next.pending || type.stock)
+        if (!keep && (next.pending || type.stock))
             loadedMarker = null;
         if (!changed && next.type === current.type && next.pending === current.pending)
             return;
@@ -190,8 +190,10 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
                 log.core.warn("career: the launcher gave no answer for " + path + " after " + LOOKUP_TRIES + " tries, so the career is taken as stock");
             const id = answer && typeof answer.career === "string" ? answer.career : "stock";
             const had = String(loadedMarker && loadedMarker.has);
-            loadedMarker = answer && find(id) && !find(id).stock ? { year: Number(answer.year) || 0, progressive: progressiveOf(answer), has: Array.isArray(answer.has) ? answer.has : [], moved: Array.isArray(answer.moved) ? answer.moved : [] } : null;
-            set(find(id) ? id : "stock", false, had !== String(loadedMarker && loadedMarker.has));
+            // A Progressive career keeps its marker even where its type is none of the list's, as in the game's own 2024.
+            const marked = (find(id) && !find(id).stock) || (id !== "stock" && progressiveOf(answer));
+            loadedMarker = answer && marked ? { year: Number(answer.year) || 0, progressive: progressiveOf(answer), has: Array.isArray(answer.has) ? answer.has : [], moved: Array.isArray(answer.moved) ? answer.moved : [] } : null;
+            set(find(id) ? id : "stock", false, had !== String(loadedMarker && loadedMarker.has), !!loadedMarker);
             typeUnknown = !answer;
         });
     }

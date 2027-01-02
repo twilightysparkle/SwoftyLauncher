@@ -783,8 +783,20 @@ fn saves_of_a_type_whose_addon_is_off_or_missing_warn_and_an_addon_lists_its_typ
     }
     assert!(career_type::careers_in(&root, None).unread);
 
+    let mut moved = super::read(&dir.join("a.sav")).unwrap();
+    career_type::stamp_save(
+        &mut moved,
+        &[
+            ("career", "swofty.f1m-seasons-2024/2024".into()),
+            ("addon", "swofty.f1m-seasons-2024".into()),
+        ],
+    )
+    .unwrap();
+    std::fs::write(dir.join("c.sav"), moved.to_bytes()).unwrap();
+
     std::fs::remove_dir_all(&addon).unwrap();
     let missing = career_type::careers_in(&root, Some(&dir));
+    assert_eq!(missing.warnings.len(), 1, "2024 is the game's own season");
     assert_eq!(
         (
             missing.warnings[0].installed,

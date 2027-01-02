@@ -97,7 +97,7 @@ bool cut(const f1m::Reentry &in, const char *hook) { return f1m::reentry_cut(in,
 
 safetyhook::InlineHook g_engine_tick, g_race_tick, g_sim_step, g_car_update, g_push, g_race_event, g_practice, g_grid,
     g_registrar, g_advance, g_day_end, g_can_advance, g_advance_days, g_stage, g_ai_setup, g_track_entry, g_track_fallback_data,
-    g_track_fallback_autogen, g_car_setup, g_string_guard, g_preseason;
+    g_track_fallback_autogen, g_car_setup, g_string_guard, g_preseason, g_board_long_term, g_board_season;
 std::vector<safetyhook::Allocation> g_relays;
 uintptr_t g_controller_leaf = 0, g_first_tyre = 0, g_practice_setup = 0, g_release_card = 0, g_ers_limit = 0, g_warned_limit = 0,
           g_team_filter = 0, g_team_build = 0, g_team_copy = 0, g_tryload = 0, g_preseason_settings = 0, g_preseason_sponsors = 0;
@@ -325,6 +325,23 @@ uintptr_t preseason_sponsors(uintptr_t dbm, uintptr_t flag)
         flag = 0;
     return reinterpret_cast<uintptr_t (*)(uintptr_t, uintptr_t)>(g_preseason_sponsors)(dbm, flag);
 }
+
+uintptr_t board_objective(safetyhook::InlineHook &game, bool season_objective, uintptr_t closure, uintptr_t team_row)
+{
+    f1m::BoardObjective o;
+    if (t_preseason.dbm && f1m::live().on_board_objective(t_preseason, closure, team_row, season_objective, o))
+        // The builds whose generator takes no last argument ignore it.
+        return reinterpret_cast<uintptr_t (*)(uintptr_t, int64_t, uintptr_t, int64_t, uintptr_t)>(o.make)(o.dbm, o.season, o.flag,
+                                                                                                          o.team, 0);
+    return game.call<uintptr_t>(closure, team_row);
+}
+
+uintptr_t board_long_term(uintptr_t closure, uintptr_t team_row)
+{
+    return board_objective(g_board_long_term, false, closure, team_row);
+}
+
+uintptr_t board_season(uintptr_t closure, uintptr_t team_row) { return board_objective(g_board_season, true, closure, team_row); }
 
 // GetTeamData's fill of the FTeamData (the out) from the team row and the season; skipped for a row the getter found no
 // team for, which leaves the FTeamData the game default-constructed just before.
@@ -695,6 +712,10 @@ public:
         case f1m::Hook::preseason_sponsors_quiet:
             g_preseason_sponsors = target;
             return redirect(at, 1, 5, reinterpret_cast<void *>(&preseason_sponsors));
+        case f1m::Hook::board_long_term:
+            return inline_hook(g_board_long_term, at, reinterpret_cast<void *>(&board_long_term));
+        case f1m::Hook::board_season:
+            return inline_hook(g_board_season, at, reinterpret_cast<void *>(&board_season));
         case f1m::Hook::controller_for:
             g_controller_leaf = target;
             return redirect(at, 1, 5, reinterpret_cast<void *>(&controller_for));

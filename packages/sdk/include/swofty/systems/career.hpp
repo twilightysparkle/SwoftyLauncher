@@ -776,6 +776,16 @@ inline Result report_season(int year, int season_index)
     return detail::ops_result(t->report_season(year, season_index));
 }
 
+// The career's owner: its years start at start_year, one a season, or with single_season stay at start_year.
+// unavailable on a core without the call (table version 9).
+inline Result set_career_clock(int start_year, bool single_season)
+{
+    auto t = detail::live_ops();
+    if (!t || t->version < 9 || !t->set_career_clock)
+        return Result::unavailable;
+    return detail::ops_result(t->set_career_clock(start_year, single_season ? SWOFTY_CLOCK_SINGLE_SEASON : 0u));
+}
+
 // Career saves (since 1.7.0, experimental). The core keeps an index of the careers it has seen, in the
 // launcher's data folder ($DATA/careers/index.json), and an addon's own data for each career beside it.
 // Every call reports unavailable on a core without the table (SwoftyCareerSaves, the core export

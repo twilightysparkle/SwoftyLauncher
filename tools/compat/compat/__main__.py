@@ -73,10 +73,13 @@ def _sets(args, entries, launcher):
     sets = []
 
     def make(name, roots):
+        roots = [e for e in roots if e.id not in excluded]
         notes, chosen = [], []
         for e in roots:
             deps, unresolved, outside = catalog.requirements(e, entries, launcher)
             for d in deps:
+                if d.id in excluded:
+                    continue
                 if d.label not in {c.label for c in chosen} and d.id not in {r.id for r in roots}:
                     chosen.append(d)
             for addon_id, req in unresolved:
@@ -381,8 +384,11 @@ def cmd_harness(args):
 
 def _harness_recompare(args, out, rep, work):
     allow = set(args.allow or [])
+    pick = set(args.set or [])
     results = []
     for index, r in enumerate(rep["results"]):
+        if pick and r["set"] not in pick:
+            continue
         result = {"set": r["set"], "addons": r.get("addons", []), "notes": []}
         results.append(result)
         base = work / f"s{index:04d}"
