@@ -154,6 +154,16 @@ impl<'a> ProfileOrder<'a> {
         out
     }
 
+    /// The declared conflicts alone, for a game whose build settles the load order itself.
+    pub fn conflicts_alone(&self) -> Diagnosis {
+        let mut problems = self.problems();
+        problems.retain(|p| p.kind == Kind::Conflict);
+        Diagnosis {
+            problems,
+            fix: FixState::Nothing,
+        }
+    }
+
     pub fn from_report(&self, report: &crate::profile::conflicts::Report) -> Vec<Problem> {
         let Self { profile, pinned, .. } = *self;
         let at: BTreeMap<&str, usize> = profile.enabled().enumerate().map(|(i, id)| (id, i)).collect();
@@ -796,6 +806,19 @@ mod tests {
             kinds(&profile(&["c.rival", "cs.base"])),
             [("c.rival".into(), "cs.base".into(), Kind::Conflict)]
         );
+    }
+
+    #[test]
+    fn conflicts_alone_leave_out_the_load_order() {
+        let p = profile(&["c.grid", "c.rival", "track.a", "cs.base"]);
+        let found = ProfileOrder::new(&p, &installed(), &is_pinned).conflicts_alone();
+        let pairs: Vec<(&str, &str)> = found
+            .problems
+            .iter()
+            .map(|x| (x.addon.as_str(), x.other.as_str()))
+            .collect();
+        assert_eq!(pairs, [("c.rival", "cs.base")]);
+        assert_eq!(found.fix, FixState::Nothing);
     }
 
     #[test]

@@ -1660,6 +1660,8 @@ inline constexpr site<"site_Game_CutScene_PartOptions_Return"> site_Game_CutScen
 inline constexpr site<"site_Game_CutScene_PartOptions_VehicleRead"> site_Game_CutScene_PartOptions_VehicleRead{}; // L2 experimental
 inline constexpr site<"site_Game_CutScene_SpawnDriverVehicle"> site_Game_CutScene_SpawnDriverVehicle{}; // L2 experimental
 inline constexpr site<"site_Game_CutsceneAt354530_TeamRecord"> site_Game_CutsceneAt354530_TeamRecord{}; // L2 experimental
+inline constexpr site<"site_Game_DecalRequest_CatalogueLookup"> site_Game_DecalRequest_CatalogueLookup{}; // L2 experimental
+inline constexpr site<"site_Game_DecalRequest_SetCheck"> site_Game_DecalRequest_SetCheck{}; // L2 experimental
 inline constexpr site<"site_Game_DriverGettingReady01_TeamRecord"> site_Game_DriverGettingReady01_TeamRecord{}; // L2 experimental
 inline constexpr site<"site_Game_DriverGettingWeighed01_TeamRecordA"> site_Game_DriverGettingWeighed01_TeamRecordA{}; // L2 experimental
 inline constexpr site<"site_Game_DriverGettingWeighed01_TeamRecordB"> site_Game_DriverGettingWeighed01_TeamRecordB{}; // L2 experimental

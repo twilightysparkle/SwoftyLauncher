@@ -325,6 +325,8 @@ impl Careers {
         let mut any = false;
         for career in held {
             career.room = None;
+            career.room_host = None;
+            career.room_held = false;
             any = true;
         }
         if any {
@@ -376,14 +378,37 @@ pub(crate) fn pickable(career: &Career) -> bool {
     career.room.is_none()
 }
 
-/// Why a career's Continue can't be pressed while a room has it open, and where the player goes on with it. Nothing
-/// for the room this launcher is in (`own`), whose card opens it.
-pub(crate) fn open_elsewhere(career: &Career, own: bool) -> Option<String> {
-    let code = career.room.as_deref().filter(|_| !own)?;
-    Some(trf!(
-        "This career is open in room {code}. Join that room to play on.",
-        code = code
-    ))
+/// A room that has a career open while this launcher isn't in it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Elsewhere {
+    pub(crate) code: String,
+    /// The player hosts it, so they go back to it as its host.
+    pub(crate) mine: bool,
+    /// It only waits for another player who lost the connection, and closes if they stay away.
+    pub(crate) held: bool,
+    /// What the career's card says of the room.
+    pub(crate) line: String,
+}
+
+/// The room to join for `career`, for the player with the user id `me`. Nothing for the room this launcher is in
+/// (`own`), whose card opens it. A server that doesn't say who hosts it leaves only its code.
+pub(crate) fn open_elsewhere(career: &Career, own: bool, me: Option<&str>) -> Option<Elsewhere> {
+    let code = career.room.clone().filter(|_| !own)?;
+    let host = career.room_host.as_ref();
+    let mine = host.is_some_and(|h| Some(h.user_id.as_str()) == me);
+    let held = career.room_held && !mine && host.is_some();
+    let line = match host {
+        None => trf!("Open in room {code}", code = code),
+        Some(_) if mine => trf!("Your room {code}", code = code),
+        Some(h) if held => trf!("{host} lost connection; the room frees up shortly", host = h.name),
+        Some(h) => trf!("In {host}'s room {code}", host = h.name, code = code),
+    };
+    Some(Elsewhere {
+        code,
+        mine,
+        held,
+        line,
+    })
 }
 
 /// What the Co-op page says in place of its careers with a session module from before career rooms: a headline and

@@ -176,11 +176,8 @@ impl Problem {
 /// A [`Problem`] for each pair of addons `on` of which one's `conflicts` names the other.
 fn conflicting(on: &[OnAddon]) -> Vec<Problem> {
     let mut pairs: Vec<(usize, usize)> = Vec::new();
-    if !crate::games::f1_manager_24::native::api_on() {
-        return Vec::new();
-    }
     for (i, a) in on.iter().enumerate() {
-        for c in a.declared().conflicts {
+        for c in a.conflicts() {
             for (j, o) in on.iter().enumerate() {
                 let pair = (i.min(j), i.max(j));
                 if i != j && glob_match(&c.id, &o.id) && !pairs.contains(&pair) {

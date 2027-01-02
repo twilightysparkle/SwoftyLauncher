@@ -2591,15 +2591,39 @@ mod career {
         let members = [("u1", "Ana"), ("u2", "Max")];
         let free = joined("4411", &members);
         assert!(pickable(&free));
-        assert_eq!(open_elsewhere(&free, false), None);
+        assert_eq!(open_elsewhere(&free, false, Some("u2")), None);
         let mut open = free;
         open.room = Some("F1-7KQ2MX".into());
         assert!(!pickable(&open));
+        let line = |c: &Career, me| open_elsewhere(c, false, me).unwrap().line;
         assert_eq!(
-            open_elsewhere(&open, false).as_deref(),
-            Some("This career is open in room F1-7KQ2MX. Join that room to play on.")
+            line(&open, Some("u2")),
+            "Open in room F1-7KQ2MX",
+            "an older server doesn't say who hosts it"
         );
-        assert_eq!(open_elsewhere(&open, true), None, "its card opens the room");
+        open.room_host = Some(open.members[0].clone());
+        let away = open_elsewhere(&open, false, Some("u2")).unwrap();
+        assert_eq!(
+            (away.code.as_str(), away.mine, away.held, away.line.as_str()),
+            ("F1-7KQ2MX", false, false, "In Ana's room F1-7KQ2MX")
+        );
+        let mine = open_elsewhere(&open, false, Some("u1")).unwrap();
+        assert_eq!((mine.mine, mine.line.as_str()), (true, "Your room F1-7KQ2MX"));
+        open.room_held = true;
+        assert_eq!(
+            line(&open, Some("u2")),
+            "Ana lost connection; the room frees up shortly"
+        );
+        assert_eq!(
+            line(&open, Some("u1")),
+            "Your room F1-7KQ2MX",
+            "the host isn't told that they are gone"
+        );
+        assert_eq!(
+            open_elsewhere(&open, true, Some("u2")),
+            None,
+            "its card opens the room"
+        );
     }
 
     #[test]

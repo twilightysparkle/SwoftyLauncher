@@ -357,6 +357,8 @@ bool learning(void *sc) { return swapchains.learning(sc); }
 
 HWND game_window() { return window_wait::window_handle.load(); }
 
+HANDLE window_wait_object() { return window_wait::waiting_on.load(); }
+
 bool thread_in_present(DWORD thread, uint64_t now, uint64_t &ms) { return window_wait::presents.inside(thread, now, ms); }
 
 bool thread_in_paint(DWORD thread, uint64_t now, uint64_t &ms) { return paints.inside(thread, now, ms); }

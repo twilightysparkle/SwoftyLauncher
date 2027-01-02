@@ -748,7 +748,7 @@ thread 8132, priority 8, cpu 1 ms, waiting in ZwWaitForSingleObject
   #2  00000001443d6628 rsp=0 F1_25.exe+0x43d6628 .tls$ fn base+0x43d5ac0+0xb68
 ";
 
-const OVERLAY_STALL: &str = "\
+pub(super) const OVERLAY_STALL: &str = "\
 == Load stall report 1 of at most 3
 the session froze: the game has drawn no frame for 6.1 s, 911.5 s after the session started running
 

@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::super::addons::{Store, startup_intro};
-use super::super::manifest::{Operations, check_declared, check_plugin_files};
+use super::super::manifest::{Operations, check_declared, check_plugin_files, plain_conflicts};
 use super::records::{CAREER_LOOKS, Dropped};
 use crate::Result;
 use crate::games::f1_manager_24::tracks::ids;
@@ -116,6 +116,13 @@ impl OnAddon {
     /// [`Declared`] as its `swofty.json` has it now.
     pub fn declared(&self) -> Declared {
         crate::read_json(&self.dir.join(crate::manifest::MANIFEST_FILE)).unwrap_or_default()
+    }
+
+    /// The addons its `swofty.json` says can't be on with it ([`plain_conflicts`]).
+    pub fn conflicts(&self) -> Vec<Conflict> {
+        let manifest: Value =
+            crate::read_json(&self.dir.join(crate::manifest::MANIFEST_FILE)).unwrap_or_default();
+        plain_conflicts(manifest.get("conflicts").cloned().unwrap_or_default())
     }
 
     /// Some set of this addon is mounted only for one career type's look.

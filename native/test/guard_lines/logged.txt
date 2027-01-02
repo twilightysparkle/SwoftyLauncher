@@ -661,6 +661,10 @@
 [session] decal material guard off: the decal service's material wait is not as it was proven to be on this build
 [session] decal material guard: a car with no body entry is left to the game (SWOFTY_DECAL_BODY_SKIP)
 
+[log session/decal_set_guard.cpp]
+[session] decal set guard: warning: car %u has a saved sticker of decal set %u, which is not in the database (is the addon that adds it off?); the car loads without it and the save is not changed%s
+[session] decal set guard off: the decal request's filter is not as it was proven to be on this build
+
 [log session/race_event_car_guard.cpp]
 [session] race control: skipped event type 0x%02x for vehicle 255, which is no car%s%s
 [session] race control: event type 0x%02x came with vehicle 255 (no car), value +0x24 %u; left to the game%s

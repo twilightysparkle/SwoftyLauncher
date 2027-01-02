@@ -11,7 +11,7 @@ use swofty_core::online::multiplayer::types::Career;
 use swofty_i18n::{tr, trf};
 
 use super::career::{Listing, Offer, Pick, career_title, open_elsewhere, outdated_lines, partner, pickable};
-use super::model::downloading;
+use super::model::{Start, downloading};
 use super::rooms::{list_loading, list_note};
 use crate::features::online::look::top_line;
 use crate::features::online::look::year_cover;
@@ -260,9 +260,9 @@ impl Shell {
     }
 
     /// Who a saved career is with: the partner's picture and name, which open their profile, or the plain title
-    /// while the list doesn't tell who the partner is. `dim` greys it for a career another room has open.
-    fn coop_title(&self, career: &Career, dim: bool, p: Palette, cx: &mut Context<Self>) -> AnyElement {
-        let colour = if dim { p.text_placeholder } else { p.text };
+    /// while the list doesn't tell who the partner is.
+    fn coop_title(&self, career: &Career, p: Palette, cx: &mut Context<Self>) -> AnyElement {
+        let colour = p.text;
         let Some(partner) = partner(career) else {
             return div()
                 .display_bold(22.)
@@ -288,7 +288,7 @@ impl Shell {
     /// A saved career as a card. The room server says which ones the player started, and only those have the
     /// buttons for its addons, its calendar and seats, and to delete it, which stands a row away from the others;
     /// it refuses anyone else whatever the launcher offers. One that a room has open can't be
-    /// continued in a second room, so its card is greyed with the room first in its line.
+    /// continued in a second room, so its card joins that room, or takes its host back into it.
     fn coop_row(
         &self,
         career: &Career,
@@ -347,14 +347,42 @@ impl Shell {
                     this.room_delete_career(ask.clone(), window, cx);
                 }))
         });
+        let me = self.account.session.as_ref().and_then(|s| s.id.as_deref());
+        let away = open_elsewhere(career, own, me);
         let play = if own {
             Btn::new(SharedString::from(format!("coop-open-{id}")), tr("Open room"), p)
                 .go()
                 .small()
                 .on_click(cx.listener(|this, _, _, cx| this.room_step_in(cx)))
+        } else if let Some(away) = &away {
+            let (code, mine) = (away.code.clone(), away.mine);
+            let joining = self.rooms.starting.as_deref() == Some(code.as_str());
+            Btn::new(
+                SharedString::from(format!("coop-join-{id}")),
+                if joining {
+                    tr("Starting\u{2026}")
+                } else if mine {
+                    tr("Rejoin")
+                } else {
+                    tr("Join room")
+                },
+                p,
+            )
+            .go()
+            .small()
+            .disabled(busy || elsewhere || careers.preparing.is_some())
+            .on_click(cx.listener(move |this, _, window, cx| {
+                let code = code.clone();
+                let start = if mine {
+                    Start::Return(code)
+                } else {
+                    Start::Join(code)
+                };
+                this.room_play(start, window, cx);
+            }))
         } else {
             let pick = Pick::Saved(id.to_owned());
-            let go = Btn::new(
+            Btn::new(
                 SharedString::from(format!("coop-continue-{id}")),
                 if starting {
                     tr("Starting\u{2026}")
@@ -368,11 +396,7 @@ impl Shell {
             .disabled(open || busy || elsewhere || careers.preparing.is_some())
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.coop_start(pick.clone(), window, cx);
-            }));
-            match open_elsewhere(career, own) {
-                Some(why) => go.tooltip(why),
-                None => go,
-            }
+            }))
         };
         let year = career
             .setup
@@ -399,15 +423,7 @@ impl Shell {
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(
-                    Icon::new(if open && !own {
-                        IconName::Lock
-                    } else {
-                        IconName::Trophy
-                    })
-                    .size(px(26.))
-                    .text_color(p.text_muted),
-                ),
+                .child(Icon::new(IconName::Trophy).size(px(26.)).text_color(p.text_muted)),
         };
         let stat = |value: String, label: &'static str| {
             v_flex()
@@ -425,9 +441,17 @@ impl Shell {
         } else {
             "\u{2014}".to_owned()
         };
-        let sub = match (&career.room, kind_line) {
-            (Some(code), Some(k)) => format!("{} \u{00b7} {k}", trf!("Open in room {code}", code = code)),
-            (Some(code), None) => trf!("Open in room {code}", code = code),
+        // A lost connection is the whole line, and wraps where it is too long for the card.
+        let held = away.as_ref().is_some_and(|a| a.held);
+        let room_line = away.map(|a| a.line).or_else(|| {
+            career
+                .room
+                .as_ref()
+                .map(|code| trf!("Open in room {code}", code = code))
+        });
+        let sub = match (room_line, kind_line.filter(|_| !held)) {
+            (Some(room), Some(k)) => format!("{room} \u{00b7} {k}"),
+            (Some(room), None) => room,
             (None, Some(k)) => k,
             (None, None) => String::new(),
         };
@@ -438,7 +462,6 @@ impl Shell {
             .rounded(px(12.))
             .bg(p.surface)
             .when(focused, |d| d.bg(p.selected))
-            .when(open && !own, |d| d.opacity(0.7))
             .child(cover)
             .child(
                 v_flex()
@@ -448,16 +471,13 @@ impl Shell {
                     .pl(px(14.))
                     .gap(px(8.))
                     .child(
-                        v_flex()
-                            .gap(px(1.))
-                            .child(self.coop_title(career, open && !own, p, cx))
-                            .child(
-                                div()
-                                    .text_size(font_px(13.))
-                                    .text_color(p.text_placeholder)
-                                    .truncate()
-                                    .child(sub),
-                            ),
+                        v_flex().gap(px(1.)).child(self.coop_title(career, p, cx)).child(
+                            div()
+                                .text_size(font_px(13.))
+                                .text_color(p.text_placeholder)
+                                .when(!held, |d| d.truncate())
+                                .child(sub),
+                        ),
                     )
                     .child(
                         h_flex()
@@ -546,22 +566,30 @@ mod tests {
             "Leave your room first, then join this one.",
             "A room is already opening. Wait a moment, then join again.",
             "Your last room is still closing. Try again in a moment.",
-            "This career is open in room {code}. Join that room to play on.",
         ]) {
             assert!(texts.iter().all(|t| !t.is_empty()), "{language}");
-            assert!(texts[3].contains("{code}"), "{language}");
         }
     }
 
     #[test]
     fn a_cards_buttons_fit_the_narrowest_window_in_every_language() {
         let room = room(MIN_WINDOW_WIDTH, PC_SCALE);
-        for (language, [addons, edit, delete, go]) in words(["Addons", "Edit career", "Delete", "Continue"]) {
+        let keys = [
+            "Addons",
+            "Edit career",
+            "Delete",
+            "Continue",
+            "Join room",
+            "Rejoin",
+        ];
+        for (language, [addons, edit, delete, go @ ..]) in words(keys) {
             let first = button(&addons, true, PC_TEXT) + BUTTON_GAP + button(&edit, true, PC_TEXT);
             assert!(first <= room, "{language}: {first} in {room}");
-            // Free room between them, so that Delete stands apart from Continue too.
-            let last = button(&delete, true, PC_TEXT) + 60. + button(&go, false, PC_TEXT);
-            assert!(last <= room, "{language}: {last} in {room}");
+            // Free room between them, so that Delete stands apart from the card's other button too.
+            for go in go {
+                let last = button(&delete, true, PC_TEXT) + 60. + button(&go, false, PC_TEXT);
+                assert!(last <= room, "{language}: {go} is {last} in {room}");
+            }
         }
     }
 
@@ -574,7 +602,15 @@ mod tests {
         };
         for (scale, text) in [(PC_SCALE, PC_TEXT), (TV_SCALE, 1.)] {
             let room = narrowest(scale);
-            for (language, texts) in words(["Addons", "Edit career", "Delete", "Continue", "Open room"]) {
+            for (language, texts) in words([
+                "Addons",
+                "Edit career",
+                "Delete",
+                "Continue",
+                "Open room",
+                "Join room",
+                "Rejoin",
+            ]) {
                 for label in texts {
                     let wide = button(&label, true, text);
                     assert!(wide <= room, "{language}: {label} is {wide} in {room}");

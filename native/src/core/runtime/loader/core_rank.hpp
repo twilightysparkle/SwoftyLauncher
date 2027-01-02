@@ -67,6 +67,7 @@ enum class CoreRank : uint8_t {
     race_event_car,
     contract_talks,
     decal_body,
+    decal_set,
     player_name,
     items,
     ui,

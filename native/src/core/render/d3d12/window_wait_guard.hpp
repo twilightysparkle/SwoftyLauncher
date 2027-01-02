@@ -25,6 +25,8 @@ std::atomic<DWORD> window_thread;
 std::atomic<HWND> window_handle;
 std::atomic<int> waits_helped;
 std::atomic<bool> look_again;
+// What the window's thread waits on without a time limit, for a load-stall report.
+std::atomic<HANDLE> waiting_on;
 
 // The game window's procedure from the first stuck Present on. It passes everything on, but what window_wait holds back
 // during a wait goes to the next procedure once the game's message loop runs again.
@@ -123,7 +125,10 @@ DWORD WINAPI wait_hook(HANDLE object, DWORD ms)
     if (ms != INFINITE || GetCurrentThreadId() != window_thread.load(std::memory_order_relaxed))
         return wait_original.load()(object, ms);
     WindowWait os{object};
-    return wait(os);
+    HANDLE outer = waiting_on.exchange(object, std::memory_order_relaxed);
+    DWORD result = wait(os);
+    waiting_on.store(outer, std::memory_order_relaxed);
+    return result;
 }
 
 // Where the game keeps WaitForSingleObject. The EA App exe names no kernel32 import: its packer fills the game's table

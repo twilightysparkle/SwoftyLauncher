@@ -174,8 +174,13 @@ pub struct Manifest {
         skip_serializing_if = "Operations::is_empty"
     )]
     pub operations: Operations,
-    /// The addons that must not be on with it, as F1 25's `conflicts` without `touches`.
-    #[serde(default, deserialize_with = "api_only", skip_serializing_if = "Vec::is_empty")]
+    /// The addons that must not be on with it, as F1 25's `conflicts` without `touches`. Read with the API off too
+    /// ([`plain_conflicts`]).
+    #[serde(
+        default,
+        deserialize_with = "conflicts",
+        skip_serializing_if = "Vec::is_empty"
+    )]
     pub conflicts: Vec<Conflict>,
     /// Addon ids or `*` patterns to build before it, as F1 25's `load_after`.
     #[serde(default, deserialize_with = "api_only", skip_serializing_if = "Vec::is_empty")]
@@ -209,6 +214,29 @@ where
         return Ok(T::default());
     }
     serde_json::from_value(value).map_err(serde::de::Error::custom)
+}
+
+/// The `conflicts` of a manifest. With the API on the field is read as it is, and [`check_declared`] refuses what it
+/// can't check. Without it, only [`plain_conflicts`] of it are kept and nothing is refused.
+fn conflicts<'de, D>(deserializer: D) -> std::result::Result<Vec<Conflict>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = Value::deserialize(deserializer)?;
+    match super::native::api_on() {
+        true => serde_json::from_value(value).map_err(serde::de::Error::custom),
+        false => Ok(plain_conflicts(value)),
+    }
+}
+
+/// The conflicts in `value` that name addons alone. Entries with `touches`, and a value that isn't a list of
+/// conflicts, give none.
+pub(crate) fn plain_conflicts(value: Value) -> Vec<Conflict> {
+    serde_json::from_value::<Vec<Conflict>>(value)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|c| c.touches.is_none())
+        .collect()
 }
 
 impl Manifest {
@@ -716,6 +744,16 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(unknown.contains("database"), "{unknown}");
+    }
+
+    #[test]
+    fn with_the_api_off_a_conflict_by_name_is_still_listed() {
+        let m = manifest(serde_json::json!({
+            "conflicts": [{ "id": "you.other-*" }, { "id": "*", "touches": "db:x" }]
+        }));
+        m.check().unwrap();
+        let ids: Vec<String> = m.listing().conflicts.into_iter().map(|c| c.id).collect();
+        assert_eq!(ids, ["you.other-*"]);
     }
 
     #[test]

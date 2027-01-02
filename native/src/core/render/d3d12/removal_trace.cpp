@@ -2,10 +2,13 @@
 
 #include "core/diagnostics/crash/dred.hpp"
 #include "core/diagnostics/perf/sysmem.hpp"
+#include "core/hud/hardware_settings.hpp"
 #include "core/hud/overlay/settings.hpp"
 #include "core/render/d3d12/device_hooks.hpp"
+#include "core/render/d3d12/fence_trace.hpp"
 #include "core/render/d3d12/hooking.hpp"
 #include "core/render/d3d12_hooks.hpp"
+#include "core/render/fence_trace_logic.hpp"
 #include "core/render/removal_trace_logic.hpp"
 #include "core/runtime/runtime.hpp"
 
@@ -22,9 +25,11 @@ namespace render::d3d12 {
 namespace {
 
 namespace rt = removal_trace;
+namespace ft = fence_trace;
 
 constexpr size_t TILES_SLOT = 8, SIGNAL_SLOT = 14, WAIT_SLOT = 15;
 constexpr size_t CLOSE_SLOT = 9;
+constexpr size_t EVENT_SLOT = 9, CPU_SIGNAL_SLOT = 10;
 constexpr size_t GRAPHICS_PSO_SLOT = 10, COMPUTE_PSO_SLOT = 11, COMMITTED_SLOT = 27, HEAP_SLOT = 28, PLACED_SLOT = 29,
                  STREAM_PSO_SLOT = 47;
 constexpr int DEVICES = 4;
@@ -34,7 +39,8 @@ constexpr GUID WIDE_NAME{0x4cca5fd8, 0x921f, 0x42c8, {0x85, 0x66, 0x70, 0xca, 0x
 constexpr GUID NARROW_NAME{0x429b8c22, 0x9188, 0x4b0c, {0x87, 0x42, 0xac, 0xb0, 0xbf, 0x85, 0xc2, 0x00}};
 
 struct TraceHooks : runtime::loader::HookSet<> {
-    safetyhook::InlineHook close, tiles, signal, wait, committed, heap, placed, graphics, compute, stream;
+    safetyhook::InlineHook close, tiles, signal, wait, committed, heap, placed, graphics, compute, stream, fence_event,
+        fence_signal;
 };
 
 TraceHooks hooks;
@@ -162,6 +168,8 @@ HRESULT STDMETHODCALLTYPE signal_hook(ID3D12CommandQueue *q, ID3D12Fence *fence,
     check.returned(hr);
     if (FAILED(hr))
         log_queue_failure("Signal", q, hr);
+    else
+        fences::queue_signalled(q, fence, value);
     return hr;
 }
 
@@ -172,6 +180,24 @@ HRESULT STDMETHODCALLTYPE wait_hook(ID3D12CommandQueue *q, ID3D12Fence *fence, U
     check.returned(hr);
     if (FAILED(hr))
         log_queue_failure("Wait", q, hr);
+    else
+        fences::queue_waiting(q, fence, value);
+    return hr;
+}
+
+HRESULT STDMETHODCALLTYPE fence_event_hook(ID3D12Fence *fence, UINT64 value, HANDLE event)
+{
+    HRESULT hr = hooks.fence_event.unsafe_call<HRESULT>(fence, value, event);
+    if (SUCCEEDED(hr))
+        fences::event_set(fence, value, event);
+    return hr;
+}
+
+HRESULT STDMETHODCALLTYPE fence_signal_hook(ID3D12Fence *fence, UINT64 value)
+{
+    HRESULT hr = hooks.fence_signal.unsafe_call<HRESULT>(fence, value);
+    if (SUCCEEDED(hr))
+        fences::cpu_signalled(fence, value);
     return hr;
 }
 
@@ -334,21 +360,63 @@ void presented(IDXGISwapChain3 *sc, HRESULT hr)
         last_healthy.store("IDXGISwapChain::Present", std::memory_order_relaxed);
 }
 
-bool hook_queue(ID3D12Device *dev)
+ID3D12CommandQueue *probe_queue(ID3D12Device *dev)
 {
     D3D12_COMMAND_QUEUE_DESC qd{};
     qd.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
     ID3D12CommandQueue *q = nullptr;
-    if (FAILED(dev->CreateCommandQueue(&qd, IID_PPV_ARGS(&q))))
+    return SUCCEEDED(dev->CreateCommandQueue(&qd, IID_PPV_ARGS(&q))) ? q : nullptr;
+}
+
+// Signal and Wait, which the removal trace and the fence trace share.
+bool hook_sync(ID3D12Device *dev)
+{
+    ID3D12CommandQueue *q = probe_queue(dev);
+    if (!q)
+        return false;
+    void **vt = *reinterpret_cast<void ***>(q);
+    bool signal = install(hooks.signal, vt[SIGNAL_SLOT], reinterpret_cast<void *>(&signal_hook), "ID3D12CommandQueue::Signal");
+    bool wait = install(hooks.wait, vt[WAIT_SLOT], reinterpret_cast<void *>(&wait_hook), "ID3D12CommandQueue::Wait");
+    release(q);
+    return signal && wait;
+}
+
+bool hook_queue(ID3D12Device *dev)
+{
+    ID3D12CommandQueue *q = probe_queue(dev);
+    if (!q)
         return false;
     void **vt = *reinterpret_cast<void ***>(q);
     bool exec = observe_exec(q);
     bool tiles =
         install(hooks.tiles, vt[TILES_SLOT], reinterpret_cast<void *>(&tiles_hook), "ID3D12CommandQueue::UpdateTileMappings");
-    bool signal = install(hooks.signal, vt[SIGNAL_SLOT], reinterpret_cast<void *>(&signal_hook), "ID3D12CommandQueue::Signal");
-    bool wait = install(hooks.wait, vt[WAIT_SLOT], reinterpret_cast<void *>(&wait_hook), "ID3D12CommandQueue::Wait");
     release(q);
-    return exec && tiles && signal && wait;
+    return exec && tiles;
+}
+
+bool hook_fence(ID3D12Device *dev)
+{
+    ID3D12Fence *fence = nullptr;
+    if (FAILED(dev->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence))))
+        return false;
+    void **vt = *reinterpret_cast<void ***>(fence);
+    bool event = install(hooks.fence_event, vt[EVENT_SLOT], reinterpret_cast<void *>(&fence_event_hook),
+                         "ID3D12Fence::SetEventOnCompletion");
+    bool signal =
+        install(hooks.fence_signal, vt[CPU_SIGNAL_SLOT], reinterpret_cast<void *>(&fence_signal_hook), "ID3D12Fence::Signal");
+    release(fence);
+    return event && signal;
+}
+
+bool fences_wanted()
+{
+    char env[8] = {};
+    DWORD n = GetEnvironmentVariableA(ft::ENV, env, sizeof env);
+    std::wstring path = hud::hardware_settings::path();
+    hud::arm_policy::FgSetting game;
+    if (!path.empty())
+        game = hud::hardware_settings::frame_gen(path);
+    return ft::wanted(n && n < sizeof env ? env : nullptr, game.on(), !hud::overlay::device_hook_rival().empty());
 }
 
 bool hook_list(ID3D12Device *dev)
@@ -398,19 +466,31 @@ void arm_removal_trace()
     bool prior = runtime::dred::prior_removal();
     rt::Decision d = rt::decide(n && n < sizeof env ? env : nullptr, prior, runtime::dred::prior_removal_repeats(),
                                 prior ? hud::overlay::device_hook_rival() : std::string());
-    if (!d.on) {
-        if (d.told)
-            swofty::log("%snot armed: %s", rt::TAG, d.why.c_str());
+    bool fencing = fences_wanted();
+    if (!d.on && d.told)
+        swofty::log("%snot armed: %s", rt::TAG, d.why.c_str());
+    if (!d.on && !fencing) {
         settle(hooks, false, "not armed");
         return;
     }
     ID3D12Device *dev = probe_device();
-    bool queue = false, list = false, device = false;
+    bool sync = false, fenced = false, queue = false, list = false, device = false;
     if (dev) {
-        queue = hook_queue(dev);
-        list = hook_list(dev);
-        device = hook_device(dev);
+        sync = hook_sync(dev);
+        if (fencing)
+            fenced = hook_fence(dev);
+        if (d.on) {
+            queue = hook_queue(dev) && sync;
+            list = hook_list(dev);
+            device = hook_device(dev);
+        }
         release(dev);
+    }
+    if (fencing) {
+        if (sync || fenced)
+            fences::start();
+        swofty::log("%sarmed: queue Signal and Wait %s, fence SetEventOnCompletion and Signal %s", ft::TAG,
+                    sync ? "hooked" : "NOT hooked", fenced ? "hooked" : "NOT hooked");
     }
     bool any = queue || list || device;
     if (any) {
@@ -419,11 +499,12 @@ void arm_removal_trace()
         watching.store(true);
         armed.store(true);
     }
-    swofty::log("%sarmed (%s): command queue %s, command list Close %s, device creations %s; Present is checked while the "
-                "core's present hook is in",
-                rt::TAG, d.why.c_str(), queue ? "hooked" : "NOT hooked", list ? "hooked" : "NOT hooked",
-                device ? "hooked" : "NOT hooked");
-    settle(hooks, any);
+    if (d.on)
+        swofty::log("%sarmed (%s): command queue %s, command list Close %s, device creations %s; Present is checked while "
+                    "the core's present hook is in",
+                    rt::TAG, d.why.c_str(), queue ? "hooked" : "NOT hooked", list ? "hooked" : "NOT hooked",
+                    device ? "hooked" : "NOT hooked");
+    settle(hooks, any || (fencing && (sync || fenced)));
 }
 
 }

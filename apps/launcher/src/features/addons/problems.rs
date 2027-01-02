@@ -14,6 +14,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use std::collections::HashSet;
 use std::hash::{Hash, Hasher};
+use swofty_core::game::GameId;
 use swofty_core::profile::order;
 use swofty_i18n::{tr, trf, trn};
 
@@ -46,10 +47,15 @@ impl Shell {
     }
 
     fn diagnose_now(&mut self) -> order::Diagnosis {
-        if self.vanilla() || self.games.side().is_some() {
+        let side = self.games.side().map(|s| s.game());
+        if self.vanilla() || side.is_some_and(|g| g != GameId::F1Manager24) {
             return order::Diagnosis::empty();
         }
         let installed = self.installed_manifests();
+        if side.is_some() {
+            return order::ProfileOrder::new(&self.lib().profile, &installed, &order::is_pinned)
+                .conflicts_alone();
+        }
         self.addons.careers =
             swofty_core::stdlib::careers::read(&swofty_core::stdlib::careers::data_path(&self.store.root));
         let tracks: HashSet<&str> = self

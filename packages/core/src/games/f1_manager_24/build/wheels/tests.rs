@@ -1,10 +1,12 @@
 use serde_json::json;
 use swofty_formats::unreal::cityhash::name_id;
-use swofty_formats::unreal::iostore::{Container, StoreEntry, package_id};
+use swofty_formats::unreal::iostore::{Container, ContainerWriter, StoreEntry, package_id};
+use swofty_formats::unreal::pak::PakWriter;
 use swofty_formats::unreal::zen::Package as Zen;
 
 use super::mesh::{self, Bounds, Hub};
 use super::*;
+use crate::games::f1_manager_24::build::MOUNT;
 use crate::games::f1_manager_24::car_data::tests::{
     Data, Game24, car_names, entry, record, table as cars, zen_hashed,
 };
@@ -888,6 +890,55 @@ fn a_season_without_car_data_or_with_a_game_that_changed_leaves_the_wheels_out_w
         "{:?}",
         built.problems
     );
+}
+
+#[test]
+fn wheels_that_fail_on_a_pak_addons_file_name_that_addon() {
+    let cars = cars();
+    let d = Data::new("wheels-from-an-addon");
+    d.addon("a.season", "1.0.0", json!([record(&cars), season_record(YEAR)]));
+    let manifest = json!({
+        "id": "b.cars",
+        "name": "B Cars",
+        "version": "1.0.0",
+        "kind": "pak",
+        "compat": { "game": "f1_manager_24" },
+    });
+    d.file("addons/b.cars/swofty.json", manifest.to_string().as_bytes());
+    let rel = file_of(&stock_mesh(&MESHES[0]), "uasset");
+    let mut writer = ContainerWriter::new("Cars_P");
+    writer
+        .add_package(&rel, b"not a package".to_vec(), entry(7))
+        .unwrap();
+    let out = d.0.join("cars");
+    std::fs::create_dir_all(&out).unwrap();
+    let written = writer.write_set(&out, &PakWriter::new(MOUNT)).unwrap();
+    for src in written {
+        let name = src.file_name().unwrap().to_string_lossy().into_owned();
+        d.file(
+            &format!("addons/b.cars/paks/{name}"),
+            &std::fs::read(&src).unwrap(),
+        );
+    }
+    d.file(
+        "enabled.json",
+        json!({ "enabled": ["a.season", "b.cars"] })
+            .to_string()
+            .as_bytes(),
+    );
+    let built = d.build_with(&game(&cars), "stock 1", vec![Box::new(CarData), Box::new(Wheels)]);
+    let problem = built
+        .problems
+        .iter()
+        .find(|p| p.text.contains("2022 season's wheels can't be made"))
+        .unwrap();
+    assert!(
+        problem.text.contains("B Cars replaces SM_Generic2023_"),
+        "{}",
+        problem.text
+    );
+    let off: Vec<&str> = problem.turn_off.iter().map(|c| c.id.as_str()).collect();
+    assert_eq!(off, ["b.cars"]);
 }
 
 #[test]

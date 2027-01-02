@@ -637,6 +637,16 @@ pub struct Career {
     /// The code of the open room that plays it now.
     #[serde(default)]
     pub room: Option<String>,
+    /// Who hosts `room`, from a server that says.
+    #[serde(
+        default,
+        deserialize_with = "lenient",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub room_host: Option<CareerMember>,
+    /// Whether `room` only waits for its host, who lost the connection.
+    #[serde(default, deserialize_with = "lenient")]
+    pub room_held: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

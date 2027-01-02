@@ -382,9 +382,13 @@ fn a_full_particle_heap_is_read_from_the_crash_report_too() {
 }
 
 #[test]
-fn a_frame_generation_freeze_with_windows_nearly_full_keeps_the_memory_notice() {
+fn a_wait_for_the_graphics_card_with_frame_generation_on_is_not_hidden_by_nearly_full_memory() {
     let log = REFUSED_WITH_SOME_LEFT.replace("graphics heap failure", "graphics heap");
     let mut e = froze(&format!("{}{log}", super::graphics::FG_ON));
     e.stall = Some(super::graphics::FENCE_STALL.to_owned());
+    let d = diagnose(&e).unwrap();
+    assert_eq!(d.id, "frame_generation_freeze");
+    assert!(d.what.contains("of its memory limit in use"), "{}", d.what);
+    e.stall = Some(super::graphics::OVERLAY_STALL.to_owned());
     assert_eq!(diagnose(&e).unwrap().id, "windows_nearly_out_of_memory");
 }

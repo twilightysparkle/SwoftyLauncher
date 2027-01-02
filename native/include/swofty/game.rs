@@ -26240,6 +26240,16 @@ pub mod bindings {
         kind: "site",
         status: Status::Experimental,
     };
+    pub const site_Game_DecalRequest_CatalogueLookup: Binding = Binding {
+        id: "site_Game_DecalRequest_CatalogueLookup",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Game_DecalRequest_SetCheck: Binding = Binding {
+        id: "site_Game_DecalRequest_SetCheck",
+        kind: "site",
+        status: Status::Experimental,
+    };
     pub const site_Game_DriverGettingReady01_TeamRecord: Binding = Binding {
         id: "site_Game_DriverGettingReady01_TeamRecord",
         kind: "site",

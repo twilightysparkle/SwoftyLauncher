@@ -6,7 +6,7 @@ description: The manifest of an F1 Manager 2024 addon. Its id, name and version,
 # swofty.json
 
 ::: warning Some fields aren't switched on yet
-The released launcher passes over `operations`, `conflicts`, `load_after` and `launcher`: an addon that has them installs, and they do nothing. An addon can't yet count on having the API without a [`native`](#fields) list.
+The released launcher passes over `operations`, `load_after` and `launcher`: an addon that has them installs, and they do nothing. [`conflicts`](#conflicts-and-load-order) works. An addon can't yet count on having the API without a [`native`](#fields) list.
 :::
 
 An F1 Manager 2024 addon is a folder or a zip with `swofty.json` at its root, its records in `registry/`, its entry module and assets in `ui/`, and prebuilt paks in `paks/`. Each folder is optional.

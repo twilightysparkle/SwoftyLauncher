@@ -72,6 +72,7 @@ src/core/frontend/main_menu/tiles.cpp
 src/core/hud/toast.cpp
 src/core/frontend/player_name.cpp
 src/core/frontend/player_name/copies.cpp
+src/core/guards/session/decal_set_guard.cpp
 src/core/guards/session/decal_body_guard.cpp
 src/core/guards/career/contract_talks_guard.cpp
 src/core/guards/session/race_event_car_guard.cpp

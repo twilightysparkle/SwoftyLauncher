@@ -4357,7 +4357,6 @@ fn a_full_disk_is_told_apart_from_other_failures() {
 
 #[test]
 fn two_conflicting_addons_stop_play_and_the_problem_names_both() {
-    crate::games::f1_manager_24::native::switch_api_on_for_test();
     let t = Tree::new("conflicting");
     let core = t.core();
     t.addon("a.one", "ui".into(), json!({ "conflicts": [{ "id": "b.*" }] }));
@@ -4462,11 +4461,7 @@ fn with_the_api_off_a_build_takes_nothing_from_what_only_the_api_reads() {
         "ui".into(),
         json!({ "load_after": ["z.*"], "operations": { "native": [{ "dll": "x.dll" }] } }),
     );
-    t.addon(
-        "z.base",
-        "ui".into(),
-        json!({ "conflicts": [{ "id": "a.first" }] }),
-    );
+    t.addon("z.base", "ui".into(), json!({}));
     t.file("data/games/f1_manager_24/addons/a.first/x.dll", b"MZ");
     t.enable(&["a.first", "z.base"]);
     let built = run(&t, &FakeStock::pages(), Some(&core));
@@ -4482,7 +4477,7 @@ fn with_the_api_off_a_build_takes_nothing_from_what_only_the_api_reads() {
 }
 
 #[test]
-fn with_the_api_off_an_installed_addon_is_not_refused_over_its_dlls_or_conflicts() {
+fn with_the_api_off_an_installed_addon_is_not_refused_over_its_dlls_or_touch_conflicts() {
     let t = Tree::new("api-off-load");
     t.addon(
         "a.one",

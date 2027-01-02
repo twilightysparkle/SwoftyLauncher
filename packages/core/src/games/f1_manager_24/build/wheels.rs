@@ -17,7 +17,7 @@ use swofty_formats::unreal::zen::Package as Zen;
 
 use super::apply::{Applier, Ctx, Out};
 use super::container::Package;
-use super::records::Record;
+use super::records::{Dropped, Record};
 use super::stock::Stock;
 use crate::games::f1_manager_24::car_data;
 use mesh::Hub;
@@ -551,6 +551,36 @@ pub fn make(table: &Table, stock: &dyn Stock, data_asset: &Package) -> Result<Ma
     })
 }
 
+/// The addons that gave the files `problems` are about: the files the wheels are made from that a build took from
+/// an addon's container, as their ids, their names and those files' names.
+fn from_addons(cx: &Ctx, problems: &[String]) -> Option<(Vec<String>, String, String)> {
+    let car_data = format!("{STOCK_ROOT}Cars/DA_CarDataAsset.uasset");
+    let stock_files = MESHES
+        .iter()
+        .flat_map(|m| ["uasset", "ubulk"].map(|ext| file_of(&stock_mesh(m), ext)))
+        .chain(BLUEPRINTS.iter().map(|b| file_of(&stock_blueprint(b), "uasset")))
+        .map(|rel| (rel.clone(), rel))
+        .chain([(car_data, "car data asset".to_owned())]);
+    let (mut ids, mut names, mut files) = (Vec::new(), Vec::new(), Vec::new());
+    for (rel, named_as) in stock_files {
+        if !problems.iter().any(|p| p.contains(&named_as)) {
+            continue;
+        }
+        let Some(utoc) = cx.stock.taken_from(&rel) else {
+            continue;
+        };
+        let Some(addon) = cx.on.iter().find(|a| utoc.starts_with(&a.dir)) else {
+            continue;
+        };
+        if !ids.contains(&addon.id) {
+            ids.push(addon.id.clone());
+            names.push(addon.name.clone());
+        }
+        files.push(rel.rsplit('/').next().unwrap_or(&rel).to_owned());
+    }
+    (!ids.is_empty()).then(|| (ids, names.join(" and "), files.join(", ")))
+}
+
 pub struct Wheels;
 
 impl Applier for Wheels {
@@ -607,7 +637,20 @@ impl Applier for Wheels {
                     set.packages.extend(made.packages);
                     set.files.extend(made.files);
                 }
-                Err(problems) => out.left_out(&r.addon, refused(car_data::summary(&problems))),
+                Err(problems) => {
+                    let why = car_data::summary(&problems);
+                    let Some((addons, names, files)) = from_addons(cx, &problems) else {
+                        out.left_out(&r.addon, refused(why));
+                        continue;
+                    };
+                    let text = format!(
+                        "{}: {}: the {} season's wheels can't be made, because {names} replaces {files}, which they are made from",
+                        r.addon, r.file, table.year
+                    );
+                    out.lines.push(format!("car wheels {}: {why}", table.year));
+                    out.warnings.push(text.clone());
+                    out.dropped.push(Dropped { addons, text });
+                }
             }
         }
     }

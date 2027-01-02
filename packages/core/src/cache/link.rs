@@ -9,6 +9,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
@@ -29,6 +30,8 @@ pub const MARGIN: u64 = 2 << 30;
 /// that anyone notices.
 const FEW: usize = 128;
 const LITTLE: u64 = 64 << 20;
+/// How often the index is saved while files are copied, so that a process ended in the middle keeps what it copied.
+const SAVE_EVERY: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 struct Stamp {
@@ -354,7 +357,8 @@ fn copy_all(
 /// again does. Leaves the rest, and deletes what the overlay no longer has. Fails
 /// with the reason when the game's drive hasn't room for what is left to copy
 /// plus `MARGIN`, a copy fails, or `progress`, told the files copied and to copy after each one, says not to go on;
-/// the cache then holds what was copied.
+/// the cache then holds what was copied. The index is saved as the copies come in, so a sync whose process is ended
+/// leaves most of them for the next one.
 pub fn sync(
     game: &Path,
     sources: &[Wanted<'_>],
@@ -370,6 +374,18 @@ fn sync_on(
     sources: &[Wanted<'_>],
     free_space: fn(&Path) -> Option<u64>,
     threads: &dyn Fn(&[Todo<'_>]) -> usize,
+    progress: &mut dyn FnMut(usize, usize) -> bool,
+) -> Result<Synced, String> {
+    sync_saving(game, sources, free_space, threads, SAVE_EVERY, progress)
+}
+
+/// [`sync_on`] with the index saved every `every` while the files are copied.
+fn sync_saving(
+    game: &Path,
+    sources: &[Wanted<'_>],
+    free_space: fn(&Path) -> Option<u64>,
+    threads: &dyn Fn(&[Todo<'_>]) -> usize,
+    every: Duration,
     progress: &mut dyn FnMut(usize, usize) -> bool,
 ) -> Result<Synced, String> {
     let cache = root(game);
@@ -432,12 +448,17 @@ fn sync_on(
         ));
     }
     let mut going = true;
+    let mut saved = Instant::now();
     let copy = |item: &Todo<'_>| copy_one(&cache, item);
     let copied = copy_all(&todo, threads(&todo), &copy, &mut |item, kept| {
         index.insert(item.key.to_owned(), kept);
         out.files.insert(item.key.to_owned(), cache.join(item.key));
         out.copied += 1;
         out.bytes += item.now.len;
+        if saved.elapsed() >= every {
+            save(game, &index).ok();
+            saved = Instant::now();
+        }
         going = going && progress(out.copied, todo.len());
         going
     });
@@ -828,6 +849,35 @@ mod tests {
         assert!(!root_of(&game).join("c.bin").exists());
         let s = sync(&game, &wanted, roomy, &mut |_, _| true).unwrap();
         assert_eq!((s.copied, s.reused), (1, 2));
+    }
+
+    #[test]
+    fn a_copy_that_never_returns_leaves_its_finished_files_in_the_index() {
+        let root = tmp("ended");
+        let game = root.join("game");
+        let files = built(&root, 5);
+        let mut progress = |done: usize, _: usize| {
+            if done == 3 {
+                resume_unwind(Box::new("the process ends"));
+            }
+            true
+        };
+        let ended = catch_unwind(AssertUnwindSafe(|| {
+            sync_saving(
+                &game,
+                &wanted(&files),
+                roomy,
+                &|_| 1,
+                Duration::ZERO,
+                &mut progress,
+            )
+        }));
+        assert!(ended.is_err());
+        check_index(&game);
+        assert_eq!(load(&game).len(), 3);
+        let s = sync(&game, &wanted(&files), roomy, &mut |_, _| true).unwrap();
+        assert_eq!((s.copied, s.reused), (2, 3));
+        std::fs::remove_dir_all(&root).ok();
     }
 
     #[test]

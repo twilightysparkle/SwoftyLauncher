@@ -75,6 +75,10 @@ bool learning(void *sc);
 // The window the game presents to; null before its first Present.
 HWND game_window();
 
+// The handle the game window's thread waits on without a time limit, null when it does not or the core's window wait
+// hook is not in. Takes no lock.
+HANDLE window_wait_object();
+
 // Whether `thread` is inside the game's Present, or in the core's work before it, and for how long. Takes no lock.
 bool thread_in_present(DWORD thread, uint64_t now, uint64_t &ms);
 bool thread_in_paint(DWORD thread, uint64_t now, uint64_t &ms);

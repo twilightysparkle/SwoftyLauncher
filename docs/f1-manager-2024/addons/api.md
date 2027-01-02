@@ -6,7 +6,7 @@ description: The four parts of the F1 Manager 2024 addon API - records, JavaScri
 # What an addon can do
 
 ::: warning Not switched on yet
-The released launcher doesn't have this interface switched on yet. Records and JavaScript work today. A DLL, a launcher plugin and `std.native` without a [`native`](/f1-manager-2024/addons/manifest#fields) list don't, and neither does the example addon. The launcher doesn't give tracks ids or act on `conflicts` yet. Don't release an addon that depends on them.
+The released launcher doesn't have this interface switched on yet. Records and JavaScript work today. A DLL, a launcher plugin and `std.native` without a [`native`](/f1-manager-2024/addons/manifest#fields) list don't, and neither does the example addon. The launcher doesn't give tracks ids yet. Don't release an addon that depends on them.
 :::
 
 <a href="/f1m-addon-example.zip" download>Download the example addon</a>, with the headers its DLL needs.

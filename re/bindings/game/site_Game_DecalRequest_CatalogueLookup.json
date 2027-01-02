@@ -1,0 +1,97 @@
+{
+ "schema": 1,
+ "name": "site_Game_DecalRequest_CatalogueLookup",
+ "table": "globals",
+ "author": "Swofty-Developments",
+ "row": {
+  "addr": "0x1414298b8",
+  "type": "code",
+  "level": "L2",
+  "subsystem": "game",
+  "evidence": "decomp:re/decomp/141429730.c;xref:0x14142828d,0x141428ad1",
+  "notes": "The livery record lookup earlier in Game_DecalGeneration_RequestRegenerate: service (rdi) +0x98 +0x250 = the catalogue; provider = [catalogue + 0x38 + (item key & 0xff) * 0x10]; vtable slot 1 (provider, {prefix, u32 item key}) returns the record or 0. Read as a layout proof, never patched."
+ },
+ "signature": {
+  "id": "game.decal_request_catalogue_lookup",
+  "section": ".xtls",
+  "pattern": "89 47 60 48 8B 87 98 00 00 00 8B 4B 10",
+  "match": "0x1414298b5",
+  "anchor": "0x3",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x1414298b8",
+  "kind": "mid",
+  "expect": "48 8B 87 98 00 00 00 8B 4B 10 89 8C 24 A8",
+  "names": [
+   "site_Game_DecalRequest_CatalogueLookup"
+  ],
+  "verified": [
+   {
+    "build": "46009bd31f49d93a",
+    "date": "2027-01-02",
+    "by": "Swofty-Developments",
+    "how": "static"
+   }
+  ],
+  "used_by": [
+   "native/src/core/guards/session/decal_set_guard.cpp"
+  ],
+  "made_on": "46009bd31f49d93a",
+  "made_on_match": "0x14142a095",
+  "made_on_target": "0x14142a098",
+  "twin": "made on steam-26566308; the target 0x14142a098 is KB 0x1414298b8: Game_CustomisationDecals_UnloadAssetBatch (0x14284c0) and Game_CustomisationDecals_DeleteFiles (0x142a500) on either side both sit 0x7e0 above their KB addresses"
+ },
+ "verify": [
+  {
+   "date": "2027-01-02",
+   "verifier": "decal-blind",
+   "kind": "global",
+   "item": "site_Game_DecalRequest_CatalogueLookup",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/141429730.c;decomp:re/decomp/14ac3d640.c;decomp:re/decomp/14ac84670.c;xref:0x14142828d,0x141428ad1",
+   "notes": "gh:decal-blind Blind, own disasm and decompile of the KB build before reading the record's notes. 0x1414298b8: rax=[[rdi+0x98]+0x250], provider [rax+0x38+(key&0xff)*0x10], vtable slot 1 (rcx=provider, rdx={vtable, u32 key}) returns the record or 0; key is the dword at liverySetup+0x10. The node path builder 0x14ac3d640 makes the same call with the node's key on the catalogue [service+0x98]+0x250 that 0x14ac84670 hands it, and writes no path when provider or record is 0."
+  }
+ ],
+ "proofs": [
+  {
+   "by": "Swofty-Developments",
+   "date": "2027-01-02",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x14142a095",
+    "target": "0x14142a098"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "f2d4650baaa73257ff436d08c093405d948e7b72e67f2ac6540bc7405a7634ef"
+  },
+  {
+   "by": "decal-blind",
+   "date": "2027-01-02",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1414298b5",
+    "target": "0x1414298b8"
+   },
+   "sigcheck": "passed",
+   "digest": "da1e97707e132427e506a65b4379cacc8fd116540d460356773771b05761d08d"
+  }
+ ]
+}

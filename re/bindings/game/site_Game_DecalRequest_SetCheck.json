@@ -1,0 +1,97 @@
+{
+ "schema": 1,
+ "name": "site_Game_DecalRequest_SetCheck",
+ "table": "globals",
+ "author": "Swofty-Developments",
+ "row": {
+  "addr": "0x1414299ac",
+  "type": "code",
+  "level": "L2",
+  "subsystem": "game",
+  "evidence": "decomp:re/decomp/141429730.c;xref:0x14142828d,0x141428ad1",
+  "notes": "cmp word [rax+0x12],0xffff in Game_DecalGeneration_RequestRegenerate, the decal filter's first test; je (the next instruction) goes to the 'Ignoring decal' path, which drops the decal from the request. rax = the DecalEditorNode (key object at +0x8, item key u32 at +0x10, set id u16 +0x12), rdi = the generation service."
+ },
+ "signature": {
+  "id": "game.decal_request_set_check",
+  "section": ".xtls",
+  "pattern": "49 8B 04 24 66 83 78 12 FF 74 4E 48 8B 0D",
+  "match": "0x1414299a8",
+  "anchor": "0x4",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x1414299ac",
+  "kind": "mid",
+  "expect": "66 83 78 12 FF",
+  "names": [
+   "site_Game_DecalRequest_SetCheck"
+  ],
+  "verified": [
+   {
+    "build": "46009bd31f49d93a",
+    "date": "2027-01-02",
+    "by": "Swofty-Developments",
+    "how": "static"
+   }
+  ],
+  "used_by": [
+   "native/src/core/guards/session/decal_set_guard.cpp"
+  ],
+  "made_on": "46009bd31f49d93a",
+  "made_on_match": "0x14142a188",
+  "made_on_target": "0x14142a18c",
+  "twin": "made on steam-26566308; the target 0x14142a18c is KB 0x1414299ac: Game_CustomisationDecals_UnloadAssetBatch (0x14284c0) and Game_CustomisationDecals_DeleteFiles (0x142a500) on either side both sit 0x7e0 above their KB addresses"
+ },
+ "verify": [
+  {
+   "date": "2027-01-02",
+   "verifier": "decal-blind",
+   "kind": "global",
+   "item": "site_Game_DecalRequest_SetCheck",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/141429730.c;decomp:re/decomp/14ac3d640.c;decomp:re/decomp/14ac84670.c;xref:0x14142828d,0x141428ad1",
+   "notes": "gh:decal-blind Blind, own disasm and decompile of the KB build before reading the record's notes. At 0x1414299a8 rax=[r12] is the node, rdi=the service (rcx on entry, not written in the loop); cmp word [rax+0x12],0xffff is 5 bytes with no branch into them; je 0x141429a01 drops the node and logs Ignoring decal with rax still the node. Node vtable 0x1456e3240: slot 2 (0x1413fdec0, body 0x14ac3d640) builds the asset path from the u32 at +0x10 (low byte 9, u16 id at +0x12, ctor default 0xffff0009); +0x8 holds k_Game_DecalNodePrefixPtr."
+  }
+ ],
+ "proofs": [
+  {
+   "by": "Swofty-Developments",
+   "date": "2027-01-02",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x14142a188",
+    "target": "0x14142a18c"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "14ee05f430c255344c6498c365c46d1358a6d0fbaec0c23755f270dc064d0a53"
+  },
+  {
+   "by": "decal-blind",
+   "date": "2027-01-02",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1414299a8",
+    "target": "0x1414299ac"
+   },
+   "sigcheck": "passed",
+   "digest": "3c921b1404ce6f28dd710e3e7887ac1a17faf43b88376b8a96e068ebaa4d0e44"
+  }
+ ]
+}

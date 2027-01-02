@@ -148,6 +148,7 @@ int main(int argc, char **argv)
         {"boot_route.cpp", {"boot_job_running", "boot_route_report"}},
         {"graphics_heap.cpp", {"graphics_heap_report"}},
         {"asset_loader.cpp", {"asset_loader_report", "memory", "launcher_memory"}},
+        {"../render/d3d12/fence_trace.cpp", {"fence_report"}},
         {"perf/sysmem.cpp", {"last_video"}},
         {"../render/postfx.cpp", {"core_locks_report"}},
         {"../runtime/loader/mixin_queries.cpp", {"MixinManager::code_owner_into"}},
@@ -169,7 +170,10 @@ int main(int argc, char **argv)
                                  "report_text::each_line(t.b, log_line)",
                                  "stall_samples_text(n)",
                                  "WriteFile(f, t.b + report_end",
-                                 "report_text::each_line(t.b + report_end, log_line)"};
+                                 "report_text::each_line(t.b + report_end, log_line)",
+                                 "fences::fence_report(",
+                                 "WriteFile(f, t.b + fences_at",
+                                 "report_text::each_line(t.b + fences_at, log_line)"};
     for (size_t i = 0, at = 0; i < sizeof order / sizeof *order; i++) {
         at = report.find(order[i], at);
         if (at == std::string::npos) {
@@ -182,13 +186,17 @@ int main(int argc, char **argv)
     const size_t from = report.find(order[0]), logged = report.find(order[2]);
     check("stall_report before the file is written",
           from == std::string::npos || logged == std::string::npos ? std::string() : report.substr(from, logged - from));
-    for (const char *file : {"team_hq_logic.hpp",           "team_hq_parts_logic.hpp",     "team_hq_cars_logic.hpp",
-                             "team_hq_waiting_logic.hpp",   "scene_change_logic.hpp",      "load_stall_logic.hpp",
-                             "session_load_logic.hpp",      "session_loader_logic.hpp",    "unload_unstick_logic.hpp",
-                             "boot_route_logic.hpp",        "driver_freeze_logic.hpp",     "menu_scene_logic.hpp",
-                             "asset_loader_logic.hpp",      "graphics_heap_logic.hpp",     "crash/stall_limit_logic.hpp",
-                             "crash/stall_locks_logic.hpp", "crash/stall_order_logic.hpp", "crash/stall_present_logic.hpp",
-                             "crash/stall_spin_logic.hpp",  "crash/stall_wheel_logic.hpp", "crash/stall_walk.cpp"})
+    for (const char *file : {"team_hq_logic.hpp",           "team_hq_parts_logic.hpp",
+                             "team_hq_cars_logic.hpp",      "team_hq_waiting_logic.hpp",
+                             "scene_change_logic.hpp",      "load_stall_logic.hpp",
+                             "session_load_logic.hpp",      "session_loader_logic.hpp",
+                             "unload_unstick_logic.hpp",    "boot_route_logic.hpp",
+                             "driver_freeze_logic.hpp",     "menu_scene_logic.hpp",
+                             "asset_loader_logic.hpp",      "graphics_heap_logic.hpp",
+                             "crash/stall_limit_logic.hpp", "crash/stall_locks_logic.hpp",
+                             "crash/stall_order_logic.hpp", "crash/stall_present_logic.hpp",
+                             "crash/stall_spin_logic.hpp",  "crash/stall_wheel_logic.hpp",
+                             "crash/stall_walk.cpp",        "../render/fence_trace_logic.hpp"})
         check(file, slurp(diagnostics + file));
     std::printf(g_fail ? "%d check(s) failed\n" : "all checks passed\n", g_fail);
     return g_fail ? 1 : 0;

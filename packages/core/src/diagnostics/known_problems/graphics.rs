@@ -237,37 +237,53 @@ pub(super) fn frame_gen_on(loader: &str) -> bool {
 /// F1 25's wait for the graphics card as a frame starts: the wait, then its caller.
 const FRAME_START_WAIT: [&str; 2] = ["fn base+0x39f6720+0xe27", "fn base+0x43d5ac0+0xb68"];
 
-/// Whether a load-stall report of a frozen session shows the game waiting for the graphics card: a thread in
-/// the frame start's wait, or Streamline's present thread stopped inside Steam's overlay.
-fn froze_on_graphics(report: &str) -> bool {
+/// The frames of each thread in a load-stall report of a frozen session, with the thread's first line. The report
+/// lists the threads as Windows does, so the first of the table is the game's main thread.
+fn frozen_threads(report: &str) -> Vec<(&str, Vec<&str>)> {
     if !report.lines().any(|l| l.starts_with("the session froze: ")) {
-        return false;
+        return Vec::new();
     }
-    // The report lists the threads as Windows does, so the first of the table is the game's main thread.
-    let main = report
-        .split_once("\n== Threads (")
-        .and_then(|(_, table)| table.split("\nthread ").nth(1));
-    report.split("\nthread ").skip(1).any(|block| {
-        let frames: Vec<&str> = block
-            .lines()
-            .skip(1)
-            .take_while(|l| l.trim_start().starts_with('#'))
-            .collect();
-        let frame_start = main == Some(block)
-            && frames
-                .windows(2)
-                .any(|w| w[0].contains(FRAME_START_WAIT[0]) && w[1].contains(FRAME_START_WAIT[1]));
-        let has = |what: &str| frames.iter().any(|l| l.contains(what));
-        let pacer = block.lines().next().is_some_and(|l| l.contains("\"sl.pacer\""))
-            && has("[WaitForSingleObject")
-            && has("gameoverlayrenderer64.dll+")
-            && has("sl.dlss_g.dll+");
-        frame_start || pacer
+    let Some((_, table)) = report.split_once("\n== Threads (") else {
+        return Vec::new();
+    };
+    table
+        .split("\nthread ")
+        .skip(1)
+        .map(|block| {
+            let mut lines = block.lines();
+            let head = lines.next().unwrap_or_default();
+            (
+                head,
+                lines.take_while(|l| l.trim_start().starts_with('#')).collect(),
+            )
+        })
+        .collect()
+}
+
+/// Whether the main thread of a frozen session is in the frame start's wait for the graphics card.
+fn main_waits_at_frame_start(report: &str) -> bool {
+    frozen_threads(report).first().is_some_and(|(_, frames)| {
+        frames
+            .windows(2)
+            .any(|w| w[0].contains(FRAME_START_WAIT[0]) && w[1].contains(FRAME_START_WAIT[1]))
     })
 }
 
+/// Whether a load-stall report of a frozen session shows the game waiting for the graphics card: the main thread in
+/// the frame start's wait, or Streamline's present thread stopped inside Steam's overlay.
+fn froze_on_graphics(report: &str) -> bool {
+    main_waits_at_frame_start(report)
+        || frozen_threads(report).iter().any(|(head, frames)| {
+            let has = |what: &str| frames.iter().any(|l| l.contains(what));
+            head.contains("\"sl.pacer\"")
+                && has("[WaitForSingleObject")
+                && has("gameoverlayrenderer64.dll+")
+                && has("sl.dlss_g.dll+")
+        })
+}
+
 /// A session that froze for good, waiting for the graphics card with frame generation on. A freeze another rule
-/// says more about is left to it.
+/// says more about is left to it; Windows' memory being nearly full says less than the main thread's wait does.
 pub(super) fn frame_generation_freeze(c: &Crash) -> Option<Diagnosis> {
     let e = c.evidence;
     let closed_frozen = e.code == Some(NOT_RESPONDING) || hang_watchdog(e, &c.fatal);
@@ -280,7 +296,7 @@ pub(super) fn frame_generation_freeze(c: &Crash) -> Option<Diagnosis> {
         || stuck_in_smooth_motion(e)
         || device_removed(c).is_some()
         || out_of_graphics_memory(c).is_some()
-        || froze_nearly_full(c).is_some()
+        || (froze_nearly_full(c).is_some() && !e.stall.as_deref().is_some_and(main_waits_at_frame_start))
     {
         return None;
     }
@@ -289,6 +305,11 @@ pub(super) fn frame_generation_freeze(c: &Crash) -> Option<Diagnosis> {
     } else {
         "DLSS"
     };
+    let memory = MemoryEnd::read(&e.loader)
+        .nearly_full()
+        .filter(|_| c.on_windows)
+        .map(|percent| format!(" Windows also had {percent}% of its memory limit in use at the last check."))
+        .unwrap_or_default();
     let mut steps = vec![format!(
         "In F1 25's graphics settings, turn frame generation off, then play again. {upscaler} can stay on."
     )];
@@ -299,10 +320,11 @@ pub(super) fn frame_generation_freeze(c: &Crash) -> Option<Diagnosis> {
     Some(Diagnosis {
         id: "frame_generation_freeze",
         title: "F1 25 froze while frame generation was on".to_owned(),
-        what: "F1 25 stopped drawing: it was waiting for the graphics card and never got an answer. Frame \
-               generation (NVIDIA DLSS Frame Generation, or FSR's or XeSS's) is on in F1 25's graphics \
-               settings, and it may be the cause."
-            .to_owned(),
+        what: format!(
+            "F1 25 stopped drawing: it was waiting for the graphics card and never got an answer. Frame \
+             generation (NVIDIA DLSS Frame Generation, or FSR's or XeSS's) is on in F1 25's graphics \
+             settings, and it may be the cause.{memory}"
+        ),
         steps,
     })
 }

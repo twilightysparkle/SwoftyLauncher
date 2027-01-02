@@ -257,6 +257,7 @@ core/guards/session/race_event_car_guard.cpp: const swofty_core::guards::MidHook
 core/guards/session/race_event_car_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid sig S_WALK
 core/guards/career/contract_talks_guard.cpp: const runtime::loader::Installed r = runtime::loader::install(hook, at, what, fn); => mid sig S_TEAM_0 S_TEAM_1 S_TEAM_2 S_TEAM_3 S_TEAM_4 S_BUILT
 core/guards/session/decal_body_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid sig S_UPDATE
+core/guards/session/decal_set_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid sig S_CHECK
 core/guards/career/driver_head_miss_guard.cpp: runtime::loader::Installed r = runtime::loader::install(h_lookup, at, S_HEAD_LOOKUP.what, head_lookup); => mid sig S_HEAD_LOOKUP
 core/guards/career/driver_head_miss_guard.cpp: runtime::loader::Installed r = runtime::loader::install(h_group, at, S_HEAD_GROUP.what, menu_group); => mid sig S_HEAD_GROUP
 core/guards/career/team_move_sort_guard.cpp: runtime::loader::Installed f = runtime::loader::install(h_first_key, first, S_FIRST_KEY.what, first_lookup); => mid sig S_FIRST_KEY
@@ -381,9 +382,11 @@ core/render/d3d12/hooking.cpp: bool install(safetyhook::InlineHook &h, void *tar
 core/render/d3d12/hooking.cpp: if (!runtime::loader::install(h, reinterpret_cast<uintptr_t>(target), what, detour, safetyhook::InlineHook::StartDisabled)) { => outside d3d12
 core/render/d3d12/hooking.hpp: bool install(safetyhook::InlineHook &h, void *target, void *detour, const char *what); => none
 core/render/d3d12/list_state.cpp: ok = install(*w.h, (w.slot == PSO1_SLOT ? vt4 : vt)[w.slot], w.detour, "ID3D12GraphicsCommandList state"); => outside d3d12
-core/render/d3d12/removal_trace.cpp: install(hooks.tiles, vt[TILES_SLOT], reinterpret_cast<void *>(&tiles_hook), "ID3D12CommandQueue::UpdateTileMappings"); => outside d3d12
 core/render/d3d12/removal_trace.cpp: bool signal = install(hooks.signal, vt[SIGNAL_SLOT], reinterpret_cast<void *>(&signal_hook), "ID3D12CommandQueue::Signal"); => outside d3d12
 core/render/d3d12/removal_trace.cpp: bool wait = install(hooks.wait, vt[WAIT_SLOT], reinterpret_cast<void *>(&wait_hook), "ID3D12CommandQueue::Wait"); => outside d3d12
+core/render/d3d12/removal_trace.cpp: install(hooks.tiles, vt[TILES_SLOT], reinterpret_cast<void *>(&tiles_hook), "ID3D12CommandQueue::UpdateTileMappings"); => outside d3d12
+core/render/d3d12/removal_trace.cpp: bool event = install(hooks.fence_event, vt[EVENT_SLOT], reinterpret_cast<void *>(&fence_event_hook), => outside d3d12
+core/render/d3d12/removal_trace.cpp: install(hooks.fence_signal, vt[CPU_SIGNAL_SLOT], reinterpret_cast<void *>(&fence_signal_hook), "ID3D12Fence::Signal"); => outside d3d12
 core/render/d3d12/removal_trace.cpp: ok = install(hooks.close, (*reinterpret_cast<void ***>(list))[CLOSE_SLOT], reinterpret_cast<void *>(&close_hook), => outside d3d12
 core/render/d3d12/removal_trace.cpp: bool committed = install(hooks.committed, vt[COMMITTED_SLOT], reinterpret_cast<void *>(&committed_hook), => outside d3d12
 core/render/d3d12/removal_trace.cpp: bool heap = install(hooks.heap, vt[HEAP_SLOT], reinterpret_cast<void *>(&heap_hook), "ID3D12Device::CreateHeap"); => outside d3d12

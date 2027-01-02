@@ -31,6 +31,7 @@
 #include "core/diagnostics/crash/symbolizer.hpp"
 #include "core/diagnostics/asset_loader.hpp"
 #include "core/diagnostics/boot_route.hpp"
+#include "core/render/d3d12/fence_trace.hpp"
 #include "core/diagnostics/driver_freeze_logic.hpp"
 #include "core/diagnostics/graphics_heap.hpp"
 #include "core/diagnostics/loader_lock_watch.hpp"
@@ -878,6 +879,15 @@ bool stall_report(int index, int max, const char *why, const char *state)
         if (f != INVALID_HANDLE_VALUE)
             WriteFile(f, t.b + report_end, DWORD(t.n - report_end), &wrote, nullptr);
         report_text::each_line(t.b + report_end, log_line);
+    }
+    // Last, with the rest on disk and logged: it asks the graphics driver, which may never answer when it is hung.
+    const size_t fences_at = t.n;
+    if (t.n + 1 < t.cap)
+        t.n += render::d3d12::fences::fence_report(t.b + t.n, t.cap - t.n);
+    if (t.n > fences_at) {
+        if (f != INVALID_HANDLE_VALUE)
+            WriteFile(f, t.b + fences_at, DWORD(t.n - fences_at), &wrote, nullptr);
+        report_text::each_line(t.b + fences_at, log_line);
     }
     if (f != INVALID_HANDLE_VALUE)
         CloseHandle(f);

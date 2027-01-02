@@ -132,6 +132,10 @@ pub trait Stock {
     /// The stock package's store entry: the export counts and imported packages the loader reads from its
     /// container's header. A package that replaces it, or a copy of it under another name, keeps that entry.
     fn store_entry(&self, rel: &str) -> Result<StoreEntry>;
+    /// The addon container the package at `rel` is taken from, when it isn't the game's own.
+    fn taken_from(&self, _rel: &str) -> Option<&Path> {
+        None
+    }
     /// Notes for the build's warnings about what sits beside the game's own files, such as other mods' containers.
     fn notes(&self) -> Vec<String> {
         Vec::new()
@@ -342,7 +346,7 @@ impl Stock for Paks {
 /// container that doesn't open is left out; the files and sizes are always the base paks'.
 pub struct Layered<'a> {
     base: &'a dyn Stock,
-    mods: Vec<Container>,
+    mods: Vec<(PathBuf, Container)>,
     ignored: Vec<u64>,
     top: Option<Container>,
     used: Mutex<Vec<String>>,
@@ -356,7 +360,7 @@ impl<'a> Layered<'a> {
             base,
             mods: utocs
                 .iter()
-                .filter_map(|u| Container::open(u, Some(&key)).ok())
+                .filter_map(|u| Some((u.clone(), Container::open(u, Some(&key)).ok()?)))
                 .collect(),
             ignored: Vec::new(),
             top: None,
@@ -388,11 +392,15 @@ impl<'a> Layered<'a> {
         self.top.as_ref().filter(|c| tables && c.file(rel).is_some())
     }
 
-    fn holding(&self, rel: &str) -> Option<&Container> {
+    fn layer(&self, rel: &str) -> Option<&(PathBuf, Container)> {
         if iostore::package_name(rel).is_some_and(|n| self.ignored.contains(&iostore::package_id(&n))) {
             return None;
         }
-        self.mods.iter().rev().find(|c| c.file(rel).is_some())
+        self.mods.iter().rev().find(|(_, c)| c.file(rel).is_some())
+    }
+
+    fn holding(&self, rel: &str) -> Option<&Container> {
+        self.layer(rel).map(|(_, c)| c)
     }
 
     /// The packages a build took from an addon's container instead of the game's, each once.
@@ -402,6 +410,13 @@ impl<'a> Layered<'a> {
 }
 
 impl Stock for Layered<'_> {
+    fn taken_from(&self, rel: &str) -> Option<&Path> {
+        if self.race_tables(rel).is_some() {
+            return None;
+        }
+        self.layer(rel).map(|(utoc, _)| utoc.as_path())
+    }
+
     fn notes(&self) -> Vec<String> {
         self.base.notes()
     }
